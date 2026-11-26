@@ -1,10 +1,12 @@
 /**
  * Posting-key login and the Nostr Wallet Connect secret.
- * A master password is derived into one role key and then dropped.
- * Login stores only the posting private key. One non-extractable
- * AES-GCM CryptoKey in IndexedDB wraps every stored key and wallet
- * connection. Each record keeps its own IV and ciphertext.
- * Logout removes the posting key and leaves the wallet connection.
+ * A master password is derived into the posting key and then dropped.
+ * Login stores the posting private key. Wallet-mode password login
+ * stores the active key instead, encrypted, and does not unlock it.
+ * One non-extractable AES-GCM CryptoKey in IndexedDB wraps every
+ * stored key and wallet connection. Each record keeps its own IV
+ * and ciphertext. Logout removes the posting key and leaves the
+ * wallet connection and any stored active key.
  */
 (function (global) {
   "use strict";
@@ -35,6 +37,8 @@
   let readyPromise = null;
   let clearPromise = null;
   let nwcPresent = false;
+  // The signed-in account has an encrypted active key. It stays out of memory.
+  let activeStored = false;
   let wrappingKeyPromise = null;
 
   function wipe(bytes) {
@@ -283,10 +287,6 @@
     return out;
   }
 
-  function postingPubs(account) {
-    return authorityPubs(account, "posting");
-  }
-
   function normalizeRole(role) {
     const key = String(role || "")
       .trim()
@@ -440,44 +440,63 @@
     if (!validStoredName(name)) throw new Error("Enter a valid Hive username.");
     await idbDelete(recordId(roleName, name));
     if (roleName === "posting" && sessionUser === name) lockMemory();
+    if (roleName === "active" && activeUser === name) activeStored = false;
   }
 
-  async function checkedPostingKey(username, wif) {
+  function roleKeyLabel(role) {
+    if (role === "active") return "an active key";
+    if (role === "posting") return "a posting key";
+    if (role === "memo") return "a memo key";
+    return "a " + role + " key";
+  }
+
+  // Verifies a WIF against one role. knownAccount skips a second fetch.
+  // The caller owns bytes and must wipe them. Nothing is stored.
+  async function checkedRoleKey(username, wif, role, knownAccount) {
+    const roleName = normalizeRole(role);
+    const label = roleKeyLabel(roleName);
     const name = accountName(username);
     const secret = String(wif || "").replace(/\s+/g, "");
     if (!validStoredName(name)) {
       throw new Error("Enter a valid Hive username.");
     }
-    if (!secret) throw new Error("Enter a posting key.");
+    if (!secret) throw new Error("Enter " + label + ".");
 
     const lib = await loadHiveTx();
     let pk;
     try {
       pk = lib.PrivateKey.from(secret);
     } catch {
-      throw new Error("That posting key is not valid.");
+      throw new Error("That " + label.slice(label.indexOf(" ") + 1) + " is not valid.");
     }
     const pub = pk.createPublic().toString();
     const bytes = pk.key.slice();
     wipe(pk.key);
 
-    let accounts;
-    try {
-      accounts = await HiveApi.getAccounts([name]);
-    } catch (err) {
-      wipe(bytes);
-      throw err;
-    }
-    const account = accounts && accounts[0];
+    let account = knownAccount || null;
     if (!account) {
+      let accounts;
+      try {
+        accounts = await HiveApi.getAccounts([name]);
+      } catch (err) {
+        wipe(bytes);
+        throw err;
+      }
+      account = accounts && accounts[0];
+    }
+    if (!account || accountName(account.name) !== name) {
       wipe(bytes);
       throw new Error("Unknown Hive account @" + name + ".");
     }
-    if (postingPubs(account).indexOf(pub) < 0) {
+    if (rolePubs(account, roleName).indexOf(pub) < 0) {
       wipe(bytes);
-      throw new Error("This posting key does not match @" + name + ".");
+      throw new Error("This " + label.slice(label.indexOf(" ") + 1) + " does not match @" + name + ".");
     }
-    return { name, bytes };
+    return { name, bytes, role: roleName };
+  }
+
+  async function checkedPostingKey(username, wif) {
+    return checkedRoleKey(username, wif, "posting");
   }
 
   async function storePostingBytes(name, bytes) {
@@ -492,11 +511,34 @@
       );
     }
     unlockMemory(name, bytes);
+    await noteActiveStored();
     return name;
   }
 
-  async function login(username, wif) {
-    const checked = await checkedPostingKey(username, wif);
+  // Active stays encrypted. Posting is unlocked for this tab.
+  async function storeActiveBytes(name, bytes) {
+    try {
+      if (clearPromise) await clearPromise.catch(() => {});
+      await persistRole("active", name, bytes);
+    } catch (err) {
+      wipe(bytes);
+      throw new Error((err && err.message) || "Could not store the active key in this browser.");
+    }
+    wipe(bytes);
+    if (readLogoutMark() === name) unmarkAuthLogout();
+    if (sessionUser !== name) lockMemory();
+    activeUser = name;
+    activeStored = true;
+    return name;
+  }
+
+  async function login(username, wif, role) {
+    const roleName = role == null || role === "" ? "posting" : normalizeRole(role);
+    if (roleName !== "posting" && roleName !== "active") {
+      throw new Error("Unknown key role.");
+    }
+    const checked = await checkedRoleKey(username, wif, roleName);
+    if (roleName === "active") return storeActiveBytes(checked.name, checked.bytes);
     return storePostingBytes(checked.name, checked.bytes);
   }
 
@@ -577,9 +619,14 @@
     return { role: roleName, pub: pub, bytes: bytes };
   }
 
-  async function loginMaster(username, password) {
+  async function loginMaster(username, password, role) {
+    const roleName = role == null || role === "" ? "posting" : normalizeRole(role);
+    if (roleName !== "posting" && roleName !== "active") {
+      password = "";
+      throw new Error("Unknown key role.");
+    }
     const name = accountName(username);
-    const derivedJob = deriveRoleKey(name, password, "posting");
+    const derivedJob = deriveRoleKey(name, password, roleName);
     password = "";
     const derived = await derivedJob;
     try {
@@ -588,13 +635,18 @@
       if (!account || accountName(account.name) !== name) {
         throw new Error("Unknown Hive account @" + name + ".");
       }
-      if (rolePubs(account, "posting").indexOf(derived.pub) < 0) {
-        throw new Error("This key does not match @" + name + ".");
+      if (rolePubs(account, roleName).indexOf(derived.pub) < 0) {
+        throw new Error(
+          roleName === "active"
+            ? "This active key does not match @" + name + "."
+            : "This key does not match @" + name + "."
+        );
       }
     } catch (err) {
       wipe(derived.bytes);
       throw err;
     }
+    if (roleName === "active") return storeActiveBytes(name, derived.bytes);
     return storePostingBytes(name, derived.bytes);
   }
 
@@ -617,6 +669,25 @@
     return nwcPresent;
   }
 
+  async function noteActiveStored() {
+    if (!activeUser) {
+      activeStored = false;
+      return false;
+    }
+    try {
+      const record = await idbGet(recordId("active", activeUser));
+      activeStored = recordWrapped(record);
+    } catch {
+      activeStored = false;
+    }
+    return activeStored;
+  }
+
+  function hasActiveKey(username) {
+    const name = username ? accountName(username) : activeUser;
+    return Boolean(activeStored && name && activeUser === name);
+  }
+
   async function ready() {
     if (readyPromise) return readyPromise;
     readyPromise = (async () => {
@@ -624,7 +695,10 @@
       if (!mark) return;
       try {
         if (sessionUser === mark) lockMemory();
-        if (activeUser === mark) activeUser = "";
+        if (activeUser === mark) {
+          activeUser = "";
+          activeStored = false;
+        }
         await idbDelete(recordId("posting", mark));
         unmarkAuthLogout();
       } catch {
@@ -643,11 +717,13 @@
       lockMemory();
       activeUser = "";
       nwcPresent = false;
+      activeStored = false;
       return "";
     }
     activeUser = name;
     if (!keychain && sessionUser === name && sessionBytes && sessionBytes.length === 32) {
       await noteNwc();
+      await noteActiveStored();
       return name;
     }
     lockMemory();
@@ -671,6 +747,7 @@
       }
     }
     await noteNwc();
+    await noteActiveStored();
     return sessionUser === name ? name : "";
   }
 
@@ -680,10 +757,14 @@
       lockMemory();
       activeUser = "";
       nwcPresent = false;
+      activeStored = false;
       return Promise.resolve();
     }
     if (sessionUser === name) lockMemory();
-    if (activeUser === name) activeUser = "";
+    if (activeUser === name) {
+      activeUser = "";
+      activeStored = false;
+    }
     markAuthLogout(name);
     const job = idbDelete(recordId("posting", name))
       .then(() => {
@@ -1147,6 +1228,7 @@
     login,
     clear,
     hasKey,
+    hasActiveKey,
     listStoredKeys,
     storedKeyWif,
     deleteStoredKey,

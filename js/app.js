@@ -5062,6 +5062,7 @@ let CS77_FILTER_LOW_REP = 20;
       el.insertAdjacentHTML("afterbegin", walletModeIconSvg("wallet-mode-icon"));
     }
     el.hidden = !cs77WalletMode;
+    syncLoginKeyCopy();
   }
 
   function walletModeEmptyHtml() {
@@ -8755,9 +8756,14 @@ let CS77_FILTER_LOW_REP = 20;
     const keyBlock = card && card.querySelector("[data-auth-key]");
     if (keyBlock) keyBlock.hidden = next !== "password";
     if (previous === "password" && next !== "password") {
-      const keyInput = keyBlock && keyBlock.querySelector("input");
-      if (keyInput) keyInput.value = "";
-      if (root.id === "loginMethod" && keyQrTarget === "login") closeKeyQrScanner();
+      if (keyBlock) {
+        keyBlock.querySelectorAll("input").forEach((input) => {
+          input.value = "";
+        });
+      }
+      if (root.id === "loginMethod" && keyQrTarget === "login") {
+        closeKeyQrScanner();
+      }
       if (root.id === "ownerSignMethod" && keyQrTarget === "sign") closeKeyQrScanner();
     }
     if (previous !== next) {
@@ -8768,6 +8774,32 @@ let CS77_FILTER_LOW_REP = 20;
       }
     }
     if (root.id === "ownerSignMethod" && next === "password") applyOwnerSignStoredKey();
+    if (root.id === "loginMethod") syncLoginKeyCopy();
+  }
+
+  // Wallet mode asks for the active key in the same field. Otherwise it is the posting key.
+  function loginStoresActiveKey() {
+    return Boolean(cs77WalletMode);
+  }
+
+  function syncLoginKeyCopy() {
+    const active = loginStoresActiveKey();
+    const label = $("#loginKeyLabel");
+    const hint = $("#loginKeyHint");
+    const input = $("#loginKey");
+    const lead = $("#loginLead");
+    if (label) label.textContent = active ? "Active key" : "Posting key";
+    if (hint) {
+      hint.textContent = active
+        ? "The active key is stored in this browser."
+        : "The posting key is stored in this browser.";
+    }
+    if (input) input.placeholder = active ? "active key" : "posting key";
+    if (lead) {
+      lead.textContent = active
+        ? "Use hive keychain (recommended) or enter your active key."
+        : "Use hive keychain (recommended) or enter your posting key.";
+    }
   }
 
   function bindAuthMethod(root) {
@@ -8836,7 +8868,14 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function keyQrHistoryTarget(target) {
-    if (target === "sign" || target === "stake" || target === "send" || target === "delegate") return target;
+    if (
+      target === "sign" ||
+      target === "stake" ||
+      target === "send" ||
+      target === "delegate"
+    ) {
+      return target;
+    }
     return "login";
   }
 
@@ -8939,7 +8978,11 @@ let CS77_FILTER_LOW_REP = 20;
   function applyKeychainAccountQr(target, text) {
     const Qr = window.cs77Qr;
     const role =
-      target === "sign" && ownerSignSession ? ownerSignRoleName(ownerSignSession.authority) : "posting";
+      target === "sign" && ownerSignSession
+        ? ownerSignRoleName(ownerSignSession.authority)
+        : target === "login" && loginStoresActiveKey()
+          ? "active"
+          : "posting";
     const parsed = Qr && typeof Qr.keychainAccount === "function" ? Qr.keychainAccount(text, role) : null;
     if (parsed && parsed.error !== "format") {
       if (parsed.error === "plural") {
@@ -8975,8 +9018,9 @@ let CS77_FILTER_LOW_REP = 20;
       const status = $("#loginStatus");
       if (!parsed.ok || !parsed.wif) {
         if (key) key.value = "";
-        if (status) status.textContent = "That QR code has no posting key.";
-        return { ok: false, message: "That QR code has no posting key." };
+        const message = "That QR code has no " + role + " key.";
+        if (status) status.textContent = message;
+        return { ok: false, message: message };
       }
       if (key) key.value = parsed.wif;
       if (status) status.textContent = "";
@@ -9173,11 +9217,16 @@ let CS77_FILTER_LOW_REP = 20;
     });
   }
 
+  function keychainMissingMessage() {
+    return loginStoresActiveKey()
+      ? "hive keychain is not available. Choose Password to sign in with an active key."
+      : "hive keychain is not available. Choose Password to sign in with a posting key.";
+  }
+
   function connectKeychain(username, status) {
     if (!window.hive_keychain) {
       loginBusy = false;
-      status.textContent =
-        "hive keychain is not available. Choose Password to sign in with a posting key.";
+      status.textContent = keychainMissingMessage();
       return;
     }
     status.textContent = "Waiting for Keychain…";
@@ -9223,13 +9272,16 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (method === "password") {
       // Take the secret out of the field before any await. A master password
-      // becomes the posting key and is then dropped. A posting key is stored as itself.
+      // is derived for this role and then dropped. A private key is stored as itself.
+      // Wallet mode stores the active key. Otherwise this stores the posting key.
+      const activeLogin = loginStoresActiveKey();
+      const role = activeLogin ? "active" : "posting";
       let secret = (keyInput && keyInput.value) || "";
       let password = "";
       if (keyInput) keyInput.value = "";
       if (!secret.replace(/\s+/g, "")) {
         secret = "";
-        status.textContent = "Enter a posting key.";
+        status.textContent = activeLogin ? "Enter an active key." : "Enter a posting key.";
         return;
       }
       if (
@@ -9255,11 +9307,11 @@ let CS77_FILTER_LOW_REP = 20;
         if (kind === "master") {
           password = secret.trim();
           secret = "";
-          status.textContent = "Deriving the posting key…";
+          status.textContent = activeLogin ? "Deriving the active key…" : "Deriving the posting key…";
           if (typeof cs77Auth.loginMaster !== "function") {
-            throw new Error("Could not derive the posting key.");
+            throw new Error(activeLogin ? "Could not derive the active key." : "Could not derive the posting key.");
           }
-          const loginJob = cs77Auth.loginMaster(username, password);
+          const loginJob = cs77Auth.loginMaster(username, password, role);
           password = "";
           await loginJob;
           if (observer() && observer() !== username) prepareAccountLeave();
@@ -9268,8 +9320,8 @@ let CS77_FILTER_LOW_REP = 20;
         }
         let wif = secret.replace(/\s+/g, "");
         secret = "";
-        status.textContent = "Checking posting key…";
-        const loginJob = cs77Auth.login(username, wif);
+        status.textContent = activeLogin ? "Checking active key…" : "Checking posting key…";
+        const loginJob = cs77Auth.login(username, wif, role);
         wif = "";
         await loginJob;
         if (observer() && observer() !== username) prepareAccountLeave();
@@ -9285,8 +9337,7 @@ let CS77_FILTER_LOW_REP = 20;
       return;
     }
     if (!window.hive_keychain) {
-      status.textContent =
-        "hive keychain is not available. Choose Password to sign in with a posting key.";
+      status.textContent = keychainMissingMessage();
       return;
     }
     loginBusy = true;
@@ -34752,6 +34803,18 @@ let CS77_FILTER_LOW_REP = 20;
     const name = normalizeLoginUser(account);
     if (!name) return "";
     if (authority === "Owner") return "";
+    // A password login that stored an active key reviews Active operations.
+    // Keychain still signs those without the dialog.
+    const signedIn = loggedInRow(name);
+    if (
+      authority === "Active" &&
+      (!signedIn || signedIn.via !== "keychain") &&
+      window.cs77Auth &&
+      typeof cs77Auth.hasActiveKey === "function" &&
+      cs77Auth.hasActiveKey(name)
+    ) {
+      return "";
+    }
     if (keychainLoginActive() === name) return "keychain";
     if (authority === "Posting" && window.cs77Auth && cs77Auth.hasKey(name)) return "posting";
     if (normalizeLoginUser(observer()) === name) return "";
@@ -40162,6 +40225,43 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
+  async function settingsHasStoredActive(username) {
+    if (!window.cs77Auth || typeof cs77Auth.listStoredKeys !== "function") return false;
+    const name = normalizeLoginUser(username);
+    const rows = await cs77Auth.listStoredKeys();
+    return (rows || []).some(
+      (row) => normalizeLoginUser(row && row.username) === name && row.role === "active"
+    );
+  }
+
+  // A password change replaces every role. Refresh a stored active key so the
+  // next sign dialog does not fill the key that just stopped working.
+  async function refreshStoredActiveKey(username, password) {
+    let pass = String(password == null ? "" : password);
+    password = "";
+    if (!pass || !window.cs77Auth || typeof cs77Auth.loginMaster !== "function") {
+      pass = "";
+      return;
+    }
+    let has = false;
+    try {
+      has = await settingsHasStoredActive(username);
+    } catch {
+      has = false;
+    }
+    if (!has) {
+      pass = "";
+      return;
+    }
+    const job = cs77Auth.loginMaster(username, pass, "active");
+    pass = "";
+    try {
+      await job;
+    } catch {
+      /* the posting key is already the new one */
+    }
+  }
+
   async function commitSettingsPassword() {
     if (settingsPassword.pending || settingsPassword.phase !== "ready") return;
     const token = settingsPassword.token;
@@ -40263,6 +40363,7 @@ let CS77_FILTER_LOW_REP = 20;
       } else {
         doneMessage = "Password changed. Log in with the new master password.";
       }
+      await refreshStoredActiveKey(user, offered);
     } catch (err) {
       if (token !== settingsPassword.token) return;
       const cancelled = Boolean(err && err.ownerCancel);
@@ -41445,7 +41546,6 @@ let CS77_FILTER_LOW_REP = 20;
         failMessage: "Could not update the other keys.",
         prefill: password,
       });
-      password = "";
       if (token !== settingsRecoverConfirm.token) return;
       setSettingsRecoverConfirmStatus("Waiting for the new keys…");
       let posted = false;
@@ -41482,6 +41582,8 @@ let CS77_FILTER_LOW_REP = 20;
       } else if (keychain && session === user) {
         done = "Active, Posting, and Memo now use the new master password. Update Hive Keychain with the new keys.";
       }
+      await refreshStoredActiveKey(user, password);
+      password = "";
       wipeSettingsRecoverConfirm();
       const field = $("#settingsRecoverConfirmUser");
       if (field && validLoginUser(user)) field.value = user;

@@ -7148,6 +7148,12 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
   z-index: 55;
 }
 
+#loginOverlay .overlay-card {
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 /* Above the wallet amount dialog, which stays open underneath. */
 #ownerSignOverlay {
   z-index: 60;
