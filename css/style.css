@@ -7430,6 +7430,24 @@ a.publish-fab:hover {
   text-shadow: none;
 }
 
+.publish-fab.is-wallet,
+a.publish-fab.is-wallet,
+a.publish-fab.is-wallet:hover,
+.publish-fab.is-wallet:hover:not(:disabled),
+.publish-fab.is-wallet:active:not(:disabled) {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: #070707;
+  text-shadow: none;
+  box-shadow: var(--glow-yellow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.publish-fab.is-wallet:hover:not(:disabled),
+a.publish-fab.is-wallet:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 0 28px rgba(255, 225, 74, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
 .publish-fab-icon,
 .publish-fab-wallet {
   display: none;
