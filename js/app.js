@@ -4905,6 +4905,7 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   const WALLET_MODE_HOST = "wallet.cyberspace77.com";
+  const WALLET_MODE_URL = "https://" + WALLET_MODE_HOST + "/";
   const WALLET_MODE_PAGE_LEAD =
     "Wallet mode disables social media feeds and posts and stores logins and keys on a separate subdomain for enhanced security when accessed via wallet.cyberspace77.com.";
   const WALLET_MODE_KEYS_OFF =
@@ -4942,6 +4943,7 @@ let CS77_FILTER_LOW_REP = 20;
     const pub = $("#publishOverlay");
     if (pub && !pub.hidden) hidePublishOverlay();
     paintWalletModeFab();
+    paintWalletModeHeader();
   }
 
   function walletPageHref(user) {
@@ -4972,14 +4974,44 @@ let CS77_FILTER_LOW_REP = 20;
     return Boolean(route && route.name === "walletmode");
   }
 
-  function walletModeMarkSvg() {
+  function walletModeHostLinkHtml() {
+    return (
+      '<a href="' +
+      HiveMd.escapeHtml(WALLET_MODE_URL) +
+      '" target="_blank" rel="noopener noreferrer">' +
+      HiveMd.escapeHtml(WALLET_MODE_HOST) +
+      "</a>"
+    );
+  }
+
+  function walletModeLinkedHtml(text) {
+    const raw = String(text || "");
+    const at = raw.indexOf(WALLET_MODE_HOST);
+    if (at < 0) return HiveMd.escapeHtml(raw);
+    return (
+      HiveMd.escapeHtml(raw.slice(0, at)) +
+      walletModeHostLinkHtml() +
+      HiveMd.escapeHtml(raw.slice(at + WALLET_MODE_HOST.length))
+    );
+  }
+
+  function walletModeIconSvg(className, strokeWidth) {
     const src = document.querySelector("#publishFab .publish-fab-wallet");
     if (!src) return "";
     const svg = src.cloneNode(true);
-    svg.removeAttribute("class");
     svg.removeAttribute("width");
     svg.removeAttribute("height");
+    if (className) svg.setAttribute("class", className);
+    else svg.removeAttribute("class");
+    if (strokeWidth) {
+      const g = svg.querySelector("g");
+      if (g) g.setAttribute("stroke-width", strokeWidth);
+    }
     return svg.outerHTML;
+  }
+
+  function walletModeMarkSvg() {
+    return walletModeIconSvg("", "0.75");
   }
 
   function renderWalletModePage() {
@@ -4994,7 +5026,7 @@ let CS77_FILTER_LOW_REP = 20;
       walletModeMarkSvg() +
       "</div>" +
       "<p>" +
-      HiveMd.escapeHtml(WALLET_MODE_PAGE_LEAD) +
+      walletModeLinkedHtml(WALLET_MODE_PAGE_LEAD) +
       "</p>" +
       '<div class="wallet-mode-actions">' +
       '<button type="button" class="btn-login" id="walletModeLogin">Login</button>' +
@@ -5023,6 +5055,15 @@ let CS77_FILTER_LOW_REP = 20;
     if (label) label.textContent = "Wallet";
   }
 
+  function paintWalletModeHeader() {
+    const el = $("#headerWalletMode");
+    if (!el) return;
+    if (cs77WalletMode && !el.querySelector(".wallet-mode-icon")) {
+      el.insertAdjacentHTML("afterbegin", walletModeIconSvg("wallet-mode-icon"));
+    }
+    el.hidden = !cs77WalletMode;
+  }
+
   function walletModeEmptyHtml() {
     return (
       '<div class="empty-state">' +
@@ -5041,18 +5082,9 @@ let CS77_FILTER_LOW_REP = 20;
   function walletModeIndicatorHtml() {
     return (
       '<p class="wallet-mode-indicator">' +
-      walletMemoLockSvg(false) +
+      walletModeIconSvg("wallet-mode-icon") +
       '<span class="wallet-mode-label">Wallet mode: on</span>' +
       "</p>"
-    );
-  }
-
-  function walletModeSectionHtml() {
-    if (!observer() || !cs77WalletMode) return "";
-    return (
-      '<section class="wallet-section wallet-mode-section">' +
-      walletModeIndicatorHtml() +
-      "</section>"
     );
   }
 
@@ -8408,6 +8440,7 @@ let CS77_FILTER_LOW_REP = 20;
       $("#loginBtn").addEventListener("click", openLogin);
     }
     paintWalletModeFab();
+    paintWalletModeHeader();
   }
 
   function setAccountMenuOpen(open) {
@@ -28693,7 +28726,6 @@ let CS77_FILTER_LOW_REP = 20;
     const hbdUnstake = own ? walletStakeButton("hbd", "unstake") : "";
     return `
       <div class="wallet-page">
-        ${walletModeSectionHtml()}
         ${walletRewardsHtml(w, own)}
         <section class="wallet-section">
           <h2>Balances</h2>
@@ -32478,7 +32510,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (!profileRouteStill(name, tab)) return;
     if (!wallet) {
       profileSectionHtml(
-        `<div class="wallet-page">${walletModeSectionHtml()}<div class="empty-state"><h2>Wallet unavailable</h2><p>Could not load balances for this account.</p></div></div>`
+        `<div class="wallet-page"><div class="empty-state"><h2>Wallet unavailable</h2><p>Could not load balances for this account.</p></div></div>`
       );
       releaseProfileSectionHold();
       return;
@@ -39027,7 +39059,7 @@ let CS77_FILTER_LOW_REP = 20;
     const body =
       (cs77WalletMode ? walletModeIndicatorHtml() : "") +
       '<p class="settings-note">' +
-      HiveMd.escapeHtml(note) +
+      walletModeLinkedHtml(note) +
       "</p>";
     return (
       '<section id="settingsWalletMode">' +
@@ -47605,6 +47637,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
 
     paintWalletModeFab();
+    paintWalletModeHeader();
     bindPublishFabCommentGate();
     const publishOverlay = $("#publishOverlay");
     if (publishOverlay) {
