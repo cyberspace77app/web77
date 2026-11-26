@@ -4909,6 +4909,7 @@ let CS77_FILTER_LOW_REP = 20;
     "Wallet mode disables social media feeds and posts and stores logins and keys on a separate subdomain for enhanced security when accessed via wallet.cyberspace77.com.";
   const WALLET_MODE_KEYS_OFF =
     "Wallet mode disables social media feeds and posts and stores logins and keys on a separate subdomain for enhanced security if opened via wallet.cyberspace77.com. On localhost open /walletmode.";
+  const WALLET_MODE_KEYS_ON = "Social media feeds and posts disabled.";
 
   function cs77WalletHost() {
     let host = "";
@@ -4920,6 +4921,7 @@ let CS77_FILTER_LOW_REP = 20;
     return host.toLowerCase() === WALLET_MODE_HOST;
   }
 
+  // Literal /walletmode. parseRoute also treats / on the wallet host as that page.
   function cs77WalletModePath(pathname) {
     let path = pathname == null ? currentPath() : String(pathname);
     try {
@@ -4935,8 +4937,7 @@ let CS77_FILTER_LOW_REP = 20;
   cs77WalletMode = cs77WalletHost() || cs77WalletModePath();
 
   function noteWalletMode(route) {
-    if (cs77WalletMode) return;
-    if (!cs77WalletHost() && !(route && route.name === "walletmode")) return;
+    if (cs77WalletMode || !walletModeEntryRoute(route)) return;
     cs77WalletMode = true;
     const pub = $("#publishOverlay");
     if (pub && !pub.hidden) hidePublishOverlay();
@@ -4951,14 +4952,19 @@ let CS77_FILTER_LOW_REP = 20;
     return profileHref(name, "wallet");
   }
 
+  function queueWalletLogin(hideBanner) {
+    pendingWallet = true;
+    pendingWalletSub = Boolean(hideBanner);
+    openLogin();
+  }
+
   function openWalletPage() {
     const href = walletPageHref();
     if (href) {
       navigate(href);
       return;
     }
-    pendingWallet = true;
-    openLogin();
+    queueWalletLogin(false);
   }
 
   // /walletmode, and / on wallet.cyberspace77.com, show the wallet mode page.
@@ -4967,15 +4973,13 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function walletModeMarkSvg() {
-    return (
-      '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-      '<g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">' +
-      '<rect x="3.25" y="6.25" width="17.5" height="12.25" rx="1.75"/>' +
-      '<path d="M3.25 10.25h17.5"/>' +
-      "</g>" +
-      '<circle cx="16.25" cy="14.35" r="0.9" fill="currentColor"/>' +
-      "</svg>"
-    );
+    const src = document.querySelector("#publishFab .publish-fab-wallet");
+    if (!src) return "";
+    const svg = src.cloneNode(true);
+    svg.removeAttribute("class");
+    svg.removeAttribute("width");
+    svg.removeAttribute("height");
+    return svg.outerHTML;
   }
 
   function renderWalletModePage() {
@@ -5006,7 +5010,6 @@ let CS77_FILTER_LOW_REP = 20;
     const fab = $("#publishFab");
     if (!fab) return;
     const label = fab.querySelector(".publish-fab-label");
-    document.documentElement.classList.toggle("is-wallet-mode", cs77WalletMode);
     if (!cs77WalletMode) {
       fab.classList.remove("is-wallet");
       fab.setAttribute("href", appHref("/publish"));
@@ -5030,12 +5033,27 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function showWalletModeEmpty(slot) {
-    const html = walletModeEmptyHtml();
-    if (slot) {
-      slot.innerHTML = html;
-      return;
-    }
-    if (view) view.innerHTML = html;
+    const target = slot === undefined ? view : slot;
+    if (!target) return;
+    target.innerHTML = walletModeEmptyHtml();
+  }
+
+  function walletModeIndicatorHtml() {
+    return (
+      '<p class="wallet-mode-indicator">' +
+      walletMemoLockSvg(false) +
+      '<span class="wallet-mode-label">Wallet mode: on</span>' +
+      "</p>"
+    );
+  }
+
+  function walletModeSectionHtml() {
+    if (!observer() || !cs77WalletMode) return "";
+    return (
+      '<section class="wallet-section wallet-mode-section">' +
+      walletModeIndicatorHtml() +
+      "</section>"
+    );
   }
 
   function hrefToPath(href) {
@@ -6687,9 +6705,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (e.target.closest && e.target.closest("button#walletModeWallet")) {
       e.preventDefault();
-      pendingWallet = true;
-      pendingWalletSub = isMobileViewport();
-      openLogin();
+      queueWalletLogin(isMobileViewport());
       return;
     }
     const a = e.target.closest("a[href]");
@@ -6706,9 +6722,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (cs77WalletMode) {
         if (!walletPageHref()) {
           e.preventDefault();
-          pendingWallet = true;
-          pendingWalletSub = isMobileViewport();
-          openLogin();
+          queueWalletLogin(isMobileViewport());
           return;
         }
         // Same path as the username menu Wallet link: hide the profile banner.
@@ -9077,7 +9091,7 @@ let CS77_FILTER_LOW_REP = 20;
       navigate(appHref("/publish"));
       return;
     }
-    if (resumeWallet || cs77WalletMode && resumePublish) {
+    if (resumeWallet || (cs77WalletMode && resumePublish)) {
       currentViewKey = "";
       if (resumeWallet && resumeWalletSub) accountMenuSubNav = true;
       navigate(profileHref(username, "wallet"));
@@ -28667,24 +28681,6 @@ let CS77_FILTER_LOW_REP = 20;
       </section>`;
   }
 
-  function walletModeIndicatorHtml() {
-    return (
-      '<p class="wallet-mode-indicator">' +
-      walletMemoLockSvg(false) +
-      '<span class="wallet-mode-label">Wallet mode: on</span>' +
-      "</p>"
-    );
-  }
-
-  function walletModeSectionHtml() {
-    if (!observer() || !cs77WalletMode) return "";
-    return (
-      '<section class="wallet-section wallet-mode-section">' +
-      walletModeIndicatorHtml() +
-      "</section>"
-    );
-  }
-
   function walletPageHtml(wallet, own) {
     const w = wallet || {};
     const props = w.props;
@@ -31597,12 +31593,6 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   async function renderProfileFeed(author, page) {
-    if (cs77WalletMode) {
-      const section = profileSectionEl();
-      if (section) section.innerHTML = walletModeEmptyHtml();
-      releaseProfileSectionHold();
-      return;
-    }
     const tab = page === "comments" || page === "replies" || page === "reblogs" ? page : "posts";
     const sort = profileFeedSort(tab);
     if (!profileRouteStill(author, tab)) return;
@@ -32418,8 +32408,7 @@ let CS77_FILTER_LOW_REP = 20;
   async function renderProfileSection(name, tab, pageLoad) {
     if (!profileRouteStill(name, tab)) return;
     if (cs77WalletMode && tab !== "wallet" && tab !== "about") {
-      const section = profileSectionEl();
-      if (section) section.innerHTML = walletModeEmptyHtml();
+      showWalletModeEmpty(profileSectionEl());
       releaseProfileSectionHold();
       return;
     }
@@ -36488,8 +36477,7 @@ let CS77_FILTER_LOW_REP = 20;
   async function renderCommunityFeed(name, tab) {
     if (!communityRouteStill(name, tab)) return;
     if (cs77WalletMode) {
-      const section = communitySubpageEl();
-      if (section) section.innerHTML = walletModeEmptyHtml();
+      showWalletModeEmpty(communitySubpageEl());
       releaseCommunitySubpageHold();
       return;
     }
@@ -39035,12 +39023,14 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function settingsWalletModeHtml() {
-    const body = cs77WalletMode
-      ? walletModeIndicatorHtml() +
-        '<p class="settings-note">Social media feeds and posts disabled.</p>'
-      : '<p class="settings-note">' + HiveMd.escapeHtml(WALLET_MODE_KEYS_OFF) + "</p>";
+    const note = cs77WalletMode ? WALLET_MODE_KEYS_ON : WALLET_MODE_KEYS_OFF;
+    const body =
+      (cs77WalletMode ? walletModeIndicatorHtml() : "") +
+      '<p class="settings-note">' +
+      HiveMd.escapeHtml(note) +
+      "</p>";
     return (
-      '<section class="settings-stored-keys" id="settingsWalletMode">' +
+      '<section id="settingsWalletMode">' +
       '<h2 class="settings-section-title settings-section-line"><span>Wallet mode</span></h2>' +
       body +
       "</section>"
@@ -45184,7 +45174,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (r.name === "walletmode") {
       hidePublishOverlay();
-      setPageMeta("Wallet Mode — CyberSpace77", WALLET_MODE_PAGE_LEAD);
+      applyRouteTitle(r);
       liveFeedNav = 0;
       currentViewKey = key;
       renderWalletModePage();

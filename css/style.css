@@ -10575,7 +10575,8 @@ min-height: 0;
   border-top: 1px solid #fff;
 }
 
-.settings-stored-keys {
+.settings-stored-keys,
+#settingsWalletMode {
   max-width: 36rem;
   margin-bottom: 2.35rem;
 }
