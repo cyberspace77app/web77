@@ -5079,11 +5079,13 @@ let CS77_FILTER_LOW_REP = 20;
     target.innerHTML = walletModeEmptyHtml();
   }
 
-  function walletModeIndicatorHtml() {
+  function walletModeIndicatorHtml(on) {
     return (
       '<p class="wallet-mode-indicator">' +
       walletModeIconSvg("wallet-mode-icon") +
-      '<span class="wallet-mode-label">Wallet mode: on</span>' +
+      '<span class="wallet-mode-label">Wallet mode: ' +
+      (on ? "on" : "off") +
+      "</span>" +
       "</p>"
     );
   }
@@ -39057,7 +39059,7 @@ let CS77_FILTER_LOW_REP = 20;
   function settingsWalletModeHtml() {
     const note = cs77WalletMode ? WALLET_MODE_KEYS_ON : WALLET_MODE_KEYS_OFF;
     const body =
-      (cs77WalletMode ? walletModeIndicatorHtml() : "") +
+      walletModeIndicatorHtml(cs77WalletMode) +
       '<p class="settings-note">' +
       walletModeLinkedHtml(note) +
       "</p>";
