@@ -1,8 +1,8 @@
 /**
  * Posting-key login and the Nostr Wallet Connect secret.
- * A master password is derived into the posting key and then dropped.
- * Login stores the posting private key. Wallet-mode password login
- * stores the active key instead, encrypted, and does not unlock it.
+ * A master password is derived into one role and then dropped.
+ * Login stores the posting private key and unlocks it. A stored active
+ * key stays encrypted and is not unlocked.
  * One non-extractable AES-GCM CryptoKey in IndexedDB wraps every
  * stored key and wallet connection. Each record keeps its own IV
  * and ciphertext. Logout removes every stored key for that account.

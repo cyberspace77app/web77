@@ -308,13 +308,6 @@ let CS77_FILTER_LOW_REP = 20;
   const contentByKey = new Map();
   let pendingCommentsScroll = false;
   let pendingPublish = false;
-  // Set when Wallet is used with no session. Login then opens that account's wallet.
-  let pendingWallet = false;
-  // Mobile Wallet button. After login, open the wallet like the username menu.
-  let pendingWalletSub = false;
-  // True for the wallet.cyberspace77.com host, and after /walletmode is opened.
-  // Feeds, posts, comments, and the publish dialog stay hidden for this page.
-  let cs77WalletMode = false;
   let publishDest = { type: "blog", name: "", title: "My cyberspace" };
   let publishDestNote = "";
   let publishAccessSeq = 0;
@@ -4904,193 +4897,6 @@ let CS77_FILTER_LOW_REP = 20;
     return path;
   }
 
-  const WALLET_MODE_HOST = "wallet.cyberspace77.com";
-  const WALLET_MODE_URL = "https://" + WALLET_MODE_HOST + "/";
-  const WALLET_MODE_PAGE_LEAD =
-    "Wallet mode disables social media feeds and posts and stores logins and keys on a separate subdomain for enhanced security when accessed via wallet.cyberspace77.com.";
-  const WALLET_MODE_KEYS_OFF =
-    "Wallet mode disables social media feeds and posts and stores logins and keys on a separate subdomain for enhanced security if opened via wallet.cyberspace77.com. On localhost open /walletmode.";
-  const WALLET_MODE_KEYS_ON = "Social media feeds and posts disabled.";
-
-  function cs77WalletHost() {
-    let host = "";
-    try {
-      host = String(location.hostname || "");
-    } catch (err) {
-      host = "";
-    }
-    return host.toLowerCase() === WALLET_MODE_HOST;
-  }
-
-  // Literal /walletmode. parseRoute also treats / on the wallet host as that page.
-  function cs77WalletModePath(pathname) {
-    let path = pathname == null ? currentPath() : String(pathname);
-    try {
-      path = decodeURIComponent(path);
-    } catch (err) {
-      /* keep raw */
-    }
-    const parts = path.split("?")[0].split("#")[0].split("/").filter(Boolean);
-    if (parts[0] === "index.html") parts.shift();
-    return parts.length === 1 && parts[0].toLowerCase() === "walletmode";
-  }
-
-  cs77WalletMode = cs77WalletHost() || cs77WalletModePath();
-
-  function noteWalletMode(route) {
-    if (cs77WalletMode || !walletModeEntryRoute(route)) return;
-    cs77WalletMode = true;
-    const pub = $("#publishOverlay");
-    if (pub && !pub.hidden) hidePublishOverlay();
-    paintWalletModeFab();
-    paintWalletModeHeader();
-  }
-
-  function walletPageHref(user) {
-    const name = String(user || observer() || "")
-      .replace(/^@/, "")
-      .toLowerCase();
-    if (!/^[a-z0-9.\-]{3,16}$/.test(name)) return "";
-    return profileHref(name, "wallet");
-  }
-
-  function queueWalletLogin(hideBanner) {
-    pendingWallet = true;
-    pendingWalletSub = Boolean(hideBanner);
-    openLogin();
-  }
-
-  function openWalletPage() {
-    const href = walletPageHref();
-    if (href) {
-      navigate(href);
-      return;
-    }
-    queueWalletLogin(false);
-  }
-
-  // /walletmode, and / on wallet.cyberspace77.com, show the wallet mode page.
-  function walletModeEntryRoute(route) {
-    return Boolean(route && route.name === "walletmode");
-  }
-
-  function walletModeHostLinkHtml() {
-    return (
-      '<a href="' +
-      HiveMd.escapeHtml(WALLET_MODE_URL) +
-      '" target="_blank" rel="noopener noreferrer">' +
-      HiveMd.escapeHtml(WALLET_MODE_HOST) +
-      "</a>"
-    );
-  }
-
-  function walletModeLinkedHtml(text) {
-    const raw = String(text || "");
-    const at = raw.indexOf(WALLET_MODE_HOST);
-    if (at < 0) return HiveMd.escapeHtml(raw);
-    return (
-      HiveMd.escapeHtml(raw.slice(0, at)) +
-      walletModeHostLinkHtml() +
-      HiveMd.escapeHtml(raw.slice(at + WALLET_MODE_HOST.length))
-    );
-  }
-
-  function walletModeIconSvg(className, strokeWidth) {
-    const src = document.querySelector("#publishFab .publish-fab-wallet");
-    if (!src) return "";
-    const svg = src.cloneNode(true);
-    svg.removeAttribute("width");
-    svg.removeAttribute("height");
-    if (className) svg.setAttribute("class", className);
-    else svg.removeAttribute("class");
-    if (strokeWidth) {
-      const g = svg.querySelector("g");
-      if (g) g.setAttribute("stroke-width", strokeWidth);
-    }
-    return svg.outerHTML;
-  }
-
-  function walletModeMarkSvg() {
-    return walletModeIconSvg("", "0.75");
-  }
-
-  function renderWalletModePage() {
-    const href = walletPageHref();
-    const wallet = href
-      ? '<a class="btn-primary" id="walletModeWallet" href="' + HiveMd.escapeHtml(href) + '">Wallet</a>'
-      : '<button type="button" class="btn-primary" id="walletModeWallet">Wallet</button>';
-    view.innerHTML =
-      '<section class="wallet-mode-page">' +
-      '<h2 class="page-title">Wallet Mode</h2>' +
-      '<div class="wallet-mode-mark">' +
-      walletModeMarkSvg() +
-      "</div>" +
-      "<p>" +
-      walletModeLinkedHtml(WALLET_MODE_PAGE_LEAD) +
-      "</p>" +
-      '<div class="wallet-mode-actions">' +
-      '<button type="button" class="btn-login" id="walletModeLogin">Login</button>' +
-      wallet +
-      '<a class="btn-ghost" href="' +
-      HiveMd.escapeHtml(appHref("/settings/keys")) +
-      '">Key Tools</a>' +
-      "</div>" +
-      "</section>";
-  }
-
-  function paintWalletModeFab() {
-    const fab = $("#publishFab");
-    if (!fab) return;
-    const label = fab.querySelector(".publish-fab-label");
-    if (!cs77WalletMode) {
-      fab.classList.remove("is-wallet");
-      fab.setAttribute("href", appHref("/publish"));
-      fab.setAttribute("aria-label", "Publish");
-      if (label) label.textContent = "Publish";
-      return;
-    }
-    fab.classList.add("is-wallet");
-    fab.setAttribute("href", walletPageHref() || appHref("/"));
-    fab.setAttribute("aria-label", "Wallet");
-    if (label) label.textContent = "Wallet";
-  }
-
-  function paintWalletModeHeader() {
-    const el = $("#headerWalletMode");
-    if (!el) return;
-    if (cs77WalletMode && !el.querySelector(".wallet-mode-icon")) {
-      el.insertAdjacentHTML("afterbegin", walletModeIconSvg("wallet-mode-icon"));
-    }
-    el.hidden = !cs77WalletMode;
-    syncLoginKeyCopy();
-  }
-
-  function walletModeEmptyHtml() {
-    return (
-      '<div class="empty-state">' +
-      "<h2>Wallet mode enabled</h2>" +
-      "<p>The feed and posts are turned off for security.</p>" +
-      "</div>"
-    );
-  }
-
-  function showWalletModeEmpty(slot) {
-    const target = slot === undefined ? view : slot;
-    if (!target) return;
-    target.innerHTML = walletModeEmptyHtml();
-  }
-
-  function walletModeIndicatorHtml(on) {
-    return (
-      '<p class="wallet-mode-indicator">' +
-      walletModeIconSvg("wallet-mode-icon") +
-      '<span class="wallet-mode-label">Wallet mode: ' +
-      (on ? "on" : "off") +
-      "</span>" +
-      "</p>"
-    );
-  }
-
   function hrefToPath(href) {
     if (!href) return "/";
     if (href.startsWith("#")) {
@@ -5692,16 +5498,12 @@ let CS77_FILTER_LOW_REP = 20;
     if (parts[0] === "index.html") parts.shift();
 
     if (parts.length === 0) {
-      if (cs77WalletHost()) return { name: "walletmode" };
       return { name: "feed", sort: "latest", tag: "" };
     }
 
     const first = parts[0].toLowerCase();
     if (parts.length === 1 && first === "publish") {
       return { name: "publish" };
-    }
-    if (parts.length === 1 && first === "walletmode") {
-      return { name: "walletmode" };
     }
     if (parts.length === 1 && first === "spaces") {
       return { name: "tags" };
@@ -5869,7 +5671,6 @@ let CS77_FILTER_LOW_REP = 20;
   function pathFromViewKey(key) {
     if (!key || key === "notfound") return "/";
     if (key === "welcome") return "/welcome";
-    if (key === "walletmode") return "/walletmode";
     if (key === "about") return "/about";
     if (key === "imprint") return "/imprint";
     if (key === "dao") return "/dao";
@@ -6571,7 +6372,7 @@ let CS77_FILTER_LOW_REP = 20;
     fab.addEventListener("pointerdown", (e) => {
       publishFabCommentDown = false;
       publishFabTouchOpen = null;
-      if (publishFabPressIgnored(e) || !isMobileViewport() || cs77WalletMode) return;
+      if (publishFabPressIgnored(e) || !isMobileViewport()) return;
       const input = rootCommentComposerInput();
       if (!input || document.activeElement !== input) return;
       publishFabCommentDown = true;
@@ -6733,16 +6534,6 @@ let CS77_FILTER_LOW_REP = 20;
       return;
     }
     if (expandClampedCardExcerpt(e)) return;
-    if (e.target.closest && e.target.closest("#walletModeLogin")) {
-      e.preventDefault();
-      openLogin();
-      return;
-    }
-    if (e.target.closest && e.target.closest("button#walletModeWallet")) {
-      e.preventDefault();
-      queueWalletLogin(isMobileViewport());
-      return;
-    }
     const a = e.target.closest("a[href]");
     if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
     const href = a.getAttribute("href");
@@ -6754,15 +6545,7 @@ let CS77_FILTER_LOW_REP = 20;
       }
       const fromComment = publishFabCommentDown;
       publishFabCommentDown = false;
-      if (cs77WalletMode) {
-        if (!walletPageHref()) {
-          e.preventDefault();
-          queueWalletLogin(isMobileViewport());
-          return;
-        }
-        // Same path as the username menu Wallet link: hide the profile banner.
-        if (isMobileViewport()) accountMenuSubNav = true;
-      } else if (!fromComment && isMobileViewport() && rootCommentComposerInput()) {
+      if (!fromComment && isMobileViewport() && rootCommentComposerInput()) {
         // On a post, the first mobile press jumps to the new-comment box.
         // A press while that box is focused opens the publish dialog.
         e.preventDefault();
@@ -6773,7 +6556,6 @@ let CS77_FILTER_LOW_REP = 20;
     } else {
       publishFabCommentDown = false;
     }
-    if (a.id === "walletModeWallet" && isMobileViewport()) accountMenuSubNav = true;
     const commentFrag = hashFragment(href);
     if (
       parseCommentFragment(commentFrag) &&
@@ -6861,11 +6643,6 @@ let CS77_FILTER_LOW_REP = 20;
         // A same-path click while the address is still /publish and the
         // composer is closed opens it again.
         if (parseRoute().name === "publish") {
-          if (cs77WalletMode) {
-            e.preventDefault();
-            openWalletPage();
-            return;
-          }
           const pub = $("#publishOverlay");
           if (!pub || pub.hidden) openPublishOverlay();
           return;
@@ -8442,8 +8219,6 @@ let CS77_FILTER_LOW_REP = 20;
       sessionSlot.innerHTML = `<button type="button" class="btn-login" id="loginBtn">Login</button>`;
       $("#loginBtn").addEventListener("click", openLogin);
     }
-    paintWalletModeFab();
-    paintWalletModeHeader();
   }
 
   function setAccountMenuOpen(open) {
@@ -8774,32 +8549,6 @@ let CS77_FILTER_LOW_REP = 20;
       }
     }
     if (root.id === "ownerSignMethod" && next === "password") applyOwnerSignStoredKey();
-    if (root.id === "loginMethod") syncLoginKeyCopy();
-  }
-
-  // Wallet mode asks for the active key in the same field. Otherwise it is the posting key.
-  function loginStoresActiveKey() {
-    return Boolean(cs77WalletMode);
-  }
-
-  function syncLoginKeyCopy() {
-    const active = loginStoresActiveKey();
-    const label = $("#loginKeyLabel");
-    const hint = $("#loginKeyHint");
-    const input = $("#loginKey");
-    const lead = $("#loginLead");
-    if (label) label.textContent = active ? "Active key" : "Posting key";
-    if (hint) {
-      hint.textContent = active
-        ? "The active key is stored in this browser."
-        : "The posting key is stored in this browser.";
-    }
-    if (input) input.placeholder = active ? "active key" : "posting key";
-    if (lead) {
-      lead.textContent = active
-        ? "Use hive keychain (recommended) or enter your active key."
-        : "Use hive keychain (recommended) or enter your posting key.";
-    }
   }
 
   function bindAuthMethod(root) {
@@ -8980,9 +8729,7 @@ let CS77_FILTER_LOW_REP = 20;
     const role =
       target === "sign" && ownerSignSession
         ? ownerSignRoleName(ownerSignSession.authority)
-        : target === "login" && loginStoresActiveKey()
-          ? "active"
-          : "posting";
+        : "posting";
     const parsed = Qr && typeof Qr.keychainAccount === "function" ? Qr.keychainAccount(text, role) : null;
     if (parsed && parsed.error !== "format") {
       if (parsed.error === "plural") {
@@ -9130,8 +8877,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (keyQrTarget === "login") closeKeyQrScanner();
     hideDialog(overlay);
     pendingPublish = false;
-    pendingWallet = false;
-    pendingWalletSub = false;
     pendingCrossPost = null;
     loginBusy = false;
     const keyInput = $("#loginKey");
@@ -9144,8 +8889,6 @@ let CS77_FILTER_LOW_REP = 20;
 
   function finishLogin(username, method) {
     const resumePublish = pendingPublish;
-    const resumeWallet = pendingWallet;
-    const resumeWalletSub = pendingWalletSub;
     const resumeCross = pendingCrossPost;
     sessionStorage.setItem(SESSION_KEY, username);
     rememberLoggedIn(username, method === "keychain" ? "keychain" : "posting");
@@ -9156,7 +8899,7 @@ let CS77_FILTER_LOW_REP = 20;
     renderSession();
     // Publish was clicked while logged out. The composer is still open, so
     // continue that click now that the session exists.
-    if (resumePublish && !cs77WalletMode) {
+    if (resumePublish) {
       const pub = $("#publishOverlay");
       if (pub && !pub.hidden) {
         paintPublishDest();
@@ -9170,18 +8913,12 @@ let CS77_FILTER_LOW_REP = 20;
       navigate(appHref("/publish"));
       return;
     }
-    if (resumeWallet || (cs77WalletMode && resumePublish)) {
-      currentViewKey = "";
-      if (resumeWallet && resumeWalletSub) accountMenuSubNav = true;
-      navigate(profileHref(username, "wallet"));
-      return;
-    }
     if (resumeCross && resumeCross.author && resumeCross.permlink) {
       if (!crossPostOpen()) openCrossPost(resumeCross.author, resumeCross.permlink);
       return;
     }
     currentViewKey = "";
-    if (isHomePath() && !walletModeEntryRoute(parseRoute())) {
+    if (isHomePath()) {
       navigate(appHref(pathForFeedSort(defaultFeedSort())), true);
     } else {
       route();
@@ -9218,9 +8955,7 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function keychainMissingMessage() {
-    return loginStoresActiveKey()
-      ? "hive keychain is not available. Choose Password to sign in with an active key."
-      : "hive keychain is not available. Choose Password to sign in with a posting key.";
+    return "hive keychain is not available. Choose Password to sign in with a posting key.";
   }
 
   function connectKeychain(username, status) {
@@ -9272,16 +9007,13 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (method === "password") {
       // Take the secret out of the field before any await. A master password
-      // is derived for this role and then dropped. A private key is stored as itself.
-      // Wallet mode stores the active key. Otherwise this stores the posting key.
-      const activeLogin = loginStoresActiveKey();
-      const role = activeLogin ? "active" : "posting";
+      // is derived into the posting key and then dropped. A private key is stored as itself.
       let secret = (keyInput && keyInput.value) || "";
       let password = "";
       if (keyInput) keyInput.value = "";
       if (!secret.replace(/\s+/g, "")) {
         secret = "";
-        status.textContent = activeLogin ? "Enter an active key." : "Enter a posting key.";
+        status.textContent = "Enter a posting key.";
         return;
       }
       if (
@@ -9307,11 +9039,11 @@ let CS77_FILTER_LOW_REP = 20;
         if (kind === "master") {
           password = secret.trim();
           secret = "";
-          status.textContent = activeLogin ? "Deriving the active key…" : "Deriving the posting key…";
+          status.textContent = "Deriving the posting key…";
           if (typeof cs77Auth.loginMaster !== "function") {
-            throw new Error(activeLogin ? "Could not derive the active key." : "Could not derive the posting key.");
+            throw new Error("Could not derive the posting key.");
           }
-          const loginJob = cs77Auth.loginMaster(username, password, role);
+          const loginJob = cs77Auth.loginMaster(username, password, "posting");
           password = "";
           await loginJob;
           if (observer() && observer() !== username) prepareAccountLeave();
@@ -9320,8 +9052,8 @@ let CS77_FILTER_LOW_REP = 20;
         }
         let wif = secret.replace(/\s+/g, "");
         secret = "";
-        status.textContent = activeLogin ? "Checking active key…" : "Checking posting key…";
-        const loginJob = cs77Auth.login(username, wif, role);
+        status.textContent = "Checking posting key…";
+        const loginJob = cs77Auth.login(username, wif, "posting");
         wif = "";
         await loginJob;
         if (observer() && observer() !== username) prepareAccountLeave();
@@ -12084,7 +11816,6 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function openPublishOverlay() {
-    if (cs77WalletMode) return;
     const ov = $("#publishOverlay");
     if (!ov) return;
     setPageMeta("Publish — CyberSpace77");
@@ -14933,10 +14664,6 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   async function renderFeed(sort, reset, tag) {
-    if (cs77WalletMode) {
-      showWalletModeEmpty();
-      return;
-    }
     const t = normalizeRouteTag(tag) || "";
     const spec = feedSpecForRoute(sort, t);
     if (reset || currentFeedKey() !== feedSpecKey(spec)) resetFeed(spec);
@@ -21182,12 +20909,6 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   async function presentPost(author, permlink, opts) {
-    if (cs77WalletMode) {
-      currentPost = null;
-      setPageMeta("CyberSpace77");
-      showWalletModeEmpty();
-      return;
-    }
     const a = String(author || "")
       .replace(/^@/, "")
       .toLowerCase();
@@ -32494,11 +32215,6 @@ let CS77_FILTER_LOW_REP = 20;
 
   async function renderProfileSection(name, tab, pageLoad) {
     if (!profileRouteStill(name, tab)) return;
-    if (cs77WalletMode && tab !== "wallet" && tab !== "about") {
-      showWalletModeEmpty(profileSectionEl());
-      releaseProfileSectionHold();
-      return;
-    }
     if (tab === "wallet") {
       await fillProfileWallet(name, tab, pageLoad);
       return;
@@ -32782,10 +32498,6 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function openCommunityPublish() {
-    if (cs77WalletMode) {
-      openWalletPage();
-      return;
-    }
     const name = normalizeCommunityName(communityState.name);
     if (!name) return;
     const title = communityTitleOf(communityState.info, name) || name;
@@ -36575,11 +36287,6 @@ let CS77_FILTER_LOW_REP = 20;
 
   async function renderCommunityFeed(name, tab) {
     if (!communityRouteStill(name, tab)) return;
-    if (cs77WalletMode) {
-      showWalletModeEmpty(communitySubpageEl());
-      releaseCommunitySubpageHold();
-      return;
-    }
     resetFeed(feedSpecForCommunity(name, tab));
     const status = $("#communitySubpageStatus");
     if (status && communityRouteStill(name, tab)) status.remove();
@@ -39109,7 +38816,6 @@ let CS77_FILTER_LOW_REP = 20;
         <div id="settingsStoredKeysList"></div>
         <p class="settings-status" id="settingsStoredKeysStatus" role="status"></p>
       </section>
-      ${settingsWalletModeHtml()}
       <form class="settings-form" id="settingsKeysForm" autocomplete="off">
         <h2 class="settings-section-title settings-section-line"><span>Key generation tool</span></h2>
         ${tool}
@@ -39119,21 +38825,6 @@ let CS77_FILTER_LOW_REP = 20;
       ${settingsRecoverRequestHtml(username)}
       ${settingsRecoverConfirmHtml(username)}
     `;
-  }
-
-  function settingsWalletModeHtml() {
-    const note = cs77WalletMode ? WALLET_MODE_KEYS_ON : WALLET_MODE_KEYS_OFF;
-    const body =
-      walletModeIndicatorHtml(cs77WalletMode) +
-      '<p class="settings-note">' +
-      walletModeLinkedHtml(note) +
-      "</p>";
-    return (
-      '<section id="settingsWalletMode">' +
-      '<h2 class="settings-section-title settings-section-line"><span>Wallet mode</span></h2>' +
-      body +
-      "</section>"
-    );
   }
 
   function settingsFoldHtml(title, inner) {
@@ -42312,10 +42003,6 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function resolveWelcome(r) {
-    if (cs77WalletMode) {
-      welcomeHold = false;
-      return false;
-    }
     if (r && r.name === "publish") {
       return document.body.classList.contains("has-welcome");
     }
@@ -42391,8 +42078,6 @@ let CS77_FILTER_LOW_REP = 20;
       setPageMeta("Search — CyberSpace77");
     } else if (r.name === "imprint") {
       setPageMeta("Imprint — CyberSpace77");
-    } else if (r.name === "walletmode") {
-      setPageMeta("Wallet Mode — CyberSpace77", WALLET_MODE_PAGE_LEAD);
     } else if (r.name === "dao") {
       setPageMeta(
         "DAO — CyberSpace77",
@@ -44729,11 +44414,6 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   async function renderEmbed(author, permlink) {
-    if (cs77WalletMode) {
-      setPageMeta("CyberSpace77");
-      showWalletModeEmpty();
-      return;
-    }
     const gen = ++embedGen;
     const name = String(author || "")
       .replace(/^@/, "")
@@ -44953,7 +44633,6 @@ let CS77_FILTER_LOW_REP = 20;
     }
     quietSmartHeader();
     const r = parseRoute();
-    noteWalletMode(r);
     document.documentElement.classList.toggle("is-embed", r.name === "embed");
     // Account-menu comments, replies, and wallet collapse the banner on mobile.
     // Profile-nav tabs keep that collapse. A direct link to one's account, and
@@ -44966,14 +44645,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (!fromAccountProfile) accountMenuProfile = false;
     syncAccountMenuBanner(accountBannerMode(r, fromAccountMenu, fromAccountProfile, fromProfileNav));
     if (r.name === "post") {
-      if (cs77WalletMode) {
-        currentPost = null;
-        hidePublishOverlay();
-        setPageMeta("CyberSpace77");
-        showWalletModeEmpty();
-        if (postLayer.open) suspendPostLayer({ restoreScroll: false });
-        return;
-      }
       if (!postLayer.open && liveFeedNav && isRestorableFeedKey(currentViewKey)) {
         coveredFeedNav = liveFeedNav;
         coveredFeedScroll = scrollYNow();
@@ -45005,7 +44676,7 @@ let CS77_FILTER_LOW_REP = 20;
     noteFeedStack(fromPop, pushed, r.name);
     const showWelcome = resolveWelcome(r);
     applyWelcome(showWelcome);
-    if (isHomePath() && observer() && !showWelcome && !walletModeEntryRoute(parseRoute())) {
+    if (isHomePath() && observer() && !showWelcome) {
       navigate(appHref(pathForFeedSort(defaultFeedSort())), true);
       return;
     }
@@ -45028,7 +44699,6 @@ let CS77_FILTER_LOW_REP = 20;
     ensureLayers(r);
     noteFeedLayer(fromPop, r);
     const restored = takeFeedPark(nav, key);
-    // A feed parked before /walletmode still holds posts. Leave it unmounted.
     // A post opened from the feed stays up under the publish dialog. Closing
     // the dialog returns to that post instead of the feed underneath.
     const keepPost = r.name === "publish" && postLayer.open;
@@ -45059,7 +44729,7 @@ let CS77_FILTER_LOW_REP = 20;
       document.body.classList.toggle("is-community", r.name === "community");
       document.body.classList.toggle("is-dao", isDaoRoute(r));
     }
-    if (restored && (!cs77WalletMode || isWalletProfileKey(key))) {
+    if (restored) {
       mountFeedPark(restored);
       currentViewKey = key;
       liveFeedNav = nav;
@@ -45076,16 +44746,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (r.name !== "publish") publishNavPushed = false;
 
     if (r.name === "publish") {
-      if (cs77WalletMode) {
-        hidePublishOverlay();
-        const user = observer();
-        if (user) {
-          navigate(profileHref(user, "wallet"), true);
-          return;
-        }
-        navigate(appHref("/"), true);
-        return;
-      }
       const remembered = String(lastNonPublishPath || "").replace(/\/+$/, "") || "/";
       const rememberedName = parseRoute(remembered).name;
       const keepRemembered =
@@ -45125,12 +44785,12 @@ let CS77_FILTER_LOW_REP = 20;
       // tab still belongs to this history entry, so the next tab switch
       // stashes it under this nav.
       if (r.name === "community") lastCommittedNav = nav;
-      if (restored && (!cs77WalletMode || isWalletProfileKey(key))) {
+      if (restored) {
         if (restored.hadWelcome) revealParkedWelcome();
         scrollWindowInstant(restored.scrollY);
         if (r.name === "feed" && !r.tag && !(showWelcome && isHomePath())) storeFeedView(r.sort);
-        if (!cs77WalletMode && restored.feed.loading) resumeParkedFeedLoad();
-        else if (!cs77WalletMode) queueFeedInfinite();
+        if (restored.feed.loading) resumeParkedFeedLoad();
+        else queueFeedInfinite();
         if (isWalletProfileKey(key)) resumeParkedWallet();
       } else if (isRestorableFeedKey(key)) {
         // This entry now shows the mounted feed. A profile opened next parks
@@ -45201,11 +44861,8 @@ let CS77_FILTER_LOW_REP = 20;
         if (leaving && leaving !== nav) stashCommunityTab(leaving);
       }
       const tabPark = communityTabParks.get(nav);
-      const communitySocial =
-        cs77WalletMode && r.page !== "about" && r.page !== "members" && r.page !== "edit";
       if (
         tabPark &&
-        !communitySocial &&
         tabPark.key === key &&
         view.querySelector(".community-banner") &&
         view.querySelector(".community-nav")
@@ -45307,16 +44964,6 @@ let CS77_FILTER_LOW_REP = 20;
       liveFeedNav = 0;
       renderImprint();
       currentViewKey = key;
-      showRouteFocus();
-      return;
-    }
-    if (r.name === "walletmode") {
-      hidePublishOverlay();
-      applyRouteTitle(r);
-      liveFeedNav = 0;
-      currentViewKey = key;
-      renderWalletModePage();
-      if (postLayer.open) suspendPostLayer({ restoreScroll: false });
       showRouteFocus();
       return;
     }
@@ -46120,10 +45767,6 @@ let CS77_FILTER_LOW_REP = 20;
   function feedKeyPublish() {
     setSessionMenuOpen(false);
     setAccountMenuOpen(false);
-    if (cs77WalletMode) {
-      openWalletPage();
-      return true;
-    }
     if (parseRoute().name === "publish") {
       const pub = $("#publishOverlay");
       if (!pub || !pub.hidden) return false;
@@ -47742,8 +47385,6 @@ let CS77_FILTER_LOW_REP = 20;
       });
     }
 
-    paintWalletModeFab();
-    paintWalletModeHeader();
     bindPublishFabCommentGate();
     const publishOverlay = $("#publishOverlay");
     if (publishOverlay) {
