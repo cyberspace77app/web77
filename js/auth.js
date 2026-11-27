@@ -1346,6 +1346,59 @@
     }
   }
 
+  // Decrypt a Hive memo (#…) with the memo key already stored for this
+  // account. A missing record throws with missingKey. The key is unwrapped
+  // for this call and wiped. It is not checked against the chain again,
+  // so a memo encrypted to an older memo key can still open.
+  async function decodeStoredMemo(username, memo) {
+    const name = accountName(username);
+    if (!validStoredName(name)) {
+      const err = new Error("No memo key is stored for this account.");
+      err.missingKey = true;
+      throw err;
+    }
+    let record = null;
+    try {
+      record = await idbGet(recordId("memo", name));
+    } catch {
+      record = null;
+    }
+    if (!recordWrapped(record)) {
+      const err = new Error("No memo key is stored for this account.");
+      err.missingKey = true;
+      throw err;
+    }
+    let bytes = null;
+    try {
+      bytes = await unwrapBytes(record);
+    } catch {
+      bytes = null;
+    }
+    if (!bytes || bytes.length !== 32) {
+      wipe(bytes);
+      const err = new Error("No memo key is stored for this account.");
+      err.missingKey = true;
+      throw err;
+    }
+    let pk = null;
+    try {
+      const lib = await loadHiveTx();
+      try {
+        pk = lib.PrivateKey.from(bytes);
+      } catch {
+        throw new Error("Could not decrypt this memo.");
+      }
+      try {
+        return lib.Memo.decode(pk, String(memo || ""));
+      } catch {
+        throw new Error("Could not decrypt this memo.");
+      }
+    } finally {
+      if (pk && pk.key) wipe(pk.key);
+      wipe(bytes);
+    }
+  }
+
   // Decrypt a Hive memo (#…) with a memo key or master password. The secret
   // is checked against the account, used once, and wiped.
   async function decodeMemo(username, secret, memo) {
@@ -1506,6 +1559,7 @@
     broadcastRecoverySecrets,
     encodeMemo,
     decodeMemo,
+    decodeStoredMemo,
     broadcastWithKey,
     broadcastActiveKey,
     broadcastWif,

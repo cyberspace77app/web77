@@ -27212,6 +27212,32 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
+  // The signed-in account when this memo was sent to them. Their stored
+  // memo key is the only one used. A key stored for the sender is left alone.
+  function walletMemoStoredRecipient(to) {
+    const user = walletHiveName(observer());
+    if (!user || !walletSameAccount(to, user)) return "";
+    return user;
+  }
+
+  // Plaintext when the signed-in recipient already stored a memo key.
+  // Null when they are not the recipient, or no key is stored, or that
+  // key does not open this memo. The caller then asks Keychain or opens
+  // the sign dialog.
+  async function decryptStoredWalletMemo(to, cipher) {
+    const user = walletMemoStoredRecipient(to);
+    if (!user || !window.cs77Auth || typeof cs77Auth.decodeStoredMemo !== "function") return null;
+    try {
+      const plain = await cs77Auth.decodeStoredMemo(user, cipher);
+      return typeof plain === "string" ? plain : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // A locked transfer memo. The signed-in recipient's stored memo key
+  // decrypts on this click. Otherwise a Keychain login asks Keychain,
+  // and every other case opens the sign dialog.
   async function decryptWalletMemo(btn) {
     if (walletMemoBusy || ownerSignBusy || ownerSignOpen()) return;
     const cipher = btn.getAttribute("data-memo") || "";
@@ -27223,23 +27249,25 @@ let CS77_FILTER_LOW_REP = 20;
     walletMemoBusy = true;
     btn.disabled = true;
     try {
-      let decoded;
-      if (!account) throw new Error("Could not decrypt this memo.");
-      decoded = await signWithDialog(account, [], {
-        source: "memo",
-        mode: "decrypt",
-        memo: cipher,
-        authority: "Memo",
-        title: "Decrypt memo",
-        action: "Decrypt",
-        lead: "Use hive keychain (recommended) or enter the memo key.",
-        cancelMessage: "The memo was not decrypted.",
-        failMessage: "Could not decrypt this memo.",
-        preferKeychain:
-          Boolean(keychainUser) &&
-          walletSameAccount(to, keychainUser) &&
-          keychainCanDecodeMemo(),
-      });
+      let decoded = await decryptStoredWalletMemo(to, cipher);
+      if (decoded == null) {
+        if (!account) throw new Error("Could not decrypt this memo.");
+        decoded = await signWithDialog(account, [], {
+          source: "memo",
+          mode: "decrypt",
+          memo: cipher,
+          authority: "Memo",
+          title: "Decrypt memo",
+          action: "Decrypt",
+          lead: "Use hive keychain (recommended) or enter the memo key.",
+          cancelMessage: "The memo was not decrypted.",
+          failMessage: "Could not decrypt this memo.",
+          preferKeychain:
+            Boolean(keychainUser) &&
+            walletSameAccount(to, keychainUser) &&
+            keychainCanDecodeMemo(),
+        });
+      }
       revealWalletMemo(cipher, decoded);
     } catch (err) {
       if (!(err && err.ownerCancel)) {
@@ -34655,8 +34683,10 @@ let CS77_FILTER_LOW_REP = 20;
   // revoking a granted authority, and encrypting or decrypting a transfer
   // memo. Pass the account, operations, authority, and the dialog copy. A
   // stored posting key signs Posting with no dialog. A Keychain login signs
-  // Posting, Active, and Memo through Keychain with no dialog. Active and
-  // Owner never skip the dialog when a password or a stored key would sign.
+  // Posting, Active, and Memo through Keychain with no dialog. A transfer
+  // memo click uses the signed-in recipient's stored memo key before this
+  // dialog opens. Active and Owner never skip the
+  // dialog when a password or a stored key would sign.
   // A stored active or owner key is filled into the password field. Owner
   // always opens this dialog on Password. Hive Keychain does not store the
   // owner key. Another account on the multi-account list signs the same way:
