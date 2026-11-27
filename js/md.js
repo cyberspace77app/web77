@@ -1508,68 +1508,90 @@
     );
   }
 
-  function tweetEmbedHtml(id) {
-    if (!/^\d{1,22}$/.test(id)) return "";
-    const href = "https://x.com/i/status/" + id;
+  // X's widget script and Imgur's embed script stay on this host, including
+  // when the app is opened from the local server. The host is a different
+  // origin, so the script cannot read the app's storage. Each frame posts
+  // its height. Bump the cache key in the frame address when that page changes.
+  const HOSTED_EMBED_ORIGIN = "https://embeds.cyberspace77.com";
+  const HOSTED_EMBED_SANDBOX =
+    "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
+  const HOSTED_EMBED_SIZE = {
+    "cs77-x-size": {
+      selector: "iframe.tweet-frame",
+      attr: "data-tweet-id",
+      idRe: /^\d{1,22}$/,
+      min: 16,
+      max: 2400,
+    },
+    "cs77-imgur-size": {
+      selector: "iframe.imgur-frame",
+      attr: "data-imgur-id",
+      idRe: /^(?:a\/)?[A-Za-z0-9]{5,7}$/,
+      min: 40,
+      max: 5000,
+    },
+  };
+
+  function hostedEmbedHtml(box, frame, attr, key, src, title, allow) {
     return (
-      '<div class="tweet-embed">' +
-      '<blockquote class="twitter-tweet" data-theme="dark" data-align="center">' +
-      '<a href="' +
-      href +
-      '">View on X</a>' +
-      "</blockquote>" +
-      "</div>"
+      '<div class="' +
+      box +
+      '"><iframe class="' +
+      frame +
+      '" ' +
+      attr +
+      '="' +
+      escapeHtml(key) +
+      '" src="' +
+      escapeHtml(src) +
+      '" title="' +
+      escapeHtml(title) +
+      '" scrolling="no" loading="lazy" sandbox="' +
+      HOSTED_EMBED_SANDBOX +
+      '" allow="' +
+      allow +
+      '"></iframe></div>'
     );
   }
 
-  let twitterWidgetsQueued = false;
-
-  function ensureTwitterWidgets() {
-    if (typeof document === "undefined") return;
-    const t = (global.twttr = global.twttr || {});
-    t._e = t._e || [];
-    if (typeof t.ready !== "function") {
-      t.ready = function (f) {
-        t._e.push(f);
-      };
-    }
-    if (!document.getElementById("twitter-wjs")) {
-      const script = document.createElement("script");
-      script.id = "twitter-wjs";
-      script.src = "https://platform.x.com/widgets.js";
-      script.async = true;
-      const first = document.getElementsByTagName("script")[0];
-      if (first && first.parentNode) {
-        first.parentNode.insertBefore(script, first);
-      } else {
-        (document.head || document.body || document.documentElement).appendChild(script);
-      }
-    }
-    t.ready(function (twttr) {
-      if (twttr && twttr.widgets && typeof twttr.widgets.load === "function") {
-        twttr.widgets.load();
-      }
-    });
+  function tweetEmbedHtml(id) {
+    if (!/^\d{1,22}$/.test(id)) return "";
+    return hostedEmbedHtml(
+      "tweet-embed",
+      "tweet-frame",
+      "data-tweet-id",
+      id,
+      HOSTED_EMBED_ORIGIN + "/tweet.html?v=3&id=" + id,
+      "Post on X",
+      "fullscreen; picture-in-picture"
+    );
   }
 
-  function queueTwitterWidgets() {
-    if (twitterWidgetsQueued) return;
-    twitterWidgetsQueued = true;
-    const run = function () {
-      twitterWidgetsQueued = false;
-      ensureTwitterWidgets();
-    };
-    if (typeof requestAnimationFrame === "function") {
-      if (typeof queueMicrotask === "function") {
-        queueMicrotask(function () {
-          requestAnimationFrame(run);
-        });
-      } else {
-        requestAnimationFrame(run);
-      }
-    } else {
-      setTimeout(run, 0);
+  function onHostedEmbedSize(event) {
+    if (event.origin !== HOSTED_EMBED_ORIGIN) return;
+    const data = event.data;
+    if (!data || typeof data !== "object") return;
+    const spec = HOSTED_EMBED_SIZE[data.type];
+    if (!spec || typeof data.id !== "string" || !spec.idRe.test(data.id)) return;
+    const height = Math.ceil(Number(data.height));
+    if (!Number.isFinite(height) || height < spec.min || height > spec.max) return;
+    if (typeof document === "undefined" || !document.querySelectorAll) return;
+    const frames = document.querySelectorAll(spec.selector + "[" + spec.attr + '="' + data.id + '"]');
+    for (let i = 0; i < frames.length; i++) {
+      const frame = frames[i];
+      if (frame.contentWindow !== event.source) continue;
+      const next = height + "px";
+      if (frame.style.height !== next) frame.style.height = next;
+      return;
     }
+  }
+
+  let hostedEmbedListening = false;
+
+  function ensureHostedEmbedSize() {
+    if (hostedEmbedListening || typeof window === "undefined") return;
+    hostedEmbedListening = true;
+    window.addEventListener("message", onHostedEmbedSize);
   }
 
   const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|webp|svg|bmp|avif)(?:[?#/]|$)/i;
@@ -2074,136 +2096,26 @@
     return id ? imgurSingle(id) : null;
   }
 
-  // The blockquote is Imgur's embed code. embed.js turns it into the iframe.
+  function imgurEmbedFrameSrc(info) {
+    let src = HOSTED_EMBED_ORIGIN + "/imgur.html?v=2&id=" + encodeURIComponent(info.id);
+    if (info.album) src += "&album=1";
+    return src;
+  }
+
+  // The blockquote and embed-controller.js stay inside imgur.html. This page
+  // only has the sandboxed frame.
   function imgurEmbedHtml(info) {
     if (!info || !IMGUR_ID_RE.test(info.id)) return "";
-    const dataId = info.album ? "a/" + info.id : info.id;
-    const page = info.album ? "https://imgur.com/a/" + info.id : "https://imgur.com/" + info.id;
-    return (
-      '<div class="imgur-embed">' +
-      '<blockquote class="imgur-embed-pub" lang="en" data-id="' +
-      dataId +
-      '"><a href="' +
-      escapeHtml(page) +
-      '">View post on imgur.com</a></blockquote>' +
-      "</div>"
+    const key = info.album ? "a/" + info.id : info.id;
+    return hostedEmbedHtml(
+      "imgur-embed",
+      "imgur-frame",
+      "data-imgur-id",
+      key,
+      imgurEmbedFrameSrc(info),
+      "Imgur",
+      "autoplay; fullscreen; picture-in-picture"
     );
-  }
-
-  let imgurEmbedQueued = false;
-  let imgurEmbedTries = 0;
-  let imgurEmbedListening = false;
-
-  // Imgur lays the post out at 540px (the w= they put on the iframe). A narrower
-  // column clips that frame, so the iframe stays 540px and scales down to fit.
-  const IMGUR_FRAME_WIDTH = 540;
-  let imgurResizeObserver = null;
-
-  function fitImgurFrame(frame) {
-    if (!frame || !frame.style) return;
-    const box = frame.parentElement;
-    if (!box) return;
-    if (!box.dataset.imgurWatch && typeof ResizeObserver === "function") {
-      box.dataset.imgurWatch = "1";
-      if (!imgurResizeObserver) {
-        imgurResizeObserver = new ResizeObserver(function (entries) {
-          for (let i = 0; i < entries.length; i++) {
-            const iframe = entries[i].target.querySelector("iframe");
-            if (iframe) fitImgurFrame(iframe);
-          }
-        });
-      }
-      imgurResizeObserver.observe(box);
-    }
-    const boxWidth = box.clientWidth;
-    if (!boxWidth) return;
-    const scale = boxWidth < IMGUR_FRAME_WIDTH - 1 ? boxWidth / IMGUR_FRAME_WIDTH : 1;
-    frame.style.setProperty("width", IMGUR_FRAME_WIDTH + "px", "important");
-    frame.style.setProperty("max-width", "none", "important");
-    frame.style.setProperty("margin", "0", "important");
-    frame.style.setProperty("transform-origin", "top left", "important");
-    if (scale < 0.999) frame.style.setProperty("transform", "scale(" + scale.toFixed(4) + ")", "important");
-    else frame.style.removeProperty("transform");
-    const height = Math.round(parseFloat(frame.style.height));
-    if (height) {
-      const next = Math.round(height * scale) + "px";
-      if (box.style.height !== next) box.style.height = next;
-    }
-  }
-
-  function flushImgurEmbeds() {
-    const api = global.imgurEmbed;
-    if (!api || typeof api.createIframe !== "function") return false;
-    let guard = 0;
-    while (document.querySelector("blockquote.imgur-embed-pub") && guard < 40) {
-      api.createIframe();
-      guard++;
-    }
-    const frames = document.querySelectorAll(".imgur-embed iframe");
-    for (let i = 0; i < frames.length; i++) fitImgurFrame(frames[i]);
-    return true;
-  }
-
-  function onImgurEmbedMessage(e) {
-    if (!e || !e.source) return;
-    const origin = String(e.origin || "");
-    if (origin !== "https://imgur.com" && origin !== "https://i.imgur.com") return;
-    let data = e.data;
-    if (typeof data === "string") {
-      try {
-        data = JSON.parse(data);
-      } catch (err) {
-        return;
-      }
-    }
-    if (!data || data.message !== "resize_imgur") return;
-    const height = Math.round(parseFloat(data.height));
-    if (!height || height < 40 || height > 5000) return;
-    const frames = document.querySelectorAll(".imgur-embed iframe");
-    for (let i = 0; i < frames.length; i++) {
-      if (frames[i].contentWindow !== e.source) continue;
-      frames[i].style.setProperty("height", height + "px", "important");
-      fitImgurFrame(frames[i]);
-      return;
-    }
-  }
-
-  function ensureImgurEmbed() {
-    if (typeof document === "undefined") return;
-    if (!imgurEmbedListening) {
-      imgurEmbedListening = true;
-      window.addEventListener("message", onImgurEmbedMessage);
-    }
-    if (document.getElementById("imgur-embed-js")) return;
-    const script = document.createElement("script");
-    script.id = "imgur-embed-js";
-    script.src = "https://s.imgur.com/min/embed.js";
-    script.async = true;
-    script.charset = "utf-8";
-    (document.head || document.documentElement).appendChild(script);
-  }
-
-  function queueImgurEmbeds() {
-    if (typeof document === "undefined" || imgurEmbedQueued) return;
-    imgurEmbedQueued = true;
-    const run = function () {
-      imgurEmbedQueued = false;
-      if (!document.querySelector || !document.querySelector("blockquote.imgur-embed-pub")) {
-        imgurEmbedTries = 0;
-        return;
-      }
-      ensureImgurEmbed();
-      if (flushImgurEmbeds()) {
-        imgurEmbedTries = 0;
-        return;
-      }
-      imgurEmbedTries++;
-      if (imgurEmbedTries > 80) return;
-      imgurEmbedQueued = true;
-      setTimeout(run, 50);
-    };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
-    else setTimeout(run, 0);
   }
 
   // The same player the post body builds. Empty when the address is not a video.
@@ -2214,9 +2126,9 @@
   // responsive 16:9 frame and follow the video's aspect ratio once the API
   // answers. The other hosted players are landscape. A wider Skate Hype preview
   // image drops the portrait frame. An Instagram Reel stays a link. An Imgur
-  // post is the official blockquote embed. A direct i.imgur.com picture or
-  // video is not a post. ?orientation= or ?w= and ?h= replace that guess and
-  // stay locked.
+  // post is a sandboxed frame on embeds.cyberspace77.com. A direct
+  // i.imgur.com picture or video is not a post. ?orientation= or ?w= and ?h=
+  // replace that guess and stay locked.
   function playerHtmlFromUrl(href) {
     const url = unescapeHtml(String(href || "")).trim();
     if (!url) return "";
@@ -3064,6 +2976,7 @@
 
   if (typeof document !== "undefined") {
     ensureThreeSpeakPlayer();
+    ensureHostedEmbedSize();
     document.addEventListener(
       "loadedmetadata",
       function (e) {
@@ -3092,17 +3005,6 @@
       };
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startSkateObserver);
       else startSkateObserver();
-    }
-    if (typeof MutationObserver === "function") {
-      const imgurObserver = new MutationObserver(function () {
-        if (document.querySelector("blockquote.imgur-embed-pub")) queueImgurEmbeds();
-      });
-      const startImgurObserver = function () {
-        imgurObserver.observe(document.documentElement, { childList: true, subtree: true });
-        queueImgurEmbeds();
-      };
-      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startImgurObserver);
-      else startImgurObserver();
     }
   }
 
@@ -3929,8 +3831,6 @@
     html = embedMedia(html);
     html = localizeHiveLinks(html);
     html = wrapWideTables(html);
-    if (html.indexOf("twitter-tweet") !== -1) queueTwitterWidgets();
-    if (html.indexOf("imgur-embed-pub") !== -1) queueImgurEmbeds();
     return html;
   }
 

@@ -3728,58 +3728,31 @@ a.tag:hover {
 
 .post-body .tweet-embed,
 .comment-body .tweet-embed {
-  /* widgets.js inserts a 550px shell before the fallback blockquote and
-     removes the blockquote only after the iframe paints. A flex row puts
-     that shell and the fallback side by side, so "View on X" is squeezed
-     into the leftover strip on the right. One grid cell stacks them. */
-  display: grid;
-  justify-items: center;
+  display: flex;
+  justify-content: center;
   width: 100%;
   margin: 1.35rem 0;
-}
-
-.post-body .tweet-embed > *,
-.comment-body .tweet-embed > * {
-  grid-area: 1 / 1;
-  min-width: 0;
-  max-width: 100%;
 }
 
 .comment-body .tweet-embed {
   margin: 1rem 0;
 }
 
-.post-body .tweet-embed blockquote.twitter-tweet,
-.comment-body .tweet-embed blockquote.twitter-tweet {
-  border-left: none;
-  font-style: normal;
-  padding: 0;
-  margin: 0 auto;
-  color: inherit;
-}
-
-/* widgets.js replaces the blockquote with a 550px box and only sets vertical
-   margins, so a full-width column leaves the post stuck to the left edge. */
-.post-body .tweet-embed > .twitter-tweet,
-.comment-body .tweet-embed > .twitter-tweet,
-.post-body .tweet-embed > iframe,
-.comment-body .tweet-embed > iframe {
-  margin-left: auto;
-  margin-right: auto;
-}
-
+/* tweet.html posts the height. The placeholder holds the gap until then. */
 .post-body .tweet-embed iframe,
 .comment-body .tweet-embed iframe {
-  position: static;
+  display: block;
   width: 100%;
   max-width: 550px;
-  height: auto;
+  height: 280px;
   border: 0;
-  border-radius: 12px;
+  overflow: hidden;
+  background: transparent;
+  color-scheme: normal;
 }
 
-/* Imgur lays the post out at 540px. The wrapper clips that frame, and md.js
-   scales it down when the column is narrower. */
+/* imgur.html posts the height. The placeholder holds the gap until then.
+   Imgur lays the post out at 540px inside that frame. */
 .post-body .imgur-embed,
 .comment-body .imgur-embed,
 .post-card .imgur-embed {
@@ -3797,24 +3770,14 @@ a.tag:hover {
   margin: 0 auto;
 }
 
-.post-body .imgur-embed blockquote.imgur-embed-pub,
-.comment-body .imgur-embed blockquote.imgur-embed-pub,
-.post-card .imgur-embed blockquote.imgur-embed-pub {
-  width: auto;
-  max-width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-style: normal;
-  color: inherit;
-}
-
 .imgur-embed iframe {
   display: block;
-  width: 540px;
-  max-width: none;
+  width: 100%;
+  height: 320px;
   border: 0;
-  transform-origin: top left;
+  overflow: hidden;
+  background: transparent;
+  color-scheme: normal;
 }
 
 /* Comments */

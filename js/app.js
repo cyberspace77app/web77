@@ -14281,6 +14281,8 @@ let CS77_FILTER_LOW_REP = 20;
     if (/skatehype\.com\/ifplay\.php/i.test(s)) return "skatehype";
     if (/tiktok\.com\/player\//i.test(s)) return "tiktok";
     if (/player\.twitch\.tv\/|clips\.twitch\.tv\/embed/i.test(s)) return "twitch";
+    // Imgur's player is a sandboxed frame. It is not a feed autoplay target.
+    if (/class="imgur-embed"/.test(s)) return "";
     if (/<iframe\b/i.test(s)) return "iframe";
     return "";
   }
