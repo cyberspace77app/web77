@@ -4449,11 +4449,13 @@ let CS77_FILTER_LOW_REP = 20;
 
     const weight = Math.round(Math.max(-100, Math.min(100, Number(percent) || 0)) * 100);
     const basisPromise = loadVoteBasis(user);
+    const login = loggedInRow(user);
     const { promise } = ChainQueue.vote({
       voter: user,
       author,
       permlink,
       weight,
+      via: login && login.via === "keychain" ? "keychain" : login ? "posting" : "",
     });
     const revertFailedVote = () => {
       if (voteRefreshGen.get(key) !== queuedGen) return;
@@ -27114,20 +27116,31 @@ let CS77_FILTER_LOW_REP = 20;
     </div>`;
   }
 
+  // True when this account's stored login method is Keychain and the
+  // extension can take a broadcast. A password or imported-key login
+  // is never Keychain, even when the posting key is missing. An account
+  // that is not on the roster still uses Keychain when it is this tab's
+  // user, Keychain is installed, and no posting key is unlocked.
+  function accountSignsWithKeychain(username) {
+    const name = normalizeLoginUser(username);
+    if (!validLoginUser(name)) return false;
+    const kc = window.hive_keychain;
+    if (!kc || typeof kc.requestBroadcast !== "function") return false;
+    const row = loggedInRow(name);
+    if (row) return row.via === "keychain";
+    if (name !== normalizeLoginUser(observer())) return false;
+    if (window.cs77Auth && cs77Auth.hasKey(name)) return false;
+    return true;
+  }
+
   // The signed-in account when Hive Keychain should sign without the
   // sign dialog. A Keychain login wins even if a posting key is also
-  // stored. Otherwise a stored posting key is a private-key login:
-  // it can sign Posting, and an active, owner, or memo operation opens
-  // the dialog. With neither, an installed Keychain is still the signer.
+  // stored. A password or imported-key login signs Posting with the
+  // stored key, and an active, memo, or owner operation opens the
+  // dialog on Password.
   function keychainLoginActive() {
     const user = normalizeLoginUser(observer());
-    if (!validLoginUser(user)) return "";
-    const kc = window.hive_keychain;
-    if (!kc || typeof kc.requestBroadcast !== "function") return "";
-    const row = loggedInRow(user);
-    if (row && row.via === "keychain") return user;
-    if (window.cs77Auth && cs77Auth.hasKey(user)) return "";
-    return user;
+    return accountSignsWithKeychain(user) ? user : "";
   }
 
   function walletMemoDialogAccount(to, from) {
@@ -27244,7 +27257,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (!walletMemoEncrypted(cipher)) return;
     const to = btn.getAttribute("data-memo-to") || "";
     const from = btn.getAttribute("data-memo-from") || "";
-    const keychainUser = keychainLoginActive();
     const account = walletMemoDialogAccount(to, from);
     walletMemoBusy = true;
     btn.disabled = true;
@@ -27263,8 +27275,8 @@ let CS77_FILTER_LOW_REP = 20;
           cancelMessage: "The memo was not decrypted.",
           failMessage: "Could not decrypt this memo.",
           preferKeychain:
-            Boolean(keychainUser) &&
-            walletSameAccount(to, keychainUser) &&
+            accountSignsWithKeychain(account) &&
+            walletSameAccount(to, account) &&
             keychainCanDecodeMemo(),
         });
       }
@@ -34467,15 +34479,23 @@ let CS77_FILTER_LOW_REP = 20;
     const method = $("#ownerSignMethod");
     const ownerOnly = authority === "Owner";
     if (method) method.hidden = ownerOnly;
-    setAuthMethod(method, ownerOnly ? "password" : opts ? ownerSignStartMethod() : defaultAuthMethod());
+    setAuthMethod(method, ownerOnly ? "password" : opts ? ownerSignStartMethod(authority) : defaultAuthMethod());
   }
 
-  // A password login already chose that method. When the dialog asks that
-  // same account for a key, start on Password. Keychain stays on the switch.
-  // Signing a different account keeps the usual desktop Keychain default.
-  function ownerSignStartMethod() {
+  // A password or imported-key login already chose that method. When the
+  // dialog asks that account for the active, memo, or owner key, start on
+  // Password. Owner always starts on Password because Hive Keychain does
+  // not store the owner key. A Keychain login keeps the usual default.
+  function ownerSignStartMethod(authority) {
+    if (authority === "Owner") return "password";
     const account = normalizeLoginUser($("#ownerSignUser") && $("#ownerSignUser").value);
-    if (account && observer() === account && window.cs77Auth && cs77Auth.hasKey(account)) {
+    const row = account ? loggedInRow(account) : null;
+    const role = ownerSignRoleName(authority);
+    if (
+      row &&
+      row.via !== "keychain" &&
+      (role === "active" || role === "memo" || role === "owner")
+    ) {
       return "password";
     }
     return defaultAuthMethod();
@@ -34691,11 +34711,12 @@ let CS77_FILTER_LOW_REP = 20;
   // always opens this dialog on Password. Hive Keychain does not store the
   // owner key. Another account on the multi-account list signs the same way:
   // Keychain when that login is Keychain, or its stored posting key when the
-  // operation is Posting. A private-key login asked for an active or memo key
-  // opens the dialog. So does signing for an account that is not on the list,
-  // such as a subspace owner who was never logged in here. A stored posting
-  // key starts that dialog on Password when the account is the signed-in
-  // user. The password field accepts that role key or the master password.
+  // operation is Posting. A password or imported-key login asked for an
+  // active, memo, or owner key opens the dialog on the Password tab. So does
+  // signing for an account that is not on the list, such as a subspace owner
+  // who was never logged in here. That account keeps the usual Keychain or
+  // Password default, except Owner, which is always Password. The password
+  // field accepts that role key or the master password.
   // Decrypt mode resolves with the plaintext. Encode mode resolves with the
   // # base58 ciphertext. A recovery confirmation asks for both owner keys.
   function signWithDialog(name, operations, copy) {
@@ -34706,7 +34727,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (mode === "decrypt") {
       if (
         opts.preferKeychain !== false &&
-        keychainLoginActive() === account &&
+        accountSignsWithKeychain(account) &&
         keychainCanDecodeMemo()
       ) {
         return requestKeychainMemoDecode(account, String(opts.memo || ""));
@@ -34716,7 +34737,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (mode === "encode") {
       if (
         opts.preferKeychain !== false &&
-        keychainLoginActive() === account &&
+        accountSignsWithKeychain(account) &&
         keychainCanEncodeMemo()
       ) {
         if (typeof opts.onKeychain === "function") opts.onKeychain();

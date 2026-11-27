@@ -31,18 +31,66 @@
     return queue.length + (inflight ? 1 : 0);
   }
 
+  function loginVia(op) {
+    if (op && op.via === "keychain") return "keychain";
+    if (op && op.via === "posting") return "posting";
+    return "";
+  }
+
+  function requestKeychainBroadcast(username, operations, role, resolve, reject) {
+    const kc = global.hive_keychain;
+    if (!kc || typeof kc.requestBroadcast !== "function") {
+      reject(new Error("hive keychain is not available."));
+      return;
+    }
+    kc.requestBroadcast(username, operations, role, (res) => {
+      if (res && res.success) resolve(res);
+      else {
+        reject(
+          new Error(
+            (res && (res.message || res.error)) || "Broadcast was cancelled."
+          )
+        );
+      }
+    });
+  }
+
   function executeOp(op) {
     return new Promise((resolve, reject) => {
       const username = op && op.username;
       const operations = op && op.operations;
       const key = (op && op.key) || "Posting";
       const role = String(key);
+      const via = loginVia(op);
       if (!username || !Array.isArray(operations) || !operations.length) {
         reject(new Error("Invalid blockchain operation."));
         return;
       }
       const auth = global.cs77Auth;
       const usePostingKey = role === "Posting" && auth && auth.hasKey(username);
+      // A Keychain login stays on Keychain even when a posting key is also
+      // stored. A password login uses that stored posting key and does not
+      // fall through to Keychain.
+      if (via === "keychain") {
+        requestKeychainBroadcast(username, operations, role, resolve, reject);
+        return;
+      }
+      if (via === "posting" && role === "Posting") {
+        let job = null;
+        if (usePostingKey && typeof auth.broadcast === "function") {
+          job = auth.broadcast(username, operations);
+        } else if (auth && typeof auth.broadcastStored === "function") {
+          job = auth.broadcastStored(username, operations);
+        }
+        if (!job) {
+          reject(new Error("No posting key is stored for this account."));
+          return;
+        }
+        Promise.resolve(job)
+          .then((result) => resolve(result || { success: true }))
+          .catch(reject);
+        return;
+      }
       if (usePostingKey) {
         auth
           .broadcast(username, operations)
@@ -50,7 +98,7 @@
           .catch(reject);
         return;
       }
-      if (!global.hive_keychain) {
+      if (!global.hive_keychain || typeof global.hive_keychain.requestBroadcast !== "function") {
         reject(
           new Error(
             role === "Active"
@@ -134,11 +182,12 @@
     return { id, promise };
   }
 
-  function vote({ voter, author, permlink, weight }) {
+  function vote({ voter, author, permlink, weight, via }) {
     const w = Math.max(-10000, Math.min(10000, Math.round(Number(weight) || 0)));
     return enqueue({
       username: voter,
       key: "Posting",
+      via: via === "keychain" ? "keychain" : via === "posting" ? "posting" : "",
       operations: [
         [
           "vote",
