@@ -34,6 +34,12 @@
  * { ok, name, wif, error }. error is "", "format", "plural", or "role".
  * name is the JSON value unchanged. The page checks the Hive username.
  *
+ * Every importable key in that same export:
+ *   cs77Qr.keychainAccountKeys(text);
+ * { ok, name, keys: { posting, active, memo }, owner, error }.
+ * Owner is omitted. owner is true when the export had an owner key.
+ * The bulk add_accounts export is error "plural".
+ *
  * A private key by itself:
  *   cs77Qr.privateKeyText(wif);  // the text to encode, or ""
  *   cs77Qr.privateKey(text);     // { ok, wif, error: "" | "format" }
@@ -2883,21 +2889,19 @@
     return compact;
   }
 
-  // One Keychain account QR. The bulk add_accounts export is rejected.
-  function keychainAccount(text, role) {
+  // One Keychain account object. The bulk add_accounts export is "plural".
+  function readKeychainAccount(text) {
     var raw = String(text || "").trim();
     var lower;
     var prefix = "keychain://add_account=";
     var json = "";
     var data;
     var keys;
-    var name;
-    var wif;
-    var empty = { ok: false, name: "", wif: "", error: "format" };
+    var empty = { error: "format", name: "", keys: null };
     if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1).trim();
     lower = raw.toLowerCase();
     if (lower.indexOf("keychain://add_accounts=") === 0) {
-      return { ok: false, name: "", wif: "", error: "plural" };
+      return { error: "plural", name: "", keys: null };
     }
     if (lower.indexOf(prefix) === 0) json = raw.slice(prefix.length);
     else if (raw.charAt(0) === "{") json = raw;
@@ -2910,13 +2914,50 @@
     if (!data || typeof data !== "object" || Array.isArray(data)) return empty;
     keys = data.keys;
     if (!keys || typeof keys !== "object" || Array.isArray(keys)) return empty;
-    name = typeof data.name === "string" ? data.name : "";
-    wif = keychainRoleKey(keys, role);
-    if (!wif) return { ok: false, name: name, wif: "", error: "role" };
-    return { ok: true, name: name, wif: wif, error: "" };
+    return {
+      error: "",
+      name: typeof data.name === "string" ? data.name : "",
+      keys: keys
+    };
+  }
+
+  // One Keychain account QR. The bulk add_accounts export is rejected.
+  function keychainAccount(text, role) {
+    var read = readKeychainAccount(text);
+    var wif;
+    if (read.error) return { ok: false, name: "", wif: "", error: read.error };
+    wif = keychainRoleKey(read.keys, role);
+    if (!wif) return { ok: false, name: read.name, wif: "", error: "role" };
+    return { ok: true, name: read.name, wif: wif, error: "" };
   }
 
   cs77Qr.keychainAccount = keychainAccount;
+
+  // Posting, active, and memo from one Keychain account QR. Owner is omitted.
+  function keychainAccountKeys(text) {
+    var read = readKeychainAccount(text);
+    var keys;
+    var count;
+    var emptyKeys = { posting: "", active: "", memo: "" };
+    if (read.error) {
+      return { ok: false, name: "", keys: emptyKeys, owner: false, error: read.error };
+    }
+    keys = {
+      posting: keychainRoleKey(read.keys, "posting"),
+      active: keychainRoleKey(read.keys, "active"),
+      memo: keychainRoleKey(read.keys, "memo")
+    };
+    count = (keys.posting ? 1 : 0) + (keys.active ? 1 : 0) + (keys.memo ? 1 : 0);
+    return {
+      ok: count > 0,
+      name: read.name,
+      keys: keys,
+      owner: Boolean(keychainRoleKey(read.keys, "owner")),
+      error: count ? "" : "role"
+    };
+  }
+
+  cs77Qr.keychainAccountKeys = keychainAccountKeys;
 
   function compactPrivateKey(text) {
     var compact = String(text || "").replace(/^\uFEFF/, "").replace(/\s+/g, "");

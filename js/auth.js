@@ -332,6 +332,37 @@
     return authorityPubs(account, role);
   }
 
+  async function fetchStoredAccount(name) {
+    const accounts = await HiveApi.getAccounts([name]);
+    const account = accounts && accounts[0];
+    if (!account || accountName(account.name) !== name) {
+      throw new Error("Unknown Hive account @" + name + ".");
+    }
+    return account;
+  }
+
+  // Posting, active, and memo only, in that order. Owner is refused.
+  function normalizeImportRoles(roles) {
+    const want = {};
+    const list = Array.isArray(roles) ? roles : [];
+    for (let i = 0; i < list.length; i++) {
+      let roleName = "";
+      try {
+        roleName = normalizeRole(list[i]);
+      } catch (err) {
+        throw new Error("Unknown key role.");
+      }
+      if (roleName === "owner") throw new Error("The owner key is not saved.");
+      if (STORED_KEY_ROLES.indexOf(roleName) < 0) throw new Error("Unknown key role.");
+      want[roleName] = true;
+    }
+    const out = [];
+    for (let i = 0; i < STORED_KEY_ROLES.length; i++) {
+      if (want[STORED_KEY_ROLES[i]]) out.push(STORED_KEY_ROLES[i]);
+    }
+    return out;
+  }
+
   // A Hive WIF is base58, starts with 5, and is 51 characters. Master
   // passwords generated for Hive accounts start with P.
   function looksLikeWif(compact) {
@@ -451,6 +482,195 @@
       return "";
     } finally {
       wipe(bytes);
+    }
+  }
+
+  // Saves one posting, active, or memo key. Owner is refused. A posting key
+  // for the account already unlocked in this tab replaces those bytes.
+  // Another account's key stays encrypted and does not take the session.
+  async function storeImportedKey(username, role, bytes) {
+    const roleName = normalizeRole(role);
+    if (roleName === "owner" || STORED_KEY_ROLES.indexOf(roleName) < 0) {
+      throw new Error("The owner key is not saved.");
+    }
+    const name = accountName(username);
+    if (!validStoredName(name)) throw new Error("Enter a valid Hive username.");
+    if (!bytes || bytes.length !== 32) throw new Error("That key is not valid.");
+    const copy = bytes.slice();
+    try {
+      if (clearPromise) await clearPromise.catch(() => {});
+      if (readLogoutMark() === name) unmarkAuthLogout();
+      await persistRole(roleName, name, copy);
+    } catch (err) {
+      wipe(copy);
+      const msg = err && err.message ? String(err.message) : "";
+      if (msg.indexOf("HTTPS") !== -1 || msg === "Enter a valid Hive username." || msg === "Unknown key role.") {
+        throw err;
+      }
+      throw new Error("Could not store the key in this browser.");
+    }
+    if (roleName === "posting" && sessionUser === name) {
+      unlockMemory(name, copy);
+      await noteActiveStored();
+      return name;
+    }
+    wipe(copy);
+    if (roleName === "active" && activeUser === name) activeStored = true;
+    return name;
+  }
+
+  // Which posting, active, or memo keys a WIF or master password unlocks.
+  // Nothing is stored. Owner is reported and is not one of the matches.
+  async function importKeyMatches(username, secret) {
+    const name = accountName(username);
+    if (!validStoredName(name)) throw new Error("Enter a valid Hive username.");
+    const kind = await secretKind(secret);
+    if (kind === "empty") throw new Error("Enter a key.");
+    if (kind === "invalid") throw new Error("That key is not valid.");
+    const account = await fetchStoredAccount(name);
+    const roles = ["posting", "active", "memo"];
+    const matches = [];
+    let owner = false;
+    if (kind === "wif") {
+      const opened = await openRoleSecret(name, secret, "posting");
+      try {
+        for (let i = 0; i < roles.length; i++) {
+          if (rolePubs(account, roles[i]).indexOf(opened.pub) >= 0) matches.push(roles[i]);
+        }
+        if (!matches.length && rolePubs(account, "owner").indexOf(opened.pub) >= 0) owner = true;
+      } finally {
+        wipe(opened.bytes);
+      }
+    } else {
+      for (let i = 0; i < roles.length; i++) {
+        const derived = await deriveRoleKey(name, secret, roles[i]);
+        try {
+          if (rolePubs(account, roles[i]).indexOf(derived.pub) >= 0) matches.push(roles[i]);
+        } finally {
+          wipe(derived.bytes);
+        }
+      }
+    }
+    return { name: name, kind: kind, matches: matches, owner: owner };
+  }
+
+  // Stores the roles this secret matches. roles limits the save to that
+  // selection. Owner is never written. The secret is checked again here.
+  async function storeImportedSecret(username, secret, roles) {
+    const wanted = normalizeImportRoles(roles);
+    if (!wanted.length) throw new Error("Choose a key to import.");
+    const name = accountName(username);
+    if (!validStoredName(name)) throw new Error("Enter a valid Hive username.");
+    const kind = await secretKind(secret);
+    if (kind === "empty") throw new Error("Enter a key.");
+    if (kind === "invalid") throw new Error("That key is not valid.");
+    const account = await fetchStoredAccount(name);
+    if (kind === "wif") {
+      const opened = await openRoleSecret(name, secret, wanted[0]);
+      try {
+        for (let i = 0; i < wanted.length; i++) {
+          if (rolePubs(account, wanted[i]).indexOf(opened.pub) < 0) {
+            if (rolePubs(account, "owner").indexOf(opened.pub) >= 0) {
+              throw new Error("The owner key is not saved.");
+            }
+            throw new Error("This key does not match @" + name + ".");
+          }
+        }
+        for (let i = 0; i < wanted.length; i++) {
+          await storeImportedKey(name, wanted[i], opened.bytes);
+        }
+      } finally {
+        wipe(opened.bytes);
+      }
+      return { name: name, stored: wanted.slice() };
+    }
+    const derived = [];
+    try {
+      for (let i = 0; i < wanted.length; i++) {
+        const row = await deriveRoleKey(name, secret, wanted[i]);
+        derived.push(row);
+        if (rolePubs(account, wanted[i]).indexOf(row.pub) < 0) {
+          throw new Error("This master password does not match @" + name + ".");
+        }
+      }
+      for (let i = 0; i < derived.length; i++) {
+        await storeImportedKey(name, derived[i].role, derived[i].bytes);
+      }
+    } finally {
+      for (let i = 0; i < derived.length; i++) wipe(derived[i].bytes);
+    }
+    return { name: name, stored: wanted.slice() };
+  }
+
+  // Labeled WIFs from a Keychain QR. Each key is kept under the role it
+  // matches, which can differ from the label. Owner is left out.
+  async function inspectImportRoleWifs(username, roleWifs) {
+    const name = accountName(username);
+    if (!validStoredName(name)) throw new Error("Enter a valid Hive username.");
+    const account = await fetchStoredAccount(name);
+    const labels = ["posting", "active", "memo"];
+    const assigned = { posting: "", active: "", memo: "" };
+    let owner = false;
+    const opened = [];
+    try {
+      for (let i = 0; i < labels.length; i++) {
+        const raw = roleWifs && typeof roleWifs[labels[i]] === "string" ? roleWifs[labels[i]] : "";
+        const wif = raw.replace(/\s+/g, "");
+        if (!wif) continue;
+        const key = await openRoleSecret(name, wif, labels[i]);
+        opened.push(key);
+        const matched = [];
+        for (let j = 0; j < labels.length; j++) {
+          if (rolePubs(account, labels[j]).indexOf(key.pub) >= 0) matched.push(labels[j]);
+        }
+        if (!matched.length && rolePubs(account, "owner").indexOf(key.pub) >= 0) owner = true;
+        for (let j = 0; j < matched.length; j++) {
+          if (!assigned[matched[j]]) assigned[matched[j]] = wif;
+        }
+      }
+    } finally {
+      for (let i = 0; i < opened.length; i++) wipe(opened[i].bytes);
+    }
+    const matches = [];
+    for (let i = 0; i < labels.length; i++) {
+      if (assigned[labels[i]]) matches.push(labels[i]);
+    }
+    return { name: name, matches: matches, wifs: assigned, owner: owner && matches.length === 0 };
+  }
+
+  // Stores the posting, active, and memo WIFs that are filled in.
+  // Each one must match that role. Owner is not a field here.
+  async function storeImportedRoleWifs(username, roleWifs) {
+    const name = accountName(username);
+    if (!validStoredName(name)) throw new Error("Enter a valid Hive username.");
+    const account = await fetchStoredAccount(name);
+    const labels = ["posting", "active", "memo"];
+    const opened = [];
+    try {
+      for (let i = 0; i < labels.length; i++) {
+        const raw = roleWifs && typeof roleWifs[labels[i]] === "string" ? roleWifs[labels[i]] : "";
+        const wif = raw.replace(/\s+/g, "");
+        if (!wif) continue;
+        const key = await openRoleSecret(name, wif, labels[i]);
+        opened.push({ role: labels[i], bytes: key.bytes, pub: key.pub });
+      }
+      if (!opened.length) throw new Error("Choose a key to import.");
+      for (let i = 0; i < opened.length; i++) {
+        if (rolePubs(account, opened[i].role).indexOf(opened[i].pub) < 0) {
+          if (rolePubs(account, "owner").indexOf(opened[i].pub) >= 0) {
+            throw new Error("The owner key is not saved.");
+          }
+          throw new Error("This " + opened[i].role + " key does not match @" + name + ".");
+        }
+      }
+      const stored = [];
+      for (let i = 0; i < opened.length; i++) {
+        await storeImportedKey(name, opened[i].role, opened[i].bytes);
+        stored.push(opened[i].role);
+      }
+      return { name: name, stored: stored };
+    } finally {
+      for (let i = 0; i < opened.length; i++) wipe(opened[i].bytes);
     }
   }
 
@@ -1261,6 +1481,10 @@
     listStoredKeys,
     storedKeyWif,
     deleteStoredKey,
+    importKeyMatches,
+    storeImportedSecret,
+    inspectImportRoleWifs,
+    storeImportedRoleWifs,
     saveNwc,
     readNwc,
     clearNwc,

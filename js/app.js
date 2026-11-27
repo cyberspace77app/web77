@@ -8384,6 +8384,10 @@ let CS77_FILTER_LOW_REP = 20;
       closeKeyQrScanner();
       return;
     }
+    if (importKeysDialogOpen()) {
+      if (!importKeys.busy) closeImportKeysDialog();
+      return;
+    }
     if (localDataDialogOpen()) {
       hideLocalDataDialog();
       return;
@@ -8590,7 +8594,7 @@ let CS77_FILTER_LOW_REP = 20;
     });
   }
 
-  // Camera scan. Login and sign read a Keychain account or a private key.
+  // Camera scan. Login, sign, and import read a Keychain account or a private key.
   // Stake, send, and delegate read a CyberSpace profile URL.
   let keyQrScanner = null;
   let keyQrTarget = "";
@@ -8650,7 +8654,8 @@ let CS77_FILTER_LOW_REP = 20;
       target === "sign" ||
       target === "stake" ||
       target === "send" ||
-      target === "delegate"
+      target === "delegate" ||
+      target === "import"
     ) {
       return target;
     }
@@ -8814,9 +8819,11 @@ let CS77_FILTER_LOW_REP = 20;
     if (seen === keyQrSeen) return;
     keyQrSeen = seen;
     const result =
-      target === "stake" || target === "send" || target === "delegate"
-        ? applyProfileUserQr(target, text)
-        : applyKeychainAccountQr(target, text);
+      target === "import"
+        ? beginImportKeyQr(text)
+        : target === "stake" || target === "send" || target === "delegate"
+          ? applyProfileUserQr(target, text)
+          : applyKeychainAccountQr(target, text);
     if (result.ok) {
       closeKeyQrScanner();
       return;
@@ -8835,6 +8842,8 @@ let CS77_FILTER_LOW_REP = 20;
       if (ownerSignBusy || !ownerSignOpen() || authMethod($("#ownerSignMethod")) !== "password") return;
     } else if (target === "stake" || target === "send" || target === "delegate") {
       if (!usernameScanReady(target)) return;
+    } else if (target === "import") {
+      if (importKeys.busy || !importKeysDialogOpen()) return;
     } else return;
     const gen = ++keyQrGen;
     stopKeyQrCamera();
@@ -21878,7 +21887,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   // qr.js stays unloaded until a QR is asked for. The same helper draws a
   // lightning invoice, a lightning LNURL, or a web address, and can scan one.
-  const QR_SCRIPT = "/js/qr.js?v=0.23.0";
+  const QR_SCRIPT = "/js/qr.js?v=0.23.1";
   let qrScriptPromise = null;
 
   function loadQrScript() {
@@ -38854,6 +38863,9 @@ let CS77_FILTER_LOW_REP = 20;
         <h2 class="settings-section-title settings-section-line"><span>Stored keys</span></h2>
         <p class="settings-note">Saved in this browser.</p>
         <div id="settingsStoredKeysList"></div>
+        <div class="settings-actions">
+          <button type="button" class="btn-primary" id="settingsImportKeys">Import key</button>
+        </div>
         <p class="settings-status" id="settingsStoredKeysStatus" role="status"></p>
       </section>
       <form class="settings-form" id="settingsKeysForm" autocomplete="off">
@@ -39541,6 +39553,455 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
+  const importKeys = {
+    token: 0,
+    busy: false,
+    offer: null,
+    scanned: null,
+  };
+  let importPreview = 0;
+
+  const IMPORT_KEY_CHOICES = [
+    ["posting", "Posting", "vote, post, and comment"],
+    ["active", "Active", "move funds"],
+    ["memo", "Memo", "private messages"],
+  ];
+
+  function importKeysDialogOpen() {
+    const el = $("#importKeysOverlay");
+    return Boolean(el && !el.hidden);
+  }
+
+  function setImportKeysStatus(message, isError) {
+    const status = $("#importKeysStatus");
+    if (!status) return;
+    status.textContent = message || "";
+    status.classList.toggle("is-error", Boolean(isError) && Boolean(message));
+  }
+
+  function setImportKeysBusy(busy) {
+    const ids = ["importKeysUser", "importKeysSecret", "importKeysScan", "importKeysSubmit", "importKeysCancel"];
+    for (let i = 0; i < ids.length; i++) {
+      const el = document.getElementById(ids[i]);
+      if (el) el.disabled = busy;
+    }
+  }
+
+  function clearImportOffer() {
+    importKeys.offer = null;
+    const box = $("#importKeysAvailable");
+    const choices = $("#importKeysChoices");
+    if (box) box.hidden = true;
+    if (choices) choices.replaceChildren();
+  }
+
+  function wipeImportScanned() {
+    const scanned = importKeys.scanned;
+    if (scanned && scanned.wifs) {
+      scanned.wifs.posting = "";
+      scanned.wifs.active = "";
+      scanned.wifs.memo = "";
+    }
+    importKeys.scanned = null;
+  }
+
+  function blankImportKeyMap(keys) {
+    if (!keys) return;
+    keys.posting = "";
+    keys.active = "";
+    keys.memo = "";
+  }
+
+  function importOfferVisible() {
+    const box = $("#importKeysAvailable");
+    return Boolean(box && !box.hidden);
+  }
+
+  function selectedImportRoles() {
+    const boxes = document.querySelectorAll("#importKeysChoices [data-import-key-role]");
+    const out = [];
+    for (let i = 0; i < boxes.length; i++) {
+      const role = boxes[i].getAttribute("data-import-key-role") || "";
+      if (boxes[i].checked && (role === "posting" || role === "active" || role === "memo")) out.push(role);
+    }
+    return out;
+  }
+
+  function showImportOffer(user, roles, source) {
+    const box = $("#importKeysAvailable");
+    const choices = $("#importKeysChoices");
+    if (!box || !choices) return;
+    const have = {};
+    const list = Array.isArray(roles) ? roles : [];
+    for (let i = 0; i < list.length; i++) have[list[i]] = true;
+    const allowed = [];
+    const html = [];
+    for (let i = 0; i < IMPORT_KEY_CHOICES.length; i++) {
+      const role = IMPORT_KEY_CHOICES[i][0];
+      if (!have[role]) continue;
+      allowed.push(role);
+      const title = IMPORT_KEY_CHOICES[i][1];
+      const sub = IMPORT_KEY_CHOICES[i][2];
+      html.push(
+        '<label class="cyber-toggle">' +
+          '<input type="checkbox" data-import-key-role="' +
+          role +
+          '" checked>' +
+          '<span class="cyber-toggle-track" aria-hidden="true"></span>' +
+          '<span class="cyber-toggle-copy">' +
+          '<span class="cyber-toggle-title">' +
+          title +
+          "</span>" +
+          '<span class="cyber-toggle-sub">' +
+          sub +
+          "</span>" +
+          "</span>" +
+          "</label>"
+      );
+    }
+    if (allowed.length < 2) {
+      clearImportOffer();
+      return;
+    }
+    importKeys.offer = { user: user, source: source, roles: allowed };
+    choices.innerHTML = html.join("");
+    box.hidden = false;
+  }
+
+  function importKeysSavedText(name, roles) {
+    const order = ["posting", "active", "memo"];
+    const labels = [];
+    for (let i = 0; i < order.length; i++) {
+      if (roles.indexOf(order[i]) >= 0) labels.push(order[i] + " key");
+    }
+    let list = "the key";
+    if (labels.length === 1) list = "the " + labels[0];
+    else if (labels.length === 2) list = "the " + labels[0] + " and " + labels[1];
+    else if (labels.length > 2) list = "the " + labels[0] + ", " + labels[1] + ", and " + labels[2];
+    return "Saved " + list + " for @" + name + ".";
+  }
+
+  function closeImportKeysDialog(opts) {
+    const open = importKeysDialogOpen();
+    if (!open && !(importKeys.busy && opts && opts.force)) return;
+    if (importKeys.busy && !(opts && opts.force)) return;
+    importKeys.token += 1;
+    importPreview += 1;
+    importKeys.busy = false;
+    setImportKeysBusy(false);
+    if (keyQrTarget === "import") closeKeyQrScanner();
+    clearImportOffer();
+    wipeImportScanned();
+    blankSettingsControl("importKeysUser");
+    blankSettingsControl("importKeysSecret");
+    setImportKeysStatus("");
+    if (open) hideDialog($("#importKeysOverlay"));
+  }
+
+  function openImportKeysDialog() {
+    const el = $("#importKeysOverlay");
+    if (!el || importKeysDialogOpen()) return;
+    importKeys.token += 1;
+    importKeys.busy = false;
+    setImportKeysBusy(false);
+    clearImportOffer();
+    wipeImportScanned();
+    const name = normalizeLoginUser(observer());
+    const user = $("#importKeysUser");
+    const secret = $("#importKeysSecret");
+    if (user) user.value = validLoginUser(name) ? name : "";
+    if (secret) secret.value = "";
+    setImportKeysStatus("");
+    const focusFrom = document.activeElement;
+    el.hidden = false;
+    if (user && !user.value) focusDesktop(user);
+    else focusDesktop(secret);
+    focusDialog(el, focusFrom);
+  }
+
+  function dropImportOfferFromEdit() {
+    importKeys.token += 1;
+    importPreview += 1;
+    clearImportOffer();
+    wipeImportScanned();
+    setImportKeysStatus("");
+  }
+
+  async function finishImportedKeys(name, stored) {
+    const keep = stored.indexOf("posting") >= 0 || stored.indexOf("active") >= 0;
+    const added = keep && !isLoggedIn(name);
+    const guest = !observer();
+    if (added) rememberLoggedIn(name, "posting");
+    closeImportKeysDialog({ force: true });
+    if (added && guest) {
+      await activateLoggedInUser(name);
+      renderSession();
+      const here = parseRoute();
+      if (here.name === "settings") await renderSettings(here.page || "general");
+    } else {
+      if (added) renderSession();
+      if ($("#settingsStoredKeysList")) await paintSettingsStoredKeys({ quiet: true });
+    }
+    setSettingsStoredStatus(importKeysSavedText(name, stored));
+  }
+
+  function importMismatchText(found) {
+    if (found && found.owner) return "The owner key is not saved.";
+    if (found && found.kind === "master") return "This master password does not match @" + found.name + ".";
+    return "This key does not match @" + (found && found.name ? found.name : "that account") + ".";
+  }
+
+  async function previewImportMaster() {
+    if (importKeys.busy || !importKeysDialogOpen()) return;
+    if (!window.cs77Auth || typeof cs77Auth.importKeyMatches !== "function" || typeof cs77Auth.secretKind !== "function") {
+      return;
+    }
+    const secretEl = $("#importKeysSecret");
+    const userEl = $("#importKeysUser");
+    const secret = secretEl ? secretEl.value : "";
+    const name = normalizeLoginUser(userEl ? userEl.value : "");
+    if (!validLoginUser(name) || !String(secret || "").trim()) return;
+    const preview = ++importPreview;
+    let kind = "";
+    try {
+      kind = await cs77Auth.secretKind(secret);
+    } catch (err) {
+      return;
+    }
+    if (preview !== importPreview || !importKeysDialogOpen() || importKeys.busy) return;
+    if (kind !== "master") return;
+    if (importKeys.offer && importKeys.offer.source === "master" && importKeys.offer.user === name && importOfferVisible()) {
+      return;
+    }
+    try {
+      const found = await cs77Auth.importKeyMatches(name, secret);
+      if (preview !== importPreview || !importKeysDialogOpen() || importKeys.busy) return;
+      if (!found || found.kind === "wif" || !found.matches || found.matches.length < 2) {
+        if (found && found.matches && !found.matches.length) {
+          clearImportOffer();
+          setImportKeysStatus(importMismatchText(found), true);
+        } else if (found && found.matches && found.matches.length < 2) {
+          clearImportOffer();
+        }
+        return;
+      }
+      showImportOffer(found.name, found.matches, "master");
+      setImportKeysStatus("Choose the keys to import.");
+    } catch (err) {
+      if (preview !== importPreview || !importKeysDialogOpen() || importKeys.busy) return;
+      clearImportOffer();
+      setImportKeysStatus((err && err.message) || "Could not read that key.", true);
+    }
+  }
+
+  async function submitImportKeys() {
+    if (importKeys.busy || !importKeysDialogOpen()) return;
+    if (!window.cs77Auth || typeof cs77Auth.importKeyMatches !== "function" || typeof cs77Auth.storeImportedSecret !== "function") {
+      setImportKeysStatus("Could not store the key in this browser.", true);
+      return;
+    }
+    const userEl = $("#importKeysUser");
+    const secretEl = $("#importKeysSecret");
+    const name = normalizeLoginUser(userEl ? userEl.value : "");
+    const secret = secretEl ? secretEl.value : "";
+    if (!validLoginUser(name)) {
+      setImportKeysStatus("Enter a valid Hive username.", true);
+      focusDesktop(userEl);
+      return;
+    }
+    const offer = importKeys.offer;
+    const offerOn = Boolean(offer && offer.user === name && importOfferVisible());
+    importPreview += 1;
+    const token = ++importKeys.token;
+    importKeys.busy = true;
+    setImportKeysBusy(true);
+    setImportKeysStatus(offerOn ? "Saving the keys…" : "Checking the account…");
+    try {
+      if (offerOn && offer.source === "scan") {
+        const roles = selectedImportRoles();
+        if (!roles.length) {
+          setImportKeysStatus("Choose a key to import.", true);
+          return;
+        }
+        const scanned = importKeys.scanned;
+        const wifs = { posting: "", active: "", memo: "" };
+        for (let i = 0; i < roles.length; i++) {
+          const role = roles[i];
+          wifs[role] = scanned && scanned.wifs && scanned.user === name ? scanned.wifs[role] || "" : "";
+        }
+        const result = await cs77Auth.storeImportedRoleWifs(name, wifs);
+        wifs.posting = "";
+        wifs.active = "";
+        wifs.memo = "";
+        if (token !== importKeys.token || !importKeysDialogOpen()) return;
+        await finishImportedKeys(result.name, result.stored);
+        return;
+      }
+      if (!String(secret || "").trim()) {
+        setImportKeysStatus("Enter a key.", true);
+        focusDesktop(secretEl);
+        return;
+      }
+      if (offerOn && offer.source === "master") {
+        const roles = selectedImportRoles();
+        if (!roles.length) {
+          setImportKeysStatus("Choose a key to import.", true);
+          return;
+        }
+        const result = await cs77Auth.storeImportedSecret(name, secret, roles);
+        if (token !== importKeys.token || !importKeysDialogOpen()) return;
+        await finishImportedKeys(result.name, result.stored);
+        return;
+      }
+      const found = await cs77Auth.importKeyMatches(name, secret);
+      if (token !== importKeys.token || !importKeysDialogOpen()) return;
+      if (found.kind !== "wif" && found.matches.length > 1) {
+        showImportOffer(found.name, found.matches, "master");
+        setImportKeysStatus("Choose the keys to import.");
+        return;
+      }
+      if (!found.matches.length) {
+        clearImportOffer();
+        setImportKeysStatus(importMismatchText(found), true);
+        return;
+      }
+      setImportKeysStatus("Saving the keys…");
+      const result = await cs77Auth.storeImportedSecret(name, secret, found.matches);
+      if (token !== importKeys.token || !importKeysDialogOpen()) return;
+      await finishImportedKeys(result.name, result.stored);
+    } catch (err) {
+      if (token !== importKeys.token || !importKeysDialogOpen()) return;
+      setImportKeysStatus((err && err.message) || "Could not import that key.", true);
+    } finally {
+      if (token === importKeys.token) {
+        importKeys.busy = false;
+        setImportKeysBusy(false);
+      }
+    }
+  }
+
+  function distinctImportWifs(keys) {
+    const roles = ["posting", "active", "memo"];
+    const out = [];
+    for (let i = 0; i < roles.length; i++) {
+      const wif = keys && keys[roles[i]] ? keys[roles[i]] : "";
+      if (wif && out.indexOf(wif) < 0) out.push(wif);
+    }
+    return out;
+  }
+
+  function readImportKeyQr(text) {
+    const Qr = window.cs77Qr;
+    const parsed = Qr && typeof Qr.keychainAccountKeys === "function" ? Qr.keychainAccountKeys(text) : null;
+    if (parsed && parsed.error !== "format") {
+      if (parsed.error === "plural") return { ok: false, message: "Scan the QR code for one account." };
+      const name = normalizeLoginUser(parsed.name);
+      if (!validLoginUser(name)) return { ok: false, message: "That QR code has no username." };
+      const distinct = distinctImportWifs(parsed.keys);
+      if (!distinct.length) {
+        blankImportKeyMap(parsed.keys);
+        return {
+          ok: false,
+          message: parsed.owner ? "The owner key is not saved." : "That QR code has no posting, active, or memo key.",
+        };
+      }
+      if (distinct.length === 1) {
+        const wif = distinct[0];
+        blankImportKeyMap(parsed.keys);
+        return { ok: true, mode: "single", name: name, wif: wif };
+      }
+      return { ok: true, mode: "many", name: name, keys: parsed.keys };
+    }
+    const bare = Qr && typeof Qr.privateKey === "function" ? Qr.privateKey(text) : null;
+    if (bare && bare.ok && bare.wif) return { ok: true, mode: "wif", wif: bare.wif };
+    return { ok: false, message: "That is not a Hive key QR code." };
+  }
+
+  function fillImportKeyField(name, wif) {
+    clearImportOffer();
+    wipeImportScanned();
+    const user = $("#importKeysUser");
+    const secret = $("#importKeysSecret");
+    if (name && user) user.value = name;
+    if (secret) secret.value = wif || "";
+    setImportKeysStatus("");
+  }
+
+  function beginImportKeyQr(text) {
+    if (!importKeysDialogOpen() || importKeys.busy) return { ok: false, message: "The dialog is closed." };
+    const parsed = readImportKeyQr(text);
+    if (!parsed.ok) return parsed;
+    if (parsed.mode === "wif") {
+      fillImportKeyField("", parsed.wif);
+      return { ok: true };
+    }
+    if (parsed.mode === "single") {
+      fillImportKeyField(parsed.name, parsed.wif);
+      return { ok: true };
+    }
+    void acceptImportKeyQr(parsed);
+    return { ok: true };
+  }
+
+  async function acceptImportKeyQr(parsed) {
+    const token = ++importKeys.token;
+    const keys = parsed.keys;
+    importKeys.busy = true;
+    setImportKeysBusy(true);
+    setImportKeysStatus("Checking the account…");
+    try {
+      if (!window.cs77Auth || typeof cs77Auth.inspectImportRoleWifs !== "function") {
+        throw new Error("Could not read that QR code.");
+      }
+      const found = await cs77Auth.inspectImportRoleWifs(parsed.name, keys);
+      if (token !== importKeys.token || !importKeysDialogOpen()) return;
+      const matches = found && found.matches ? found.matches : [];
+      if (!matches.length) {
+        clearImportOffer();
+        wipeImportScanned();
+        setImportKeysStatus(
+          found && found.owner ? "The owner key is not saved." : "Those keys do not match @" + parsed.name + ".",
+          true
+        );
+        return;
+      }
+      if (matches.length === 1) {
+        const role = matches[0];
+        const wif = found.wifs && found.wifs[role] ? found.wifs[role] : "";
+        fillImportKeyField(found.name, wif);
+        if (found.wifs) blankImportKeyMap(found.wifs);
+        return;
+      }
+      wipeImportScanned();
+      importKeys.scanned = {
+        user: found.name,
+        wifs: {
+          posting: found.wifs && found.wifs.posting ? found.wifs.posting : "",
+          active: found.wifs && found.wifs.active ? found.wifs.active : "",
+          memo: found.wifs && found.wifs.memo ? found.wifs.memo : "",
+        },
+      };
+      if (found.wifs) blankImportKeyMap(found.wifs);
+      const user = $("#importKeysUser");
+      const secret = $("#importKeysSecret");
+      if (user) user.value = found.name;
+      if (secret) secret.value = "";
+      showImportOffer(found.name, matches, "scan");
+      setImportKeysStatus("Choose the keys to import.");
+    } catch (err) {
+      if (token !== importKeys.token || !importKeysDialogOpen()) return;
+      clearImportOffer();
+      wipeImportScanned();
+      setImportKeysStatus((err && err.message) || "Could not read that QR code.", true);
+    } finally {
+      blankImportKeyMap(keys);
+      if (token === importKeys.token) {
+        importKeys.busy = false;
+        setImportKeysBusy(false);
+      }
+    }
+  }
+
   function bindSettingsKeys() {
     const form = $("#settingsKeysForm");
     const clear = $("#settingsKeysClear");
@@ -39566,6 +40027,8 @@ let CS77_FILTER_LOW_REP = 20;
         openSettingsKeyQr(qrBtn);
       });
     }
+    const importBtn = $("#settingsImportKeys");
+    if (importBtn) importBtn.addEventListener("click", openImportKeysDialog);
     const stored = $("#settingsStoredKeys");
     if (stored) {
       stored.addEventListener("click", (e) => {
@@ -41922,6 +42385,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   async function renderSettings(page) {
     settingsNodeToken += 1;
+    closeImportKeysDialog({ force: true });
     clearSettingsKeys();
     wipeSettingsPassword();
     wipeSettingsRecovery();
@@ -44753,6 +45217,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (r.name !== "community" && !keepCommunity) resetCommunityState();
     if (r.name !== "profile" && !keepProfile) resetProfileState();
     if (r.name !== "settings") {
+      closeImportKeysDialog({ force: true });
       clearSettingsProfileScratch();
       clearSettingsKeys();
       wipeSettingsPassword();
@@ -46787,6 +47252,33 @@ let CS77_FILTER_LOW_REP = 20;
     const keyQrOverlay = $("#keyQrOverlay");
     if (loginScanQr) loginScanQr.addEventListener("click", () => openKeyQrScanner("login"));
     if (ownerSignScanQr) ownerSignScanQr.addEventListener("click", () => openKeyQrScanner("sign"));
+    const importKeysScan = $("#importKeysScan");
+    const importKeysOverlay = $("#importKeysOverlay");
+    const importKeysUser = $("#importKeysUser");
+    const importKeysSecret = $("#importKeysSecret");
+    if (importKeysScan) importKeysScan.addEventListener("click", () => openKeyQrScanner("import"));
+    if ($("#importKeysSubmit")) $("#importKeysSubmit").addEventListener("click", () => submitImportKeys());
+    if ($("#importKeysCancel")) $("#importKeysCancel").addEventListener("click", () => closeImportKeysDialog());
+    if (importKeysUser) importKeysUser.addEventListener("input", dropImportOfferFromEdit);
+    if (importKeysSecret) importKeysSecret.addEventListener("input", dropImportOfferFromEdit);
+    if (importKeysUser) importKeysUser.addEventListener("change", () => previewImportMaster());
+    if (importKeysSecret) importKeysSecret.addEventListener("change", () => previewImportMaster());
+    if (importKeysOverlay) {
+      importKeysOverlay.addEventListener("click", (e) => {
+        if (importKeys.busy) return;
+        if (e.target !== importKeysOverlay) return;
+        const active = document.activeElement;
+        if (active && importKeysOverlay.contains(active)) return;
+        closeImportKeysDialog();
+      });
+      importKeysOverlay.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        const id = e.target && e.target.id;
+        if (id !== "importKeysUser" && id !== "importKeysSecret") return;
+        e.preventDefault();
+        submitImportKeys();
+      });
+    }
     if (keyQrClose) keyQrClose.addEventListener("click", closeKeyQrScanner);
     if (keyQrOverlay) {
       keyQrOverlay.addEventListener("click", (e) => {

@@ -7113,6 +7113,7 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
 }
 
 #loginStatus:empty,
+#importKeysStatus:empty,
 #ownerSignStatus:empty,
 #communityRoleStatus:empty,
 #communityTitleStatus:empty,
@@ -7243,6 +7244,7 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
   color: var(--gray-dim);
 }
 
+#importKeysStatus.is-error,
 #ownerSignStatus.is-error,
 #communityRoleStatus.is-error,
 #communityTitleStatus.is-error,
@@ -10028,6 +10030,7 @@ min-height: 0;
 .settings-form .cyber-toggle input,
 #createAccountOverlay .cyber-toggle input,
 #lightningOverlay .cyber-toggle input,
+#importKeysOverlay .cyber-toggle input,
 .cyber-toggle-compact input {
   position: absolute;
   opacity: 0;
@@ -10468,6 +10471,52 @@ min-height: 0;
 .settings-stored-keys {
   max-width: 36rem;
   margin-bottom: 2.35rem;
+}
+
+.settings-stored-keys .settings-actions {
+  margin-top: 1.15rem;
+}
+
+#importKeysOverlay .overlay-card {
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#importKeysOverlay h2.settings-section-line {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 0.35rem 0 0.85rem;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  color: var(--yellow);
+  line-height: 1.45;
+}
+
+#importKeysOverlay h2.settings-section-line span {
+  white-space: nowrap;
+}
+
+#importKeysOverlay h2.settings-section-line::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 0;
+  border-top: 1px solid #fff;
+}
+
+#importKeysChoices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0 0 1rem;
+}
+
+#importKeysOverlay .auth-key-row + .dialog-hint {
+  margin-top: 0;
 }
 
 .settings-stored-list {
