@@ -8162,7 +8162,7 @@ let CS77_FILTER_LOW_REP = 20;
           <div class="session-chip">
             <button type="button" class="session-avatar-btn" aria-haspopup="true" aria-expanded="false" aria-controls="sessionDropdown" aria-label="Notifications">
               <span class="session-avatar-wrap">
-                <img src="${sessionAvatarSrc(user)}" alt="" width="24" height="24" data-avatar-fallback="${AVATAR_DEFAULT_SMALL}" onerror="this.onerror=null;this.src=this.dataset.avatarFallback">
+                <img src="${sessionAvatarSrc(user)}" alt="" width="24" height="24" data-avatar-fallback="${AVATAR_DEFAULT_SMALL}">
                 <span class="session-badge" id="sessionBadge" hidden></span>
               </span>
             </button>
@@ -44274,7 +44274,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (!showNsfwContent() && postHasNsfw(post)) return "";
     const img = HiveMd.extractImage(post);
     if (!img) return "";
-    return `<img class="card-thumb" src="${HiveMd.escapeHtml(cardThumbSrc(img))}" alt="" onerror="this.remove()">`;
+    return `<img class="card-thumb" src="${HiveMd.escapeHtml(cardThumbSrc(img))}" alt="" data-img-error="remove">`;
   }
 
   function embedImgurHtml(post) {
