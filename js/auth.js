@@ -5,8 +5,8 @@
  * stores the active key instead, encrypted, and does not unlock it.
  * One non-extractable AES-GCM CryptoKey in IndexedDB wraps every
  * stored key and wallet connection. Each record keeps its own IV
- * and ciphertext. Logout removes the posting key and leaves the
- * wallet connection and any stored active key.
+ * and ciphertext. Logout removes every stored key for that account.
+ * The wallet connection and the shared wrap key stay.
  */
 (function (global) {
   "use strict";
@@ -17,12 +17,15 @@
   // One wrapping key, id "wrap", encrypts every secret in this store.
   // Records are one role per account: "posting:alice", and later "active:alice"
   // and "memo:alice". The wallet connection is "nwc:alice". Each of those
-  // stores a fresh IV and ciphertext, not its own key. Active and memo use
-  // this same wrap and stay stored until a later change saves them. Only the
-  // posting key of the active account is unwrapped into memory.
+  // stores a fresh IV and ciphertext, not its own key. Only the posting
+  // key of the active account is unwrapped into memory. Logout deletes
+  // every private key stored for that account, including an owner record.
+  // The wallet connection stays.
   const WRAP_ID = "wrap";
   const STORED_KEY_ROLES = ["posting", "active", "memo"];
-  // Username whose posting key a reload must still delete.
+  // Owner is not written at login. A leftover owner record is still a key.
+  const ACCOUNT_KEY_ROLES = ["posting", "active", "memo", "owner"];
+  // Username whose stored keys a reload must still delete.
   const AUTH_LOGOUT_KEY = "cs77_auth_logout";
   // Local signer. Absolute so a classic script on /@name still loads it.
   const HIVE_TX_URL = "/js/tx.js?v=0.23.0";
@@ -121,6 +124,32 @@
 
   function idbDelete(id) {
     return idbRequest("readwrite", (store) => store.delete(id));
+  }
+
+  // One transaction so a failed logout does not leave some of the keys behind.
+  function deleteAccountKeys(username) {
+    const name = accountName(username);
+    return openDb().then((db) => {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, "readwrite");
+        const store = tx.objectStore(STORE);
+        for (let i = 0; i < ACCOUNT_KEY_ROLES.length; i++) {
+          store.delete(recordId(ACCOUNT_KEY_ROLES[i], name));
+        }
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error || new Error("IndexedDB transaction failed."));
+        };
+        tx.onabort = () => {
+          db.close();
+          reject(tx.error || new Error("IndexedDB transaction aborted."));
+        };
+      });
+    });
   }
 
   function idbAll() {
@@ -519,13 +548,13 @@
   async function storeActiveBytes(name, bytes) {
     try {
       if (clearPromise) await clearPromise.catch(() => {});
+      if (readLogoutMark() === name) unmarkAuthLogout();
       await persistRole("active", name, bytes);
     } catch (err) {
       wipe(bytes);
       throw new Error((err && err.message) || "Could not store the active key in this browser.");
     }
     wipe(bytes);
-    if (readLogoutMark() === name) unmarkAuthLogout();
     if (sessionUser !== name) lockMemory();
     activeUser = name;
     activeStored = true;
@@ -699,8 +728,8 @@
           activeUser = "";
           activeStored = false;
         }
-        await idbDelete(recordId("posting", mark));
-        unmarkAuthLogout();
+        await deleteAccountKeys(mark);
+        if (readLogoutMark() === mark) unmarkAuthLogout();
       } catch {
         /* marker stays so the next load tries the delete again */
       }
@@ -766,7 +795,7 @@
       activeStored = false;
     }
     markAuthLogout(name);
-    const job = idbDelete(recordId("posting", name))
+    const job = deleteAccountKeys(name)
       .then(() => {
         if (readLogoutMark() === name) unmarkAuthLogout();
       })
