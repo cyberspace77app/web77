@@ -150,7 +150,7 @@
     "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
   // loading=lazy holds the file until the row is near the screen.
-  // The head script swaps a broken file for data-avatar-fallback. The blank pixel
+  // A broken file is swapped for data-avatar-fallback. The blank pixel
   // is the fallback when the caller has not chosen one.
   function lazyAvatarHtml(url, className, fallback) {
     const src = String(url || "");

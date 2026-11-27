@@ -3,11 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-aJj6jcUixk0UC9DWEd3hsuIBk+NWexSKam+1cSzKQvI='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-mOut/y16D0nI/w+xCQHAOE/is2zI8iTm4DXTVQOgVV0='">
   <script>
     /**
-     * Head script. Marks an embed frame before the body paints, and applies
-     * image fallbacks. A strict script policy blocks onerror attributes.
+     * Head script. Marks an embed frame before the body paints.
      */
     (function () {
       "use strict";
@@ -20,32 +19,6 @@
       if (head === "embed") {
         document.documentElement.classList.add("is-embed");
       }
-
-      // error does not bubble. Capture sees a failed image before it paints the broken icon.
-      document.addEventListener(
-        "error",
-        function (event) {
-          var el = event.target;
-          if (!el || el.tagName !== "IMG") return;
-          if (el.getAttribute("data-img-error") === "remove") {
-            el.remove();
-            return;
-          }
-          var fallback = el.getAttribute("data-avatar-fallback");
-          if (!fallback) return;
-          var current;
-          var next;
-          try {
-            current = new URL(el.src, location.href).href;
-            next = new URL(fallback, location.href).href;
-          } catch (err) {
-            return;
-          }
-          if (current === next) return;
-          el.src = fallback;
-        },
-        true
-      );
     })();
   </script>
   <title>CyberSpace77 — Decentralized Social Media</title>
@@ -1120,6 +1093,6 @@
   <script src="/js/auth.js?v=0.23.4"></script>
   <script src="/js/chain-queue.js?v=0.23.0"></script>
   <script src="/js/blacklist.js?v=0.23.0"></script>
-  <script src="/js/app.js?v=0.23.25"></script>
+  <script src="/js/app.js?v=0.23.27"></script>
 </body>
 </html>

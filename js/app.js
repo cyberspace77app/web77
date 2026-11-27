@@ -271,6 +271,35 @@ let CS77_FILTER_LOW_REP = 20;
     };
   })();
   window.Avatars = Avatars;
+
+  // error does not bubble, and a missed one does not fire again. Attach this
+  // before any image src is set. A fallback swaps once. data-img-error="remove"
+  // drops the image after that swap, or immediately when there is no fallback.
+  document.addEventListener(
+    "error",
+    (event) => {
+      const el = event.target;
+      if (!el || el.tagName !== "IMG") return;
+      const fallback = el.getAttribute("data-img-fallback") || el.getAttribute("data-avatar-fallback");
+      if (fallback) {
+        let current = "";
+        let next = "";
+        try {
+          current = new URL(el.src, location.href).href;
+          next = new URL(fallback, location.href).href;
+        } catch (err) {
+          current = "";
+        }
+        if (current && next && current !== next) {
+          el.src = fallback;
+          return;
+        }
+      }
+      if (el.getAttribute("data-img-error") === "remove") el.remove();
+    },
+    true
+  );
+
   const MAX_FAVORITE_COMMUNITIES = 40;
   const COMMUNITY_BROWSE_LIMIT = 100;
   const COMMUNITY_BROWSE_SCROLL_PX = 280;
@@ -32211,7 +32240,6 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (!profileRouteStill(name, tab)) return;
     profileSectionHtml(profileAboutHtml(profileState.profile));
-    bindCommunityAboutCover();
     releaseProfileSectionHold();
   }
 
@@ -32702,21 +32730,7 @@ let CS77_FILTER_LOW_REP = 20;
     const text = communityHttpUrl(url);
     if (!text) return "";
     const src = HiveMd.proxyImage(text, 1280);
-    return `<img class="community-about-cover" src="${HiveMd.escapeHtml(src)}" data-cover="${HiveMd.escapeHtml(text)}" alt="">`;
-  }
-
-  function bindCommunityAboutCover() {
-    const img = view.querySelector(".community-about-cover");
-    if (!img) return;
-    img.addEventListener("error", () => {
-      const raw = img.getAttribute("data-cover") || "";
-      const current = img.getAttribute("src") || "";
-      if (raw && current !== raw) {
-        img.src = raw;
-        return;
-      }
-      img.remove();
-    });
+    return `<img class="community-about-cover" src="${HiveMd.escapeHtml(src)}" data-img-fallback="${HiveMd.escapeHtml(text)}" data-img-error="remove" alt="">`;
   }
 
   // Description and rules come from the community. Language does too.
@@ -33751,47 +33765,75 @@ let CS77_FILTER_LOW_REP = 20;
     );
   }
 
-  function bindCommunityPicture(kind) {
-    const cover = kind === "cover";
-    const input = $(cover ? "#communityCover" : "#communityAvatar");
-    const file = $(cover ? "#communityCoverFile" : "#communityAvatarFile");
-    const button = $(cover ? "#communityCoverUpload" : "#communityAvatarUpload");
-    const preview = $(cover ? "#communityCoverPreview" : "#communityAvatarPreview");
+  // Avatar and cover previews. A failed proxy is retried as the URL in the
+  // field. A cover then hides and drops src, the same as an empty field. An
+  // avatar falls back to the default picture.
+  function bindPicturePreview(spec) {
+    const input = $(spec.input);
+    const file = $(spec.file);
+    const button = $(spec.button);
+    const preview = $(spec.preview);
     if (button && file) {
       button.addEventListener("click", () => {
-        if (!communityEditBusy) file.click();
+        if (!spec.busy()) file.click();
       });
     }
     if (file) {
       file.addEventListener("change", () => {
         const picked = file.files && file.files[0];
         file.value = "";
-        if (picked) uploadCommunityPicture(kind, picked);
+        if (picked) spec.upload(picked);
       });
     }
     if (input) {
       input.addEventListener("input", () => {
-        paintCommunityPicture(kind, input.value);
-        rememberCommunityEditDraft();
+        spec.paint(input.value);
+        if (spec.onInput) spec.onInput();
       });
     }
-    if (preview) {
-      preview.addEventListener("error", () => {
-        const raw = communityHttpUrl(input && input.value) || "";
-        const current = preview.getAttribute("src") || "";
-        if (raw && current !== raw) {
-          preview.hidden = false;
-          preview.src = raw;
-          return;
-        }
-        if (cover) {
-          preview.hidden = true;
-          preview.removeAttribute("src");
-          return;
-        }
-        if (current !== AVATAR_DEFAULT_LARGE) preview.src = AVATAR_DEFAULT_LARGE;
-      });
-    }
+    if (!preview) return;
+    preview.addEventListener("error", () => {
+      const raw = spec.rawUrl(input && input.value) || "";
+      const current = preview.getAttribute("src") || "";
+      if (raw && current !== raw) {
+        preview.hidden = false;
+        preview.src = raw;
+        return;
+      }
+      if (spec.cover) {
+        preview.hidden = true;
+        preview.removeAttribute("src");
+        return;
+      }
+      if (current !== AVATAR_DEFAULT_LARGE) preview.src = AVATAR_DEFAULT_LARGE;
+    });
+  }
+
+  function bindCommunityPictures() {
+    bindPicturePreview({
+      cover: false,
+      input: "#communityAvatar",
+      file: "#communityAvatarFile",
+      button: "#communityAvatarUpload",
+      preview: "#communityAvatarPreview",
+      busy: () => communityEditBusy,
+      upload: (picked) => uploadCommunityPicture("avatar", picked),
+      paint: (value) => paintCommunityPicture("avatar", value),
+      onInput: rememberCommunityEditDraft,
+      rawUrl: (value) => communityHttpUrl(value) || "",
+    });
+    bindPicturePreview({
+      cover: true,
+      input: "#communityCover",
+      file: "#communityCoverFile",
+      button: "#communityCoverUpload",
+      preview: "#communityCoverPreview",
+      busy: () => communityEditBusy,
+      upload: (picked) => uploadCommunityPicture("cover", picked),
+      paint: (value) => paintCommunityPicture("cover", value),
+      onInput: rememberCommunityEditDraft,
+      rawUrl: (value) => communityHttpUrl(value) || "",
+    });
   }
 
   function paintCommunityTags() {
@@ -33904,8 +33946,7 @@ let CS77_FILTER_LOW_REP = 20;
       }
       rememberCommunityEditDraft();
     });
-    bindCommunityPicture("avatar");
-    bindCommunityPicture("cover");
+    bindCommunityPictures();
     bindCommunityTags();
     bindSocialEditor(socialEditorField(form), {
       busy: () => communityEditBusy || !communityOwnerReady(communityState.name),
@@ -36361,7 +36402,6 @@ let CS77_FILTER_LOW_REP = 20;
       }
       if (!communityRouteStill(id, tab) || communityState.name !== id) return;
       communitySubpageHtml(communityAboutHtml(info, extras));
-      bindCommunityAboutCover();
       releaseCommunitySubpageHold();
       return;
     }
@@ -38248,35 +38288,34 @@ let CS77_FILTER_LOW_REP = 20;
     img.src = settingsPictureSrc(url) || AVATAR_DEFAULT_LARGE;
   }
 
-  function bindSettingsPicture(kind) {
-    const input = $(kind === "cover" ? "#settingsCover" : "#settingsAvatar");
-    const file = $(kind === "cover" ? "#settingsCoverFile" : "#settingsAvatarFile");
-    const button = $(kind === "cover" ? "#settingsCoverUpload" : "#settingsAvatarUpload");
-    const preview = $(kind === "cover" ? "#settingsCoverPreview" : "#settingsAvatarPreview");
-    if (button && file) {
-      button.addEventListener("click", () => {
-        if (!settingsBusy) file.click();
-      });
-    }
-    if (input) {
-      input.addEventListener("input", () => paintSettingsPicture(kind, input.value));
-    }
-    if (preview) {
-      preview.addEventListener("error", () => {
-        const raw = (input && input.value && String(input.value).trim()) || "";
-        const current = preview.getAttribute("src") || "";
-        if (raw && current !== raw && /^https?:\/\//i.test(raw)) {
-          preview.hidden = false;
-          preview.src = raw;
-          return;
-        }
-        if (kind === "cover") {
-          preview.hidden = true;
-          return;
-        }
-        if (current !== AVATAR_DEFAULT_LARGE) preview.src = AVATAR_DEFAULT_LARGE;
-      });
-    }
+  function settingsPictureRaw(value) {
+    const text = String(value || "").trim();
+    return /^https?:\/\//i.test(text) ? text : "";
+  }
+
+  function bindSettingsPictures() {
+    bindPicturePreview({
+      cover: false,
+      input: "#settingsAvatar",
+      file: "#settingsAvatarFile",
+      button: "#settingsAvatarUpload",
+      preview: "#settingsAvatarPreview",
+      busy: () => settingsBusy,
+      upload: (picked) => uploadSettingsPicture("avatar", picked),
+      paint: (value) => paintSettingsPicture("avatar", value),
+      rawUrl: settingsPictureRaw,
+    });
+    bindPicturePreview({
+      cover: true,
+      input: "#settingsCover",
+      file: "#settingsCoverFile",
+      button: "#settingsCoverUpload",
+      preview: "#settingsCoverPreview",
+      busy: () => settingsBusy,
+      upload: (picked) => uploadSettingsPicture("cover", picked),
+      paint: (value) => paintSettingsPicture("cover", value),
+      rawUrl: settingsPictureRaw,
+    });
   }
 
   function bindSettingsProfileForm() {
@@ -38286,8 +38325,7 @@ let CS77_FILTER_LOW_REP = 20;
       e.preventDefault();
       saveSettingsProfile();
     });
-    bindSettingsPicture("avatar");
-    bindSettingsPicture("cover");
+    bindSettingsPictures();
     bindSocialEditor(socialEditorField(form), {
       busy: () => settingsBusy,
       onChange: rememberSettingsProfileDraft,
