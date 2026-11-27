@@ -10472,8 +10472,9 @@ let CS77_FILTER_LOW_REP = 20;
   // Northern edge kept inside the empty world frame so Canada and Russia stay visible.
   const LOCATION_WORLD_NORTH = 74;
   const LOCATION_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
-  const MAPLIBRE_JS = "https://cdn.jsdelivr.net/npm/maplibre-gl@6.13.0/dist/maplibre-gl.mjs";
-  const MAPLIBRE_CSS = "https://cdn.jsdelivr.net/npm/maplibre-gl@6.13.0/dist/maplibre-gl.css";
+  // MapLibre GL JS 6.13.0. The module loads maplibre-gl-worker.mjs beside it.
+  const MAPLIBRE_JS = "/js/vendor/maplibre-gl.mjs?v=6.13.0";
+  const MAPLIBRE_CSS = "/js/vendor/maplibre-gl.css?v=6.13.0";
 
   function savePublishDraft() {
     const title = $("#publishTitle");
@@ -24085,7 +24086,8 @@ let CS77_FILTER_LOW_REP = 20;
 
   function loadNwcClient() {
     if (zapNwcModulePromise) return zapNwcModulePromise;
-    const pending = import("https://esm.sh/@getalby/sdk@9.0.0/lnclient").catch((err) => {
+    // @getalby/sdk 9.0.0 lnclient. Loaded only when a wallet connection pays.
+    const pending = import("/js/vendor/alby-lnclient.js?v=9.0.0").catch((err) => {
       if (zapNwcModulePromise === pending) zapNwcModulePromise = null;
       throw err;
     });
