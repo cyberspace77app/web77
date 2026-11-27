@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-0VMFHlITAFrDBxr2dTw2Bf9CrrmTqjJr1WDVqw3zKSU='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-aJj6jcUixk0UC9DWEd3hsuIBk+NWexSKam+1cSzKQvI='">
   <script>
     /**
      * Head script. Marks an embed frame before the body paints, and applies
@@ -17,12 +17,7 @@
         path = decodeURIComponent(path);
       } catch (e) {}
       var head = (path.split("/").filter(Boolean)[0] || "").toLowerCase();
-      var hashPath = (location.hash || "").replace(/^#/, "");
-      var hashHead = "";
-      if (hashPath.charAt(0) === "/") {
-        hashHead = (hashPath.split("/").filter(Boolean)[0] || "").toLowerCase();
-      }
-      if (head === "embed" || hashHead === "embed") {
+      if (head === "embed") {
         document.documentElement.classList.add("is-embed");
       }
 
