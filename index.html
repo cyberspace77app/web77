@@ -8,42 +8,14 @@
     try {
       path = decodeURIComponent(path);
     } catch (e) {}
-    var parts = path.split("/").filter(Boolean);
-    var last = parts.length ? parts[parts.length - 1] : "";
-    var routeHead = parts.length ? String(parts[0]).toLowerCase() : "";
+    var head = (path.split("/").filter(Boolean)[0] || "").toLowerCase();
     var hashPath = (location.hash || "").replace(/^#/, "");
     var hashHead = "";
     if (hashPath.charAt(0) === "/") {
-      var hashParts = hashPath.split("/").filter(Boolean);
-      hashHead = hashParts.length ? String(hashParts[0]).toLowerCase() : "";
+      hashHead = (hashPath.split("/").filter(Boolean)[0] || "").toLowerCase();
     }
-    if (routeHead === "embed" || hashHead === "embed") {
+    if (head === "embed" || hashHead === "embed") {
       document.documentElement.classList.add("is-embed");
-    }
-    var routes = {
-      feed: 1,
-      created: 1,
-      latest: 1,
-      trending: 1,
-      hot: 1,
-      spaces: 1,
-      subspaces: 1,
-      search: 1,
-      publish: 1,
-      welcome: 1,
-      about: 1,
-      imprint: 1,
-      settings: 1,
-      dao: 1,
-      witnesses: 1,
-      proposals: 1,
-      witness: 1,
-      c: 1,
-    };
-    for (i = 0; i < parts.length; i++) {
-      var seg = parts[i];
-      if (seg.charAt(0) === "@") break;
-      if (routes[String(seg).toLowerCase()]) break;
     }
   </script>
   <title>CyberSpace77 — Decentralized Social Media</title>
