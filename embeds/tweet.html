@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <!-- Resource limits live here. frame-ancestors is an HTTP header, because a meta policy cannot set it. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' https://platform.x.com https://platform.twitter.com; style-src 'unsafe-inline' https://platform.x.com https://platform.twitter.com https://abs.twimg.com; img-src https: data:; font-src https://abs.twimg.com data:; media-src https:; frame-src https://platform.twitter.com https://platform.x.com https://syndication.twitter.com; connect-src https://platform.twitter.com https://platform.x.com https://syndication.twitter.com https://cdn.syndication.twimg.com">
+  <title>Post on X</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: transparent; color: #d7d7d7; color-scheme: normal; }
+    body { font: 16px/1.45 ui-monospace, monospace; }
+    #slot { position: relative; width: 100%; }
+    /* The fallback stays centered over the frame. X's shell must not push it aside. */
+    #slot > blockquote.twitter-tweet {
+      position: absolute !important;
+      left: 0 !important;
+      right: 0 !important;
+      top: 0 !important;
+      display: flex !important;
+      justify-content: center;
+      width: auto !important;
+      margin: 0 !important;
+      float: none !important;
+      text-align: center;
+    }
+    .twitter-tweet-rendered { margin: 0 !important; float: none !important; }
+    #slot a { color: #ffe14a; }
+    #miss { margin: 0; padding: 12px 16px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="slot"></div>
+  <script>
+    (function () {
+      var TYPE = "cs77-x-size";
+      var slot = document.getElementById("slot");
+      var id = "";
+      try {
+        id = new URLSearchParams(location.search).get("id") || "";
+      } catch (err) {
+        id = "";
+      }
+      if (!/^\d{1,22}$/.test(id)) id = "";
+
+      var TWEET_MAX = 550;
+      var lastHeight = 0;
+      var rendered = false;
+      var builtWidth = 0;
+      var widthTimer = 0;
+      var fallbackTimer = 0;
+      var generation = 0;
+      var eventsBound = false;
+
+      function measure() {
+        var height = slot.getBoundingClientRect().height;
+        var frame = slot.querySelector("iframe");
+        if (frame) {
+          var frameHeight = frame.getBoundingClientRect().height;
+          if (frameHeight > height) height = frameHeight;
+        }
+        return Math.ceil(height);
+      }
+
+      function postSize() {
+        if (window.parent === window || !rendered) return;
+        var height = measure();
+        if (height < 1 || height === lastHeight) return;
+        lastHeight = height;
+        try {
+          window.parent.postMessage({ type: TYPE, id: id, height: height }, "*");
+        } catch (err) {}
+      }
+
+      function miss(text) {
+        slot.textContent = "";
+        var p = document.createElement("p");
+        p.id = "miss";
+        p.textContent = text;
+        slot.appendChild(p);
+        rendered = true;
+        postSize();
+      }
+
+      function whenTwitter(fn) {
+        var twttr = window.twttr = window.twttr || {};
+        twttr._e = twttr._e || [];
+        if (typeof twttr.ready !== "function") {
+          twttr.ready = function (f) { twttr._e.push(f); };
+        }
+        twttr.ready(fn);
+      }
+
+      function ensureScript() {
+        if (document.getElementById("twitter-wjs")) return;
+        var script = document.createElement("script");
+        script.id = "twitter-wjs";
+        script.async = true;
+        script.charset = "utf-8";
+        script.src = "https://platform.x.com/widgets.js";
+        document.body.appendChild(script);
+      }
+
+      // The widget bakes its width. Below 550px a real change has to remount.
+      // At or above that, the post is already as wide as X will draw it.
+      function widthSettled(width) {
+        if (width < 1 || builtWidth < 1) return false;
+        if (Math.abs(width - builtWidth) < 2) return true;
+        return width >= TWEET_MAX && builtWidth >= TWEET_MAX;
+      }
+
+      function armFallback(gen) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = setTimeout(function () {
+          if (gen !== generation) return;
+          rendered = true;
+          postSize();
+        }, 8000);
+      }
+
+      function mount() {
+        var width = Math.round(window.innerWidth || 0);
+        if (width < 1) return;
+        var gen = ++generation;
+        builtWidth = width;
+        // Keep the parent's last height until the new widget has rendered.
+        // Publishing the empty slot would collapse the frame on every resize.
+        rendered = false;
+        slot.textContent = "";
+        var quote = document.createElement("blockquote");
+        quote.className = "twitter-tweet";
+        quote.setAttribute("data-theme", "dark");
+        quote.setAttribute("data-dnt", "true");
+        quote.setAttribute("data-align", "center");
+        var link = document.createElement("a");
+        link.href = "https://x.com/i/status/" + id;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "View on X";
+        quote.appendChild(link);
+        slot.appendChild(quote);
+        ensureScript();
+        whenTwitter(function (twttr) {
+          if (gen !== generation) return;
+          if (!eventsBound && twttr.events && typeof twttr.events.bind === "function") {
+            eventsBound = true;
+            twttr.events.bind("rendered", function () {
+              if (!slot.querySelector("iframe")) return;
+              rendered = true;
+              postSize();
+            });
+          }
+          if (twttr.widgets && typeof twttr.widgets.load === "function") twttr.widgets.load(slot);
+        });
+        armFallback(gen);
+      }
+
+      if (!id) {
+        miss("This post could not be embedded.");
+      } else {
+        mount();
+        window.addEventListener("resize", function () {
+          clearTimeout(widthTimer);
+          widthTimer = setTimeout(function () {
+            var width = Math.round(window.innerWidth || 0);
+            if (widthSettled(width)) return;
+            mount();
+          }, 200);
+        });
+        if (typeof ResizeObserver === "function") {
+          new ResizeObserver(function () {
+            postSize();
+          }).observe(slot);
+        }
+      }
+    })();
+  </script>
+</body>
+</html>

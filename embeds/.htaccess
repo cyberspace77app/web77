@@ -1,0 +1,13 @@
+# embeds.cyberspace77.com
+
+Options -Indexes
+
+<IfModule mod_dir.c>
+  DirectoryIndex disabled
+</IfModule>
+
+<IfModule mod_headers.c>
+  <FilesMatch "^(tweet|imgur)\.html$">
+    Header set Cache-Control "public, max-age=86400, must-revalidate"
+  </FilesMatch>
+</IfModule>

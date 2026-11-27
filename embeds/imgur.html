@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <!-- Resource limits live here. frame-ancestors is an HTTP header, because a meta policy cannot set it. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' https://s.imgur.com https://imgur.com; style-src 'unsafe-inline'; img-src https: data:; media-src https:; frame-src https://imgur.com https://i.imgur.com; connect-src https://imgur.com https://i.imgur.com https://s.imgur.com https://api.imgur.com">
+  <title>Imgur</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: transparent; color: #d7d7d7; color-scheme: normal; overflow: hidden; }
+    body { font: 16px/1.45 ui-monospace, monospace; }
+    /* Imgur lays the post out at 540px. The stage stays that wide and scales down to the frame. */
+    #stage { width: 540px; transform-origin: top left; }
+    #stage iframe {
+      display: block !important;
+      width: 540px !important;
+      max-width: none !important;
+      margin: 0 !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+    }
+    #stage blockquote.imgur-embed-pub {
+      width: 540px;
+      margin: 0;
+      padding: 12px 16px;
+      border: 0;
+      text-align: center;
+    }
+    #stage a { color: #ffe14a; }
+    #miss { margin: 0; padding: 16px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="slot"><div id="stage"></div></div>
+  <script>
+    (function () {
+      var TYPE = "cs77-imgur-size";
+      var FRAME = 540;
+      var stage = document.getElementById("stage");
+      var id = "";
+      var album = false;
+      try {
+        var params = new URLSearchParams(location.search);
+        id = params.get("id") || "";
+        album = params.get("album") === "1";
+      } catch (err) {
+        id = "";
+      }
+      if (!/^[A-Za-z0-9]{5,7}$/.test(id)) id = "";
+      var key = id ? (album ? "a/" + id : id) : "";
+
+      var lastHeight = 0;
+      var lastScale = "";
+      var widthTimer = 0;
+      var ready = false;
+
+      function rawHeight() {
+        var frame = stage.querySelector("iframe");
+        if (frame) {
+          var h = parseFloat(window.getComputedStyle(frame).height);
+          if (h) return h;
+        }
+        return stage.offsetHeight || 0;
+      }
+
+      function applyScale() {
+        var width = document.documentElement.clientWidth || window.innerWidth || 0;
+        var scale = width > 0 && width < FRAME - 1 ? width / FRAME : 1;
+        var next = scale < 0.999 ? "scale(" + scale.toFixed(4) + ")" : "none";
+        if (next !== lastScale) {
+          lastScale = next;
+          stage.style.transform = next;
+        }
+        return scale < 0.999 ? scale : 1;
+      }
+
+      function postSize() {
+        var scale = applyScale();
+        // The controller's first layout is a 500px placeholder, and the
+        // fallback link is shorter still. Tell the parent only after a real
+        // size, a 404, or the fallback timer.
+        if (!ready || window.parent === window || !key) return;
+        var height = Math.round(rawHeight() * scale);
+        if (height < 1 || height === lastHeight) return;
+        lastHeight = height;
+        try {
+          window.parent.postMessage({ type: TYPE, id: key, height: height }, "*");
+        } catch (err) {}
+      }
+
+      function miss(text) {
+        stage.textContent = "";
+        var p = document.createElement("p");
+        p.id = "miss";
+        p.textContent = text;
+        stage.appendChild(p);
+        ready = true;
+        postSize();
+      }
+
+      // The controller inserts the player through the stage. allow has to be
+      // set before the iframe joins the document, or a video cannot autoplay.
+      function allowPlayerFrame(node) {
+        if (!node || String(node.tagName || "").toUpperCase() !== "IFRAME") return;
+        node.setAttribute("allow", "autoplay; fullscreen; picture-in-picture");
+        node.setAttribute("allowfullscreen", "");
+      }
+
+      function hookStageInsert(name) {
+        var original = stage[name];
+        if (typeof original !== "function") return;
+        stage[name] = function (node) {
+          allowPlayerFrame(node);
+          return original.apply(stage, arguments);
+        };
+      }
+
+      hookStageInsert("appendChild");
+      hookStageInsert("replaceChild");
+      hookStageInsert("insertBefore");
+
+      function onImgurResize(event) {
+        var origin = event.origin || "";
+        if (origin !== "https://imgur.com" && origin !== "https://i.imgur.com") return;
+        var data = event.data;
+        if (typeof data === "string") {
+          try {
+            data = JSON.parse(data);
+          } catch (err) {
+            return;
+          }
+        }
+        if (!data) return;
+        var height = 0;
+        if (data.message === "resize_imgur") height = Math.round(parseFloat(data.height));
+        else if (data.message === "404_imgur_embed") height = 200;
+        else return;
+        if (!height || height < 40 || height > 5000) return;
+        var frame = stage.querySelector("iframe");
+        if (!frame || frame.contentWindow !== event.source) return;
+        frame.style.setProperty("height", height + "px", "important");
+        ready = true;
+        postSize();
+      }
+
+      function mount() {
+        var quote = document.createElement("blockquote");
+        quote.className = "imgur-embed-pub";
+        quote.lang = "en";
+        quote.setAttribute("data-id", key);
+        var link = document.createElement("a");
+        link.href = album ? "https://imgur.com/a/" + id : "https://imgur.com/" + id;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "View post on imgur.com";
+        quote.appendChild(link);
+        stage.appendChild(quote);
+        // embed.js picks a protocol-relative controller from the page host.
+        // This host is not imgur.com, so load the controller itself over https.
+        // tasks is the one blockquote waiting above.
+        window.imgurEmbed = { tasks: 1 };
+        var script = document.createElement("script");
+        script.async = true;
+        script.charset = "utf-8";
+        script.src = "https://s.imgur.com/min/embed-controller.js";
+        document.head.appendChild(script);
+      }
+
+      if (!id) {
+        miss("This post could not be embedded.");
+      } else {
+        window.addEventListener("message", onImgurResize);
+        mount();
+        window.addEventListener("resize", function () {
+          clearTimeout(widthTimer);
+          widthTimer = setTimeout(postSize, 50);
+        });
+        if (typeof ResizeObserver === "function") {
+          new ResizeObserver(function () {
+            postSize();
+          }).observe(stage);
+        }
+        setTimeout(function () {
+          ready = true;
+          postSize();
+        }, 8000);
+      }
+    })();
+  </script>
+</body>
+</html>
