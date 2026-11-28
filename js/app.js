@@ -25091,6 +25091,21 @@ let CS77_FILTER_LOW_REP = 20;
     offerLightningUri(pr, sats);
   }
 
+  // Single-tap hive and hbd only. A stored active key signs the transfer
+  // and the sign dialog stays closed. A missing key returns false so the
+  // dialog or Keychain path still runs. Any other failure stays an error.
+  async function signStoredZapActive(user, operations) {
+    if (!zapState.singleTap) return false;
+    if (!window.cs77Auth || typeof cs77Auth.broadcastStoredActive !== "function") return false;
+    try {
+      await cs77Auth.broadcastStoredActive(user, operations);
+      return true;
+    } catch (err) {
+      if (err && err.missingKey) return false;
+      throw err;
+    }
+  }
+
   async function submitZapHive(asset, amount, gen) {
     const user = observer();
     const target = walletHiveName(zapState.author);
@@ -25177,24 +25192,28 @@ let CS77_FILTER_LOW_REP = 20;
     ];
     setZapStatus("", false);
     easeZapBlink();
-    await signWithDialog(user, operations, {
-      source: "zap",
-      authority: "Active",
-      title: "Sign zap",
-      lead:
-        "Use hive keychain (recommended) or enter the active key of @" +
-        user +
-        ". Sends " +
-        shown +
-        " to " +
-        cited +
-        ".",
-      cancelMessage: "The zap was cancelled.",
-      failMessage: "Could not sign this zap.",
-      onKeychain: function () {
-        setZapStatus("Waiting for Keychain\u2026", false);
-      },
-    });
+    // Single tap keeps the sign dialog closed when this browser already
+    // has the active key. A missing key still uses the dialog or Keychain.
+    if (!(await signStoredZapActive(user, operations))) {
+      await signWithDialog(user, operations, {
+        source: "zap",
+        authority: "Active",
+        title: "Sign zap",
+        lead:
+          "Use hive keychain (recommended) or enter the active key of @" +
+          user +
+          ". Sends " +
+          shown +
+          " to " +
+          cited +
+          ".",
+        cancelMessage: "The zap was cancelled.",
+        failMessage: "Could not sign this zap.",
+        onKeychain: function () {
+          setZapStatus("Waiting for Keychain\u2026", false);
+        },
+      });
+    }
     if (!zapStill(gen)) return;
     if (zapState.permlink) zapState.cast = true;
     zapState.paid = true;
@@ -35003,6 +35022,8 @@ let CS77_FILTER_LOW_REP = 20;
   // memo click uses the signed-in recipient's stored memo key before this
   // dialog opens. Active and Owner never skip the
   // dialog when a password or a stored key would sign.
+  // A single-tap hive or hbd zap is the exception: the stored active key
+  // signs in submitZapHive and this dialog stays closed.
   // A stored active or owner key is filled into the password field. Owner
   // always opens this dialog on Password. Hive Keychain does not store the
   // owner key. Another account on the multi-account list signs the same way:

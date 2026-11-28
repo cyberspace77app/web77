@@ -1199,6 +1199,46 @@
     }
   }
 
+  // Sign with the active key stored for this account. It stays encrypted
+  // until this call and is wiped after. A missing record throws with
+  // missingKey so a single-tap zap can open the sign dialog instead.
+  async function broadcastStoredActive(username, operations) {
+    const name = accountName(username);
+    if (!validStoredName(name)) {
+      const err = new Error("No active key is stored for this account.");
+      err.missingKey = true;
+      throw err;
+    }
+    let record = null;
+    try {
+      record = await idbGet(recordId("active", name));
+    } catch {
+      record = null;
+    }
+    if (!recordWrapped(record)) {
+      const err = new Error("No active key is stored for this account.");
+      err.missingKey = true;
+      throw err;
+    }
+    let bytes = null;
+    try {
+      bytes = await unwrapBytes(record);
+    } catch {
+      bytes = null;
+    }
+    if (!bytes || bytes.length !== 32) {
+      wipe(bytes);
+      const err = new Error("No active key is stored for this account.");
+      err.missingKey = true;
+      throw err;
+    }
+    try {
+      return await broadcastKeyBytes(bytes, operations);
+    } finally {
+      wipe(bytes);
+    }
+  }
+
   // A WIF is that key. Anything else is a master password and is derived
   // into the role. The caller owns bytes and must wipe them.
   async function openRoleSecret(username, secret, role) {
@@ -1586,6 +1626,7 @@
     signBytes,
     broadcast,
     broadcastStored,
+    broadcastStoredActive,
     secretKind,
     deriveRoleKey,
     publicFromSecret,
