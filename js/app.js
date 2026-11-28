@@ -866,6 +866,25 @@ let CS77_FILTER_LOW_REP = 20;
     return null;
   }
 
+  // The login method for one account in a raw cs77_logged_in value.
+  // Used when another tab writes the roster. Missing and unknown rows are "".
+  function loggedInViaRaw(raw, username) {
+    const name = normalizeLoginUser(username);
+    if (!validLoginUser(name)) return "";
+    try {
+      const parsed = JSON.parse(raw || "[]");
+      if (!Array.isArray(parsed)) return "";
+      for (let i = 0; i < parsed.length; i++) {
+        const user = normalizeLoginUser(parsed[i] && parsed[i].user);
+        if (user !== name) continue;
+        return parsed[i].via === "keychain" ? "keychain" : "posting";
+      }
+    } catch {
+      return "";
+    }
+    return "";
+  }
+
   function isLoggedIn(username) {
     return Boolean(loggedInRow(username));
   }
@@ -27409,10 +27428,10 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   // The signed-in account when Hive Keychain should sign without the
-  // sign dialog. A Keychain login wins even if a posting key is also
-  // stored. A password or imported-key login signs Posting with the
-  // stored key, and an active, memo, or owner operation opens the
-  // dialog on Password.
+  // sign dialog. The roster method decides. A Keychain login signs here
+  // until that account stores a posting key, which changes the login to
+  // posting. A posting login signs Posting with the stored key, and an
+  // active, memo, or owner operation opens the dialog on Password.
   function keychainLoginActive() {
     const user = normalizeLoginUser(observer());
     return accountSignsWithKeychain(user) ? user : "";
@@ -40073,9 +40092,25 @@ let CS77_FILTER_LOW_REP = 20;
 
   async function finishImportedKeys(name, stored) {
     const keep = stored.indexOf("posting") >= 0 || stored.indexOf("active") >= 0;
-    const added = keep && !isLoggedIn(name);
+    const row = loggedInRow(name);
+    const added = keep && !row;
+    // A Keychain account that stores a posting key becomes a posting login.
+    // Active or memo alone leaves the Keychain login in place.
+    const switched = !added && stored.indexOf("posting") >= 0 && row && row.via === "keychain";
     const guest = !observer();
-    if (added) rememberLoggedIn(name, "posting");
+    if (added || switched) rememberLoggedIn(name, "posting");
+    if (
+      switched &&
+      normalizeLoginUser(observer()) === name &&
+      window.cs77Auth &&
+      typeof cs77Auth.activate === "function"
+    ) {
+      try {
+        await cs77Auth.activate(name, { keychain: false });
+      } catch {
+        /* the roster already records the posting login */
+      }
+    }
     closeImportKeysDialog({ force: true });
     if (added && guest) {
       await activateLoggedInUser(name);
@@ -48743,6 +48778,19 @@ let CS77_FILTER_LOW_REP = 20;
       const current = observer();
       if (!current) return;
       if (isLoggedIn(current)) {
+        // Another tab stored a posting key for this Keychain login.
+        const wasKeychain = loggedInViaRaw(e.oldValue, current) === "keychain";
+        const nowPosting = loggedInRow(current) && loggedInRow(current).via !== "keychain";
+        if (
+          wasKeychain &&
+          nowPosting &&
+          window.cs77Auth &&
+          typeof cs77Auth.activate === "function" &&
+          typeof cs77Auth.hasKey === "function" &&
+          !cs77Auth.hasKey(current)
+        ) {
+          cs77Auth.activate(current, { keychain: false }).catch(() => {});
+        }
         if ($("#sessionAccountMenu")) renderSession();
         return;
       }

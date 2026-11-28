@@ -68,9 +68,10 @@
       }
       const auth = global.cs77Auth;
       const usePostingKey = role === "Posting" && auth && auth.hasKey(username);
-      // A Keychain login stays on Keychain even when a posting key is also
-      // stored. A password login uses that stored posting key and does not
-      // fall through to Keychain.
+      // via "keychain" stays on Keychain even when a posting key is stored.
+      // Importing a posting key changes that roster row to "posting" first,
+      // and that path uses the stored key. A posting login does not fall
+      // through to Keychain.
       if (via === "keychain") {
         requestKeychainBroadcast(username, operations, role, resolve, reject);
         return;
