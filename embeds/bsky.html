@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <!-- Resource limits live here. frame-ancestors is an HTTP header, because a meta policy cannot set it. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' https://embed.bsky.app; style-src 'unsafe-inline'; frame-src https://embed.bsky.app; connect-src https://public.api.bsky.app">
+  <title>Post on Bluesky</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: transparent; color: #fff; color-scheme: normal; overflow: hidden; }
+    body { font: 16px/1.35 system-ui, sans-serif; }
+    /* embed.js adds its own 10px margins. The app frame already has margin. */
+    #slot .bluesky-embed { margin: 0 !important; width: 100% !important; max-width: 600px !important; overflow: hidden; }
+    /* The official card is rounded. Its page canvas is white, so clip that frame. */
+    #slot .bluesky-embed iframe {
+      display: block;
+      background: transparent;
+      color-scheme: normal;
+      border-radius: 32px;
+    }
+    #miss { margin: 0; padding: 12px 16px; text-align: center; }
+    #miss a { color: #ffe14a; }
+  </style>
+</head>
+<body>
+  <div id="slot"></div>
+  <script>
+    (function () {
+      var TYPE = "cs77-bsky-size";
+      var EMBED_ORIGIN = "https://embed.bsky.app";
+      var slot = document.getElementById("slot");
+      var actor = "";
+      var rkey = "";
+      try {
+        var params = new URLSearchParams(location.search);
+        actor = params.get("actor") || "";
+        rkey = params.get("rkey") || "";
+      } catch (err) {
+        actor = "";
+        rkey = "";
+      }
+      actor = String(actor).toLowerCase();
+      rkey = String(rkey);
+
+      function didWebOk(value) {
+        if (!/^did:web:[a-z0-9.%:-]{1,240}$/.test(value)) return false;
+        if (value.indexOf("..") !== -1) return false;
+        var rest = value.slice("did:web:".length);
+        return !!rest && rest.charAt(0) !== "." && rest.charAt(0) !== "-" && rest.charAt(0) !== ":";
+      }
+
+      function handleOk(value) {
+        if (!value || value.length > 253 || value.indexOf("..") !== -1) return false;
+        var parts = value.split(".");
+        if (parts.length < 2) return false;
+        var labelRe = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+        for (var i = 0; i < parts.length; i++) {
+          if (!labelRe.test(parts[i])) return false;
+        }
+        return /^[a-z]/.test(parts[parts.length - 1]);
+      }
+
+      function didOk(value) {
+        return /^did:plc:[a-z2-7]{24}$/.test(value) || didWebOk(value);
+      }
+
+      function actorOk(value) {
+        return didOk(value) || handleOk(value);
+      }
+
+      function rkeyOk(value) {
+        return value !== "." && value !== ".." && /^[A-Za-z0-9._:~-]{1,512}$/.test(value);
+      }
+
+      if (!actorOk(actor) || !rkeyOk(rkey)) {
+        actor = "";
+        rkey = "";
+      }
+      var CARD_MIN = 300;
+      var key = actor ? actor + "/" + rkey : "";
+      var posted = 0;
+      var lock = 0;
+      var pinnedStyle = "";
+      var failed = false;
+
+      function postUrl() {
+        return "https://bsky.app/profile/" + actor + "/post/" + rkey;
+      }
+
+      function frameEl() {
+        return slot.querySelector("iframe");
+      }
+
+      function measure() {
+        var frame = frameEl();
+        var node = frame || document.getElementById("miss");
+        if (!node) return 0;
+        return Math.ceil(node.getBoundingClientRect().height);
+      }
+
+      // The official card is at least 300px wide. A nested reply on a phone
+      // is narrower, so scale the card down instead of clipping its right side.
+      function fitWidth(frame) {
+        var available = document.documentElement.clientWidth;
+        if (!frame || available < 40) return;
+        if (available >= CARD_MIN) {
+          frame.style.width = "100%";
+          frame.style.transform = "";
+          return;
+        }
+        frame.style.width = CARD_MIN + "px";
+        frame.style.transformOrigin = "0 0";
+        frame.style.transform = "scale(" + (available / CARD_MIN) + ")";
+      }
+
+      // The official card posts two heights about 20px apart when a scrollbar
+      // appears and disappears. Keep the taller one so the frame does not jump.
+      function postSize() {
+        if (window.parent === window || !key || failed) return;
+        var frame = frameEl();
+        if (frame && !frame.style.height) return;
+        if (frame) fitWidth(frame);
+        var height = measure();
+        if (height < 40) return;
+        var styleH = frame ? frame.style.height : "";
+        if (lock && height < lock && lock - height < 24) {
+          if (frame && pinnedStyle) frame.style.height = pinnedStyle;
+          height = lock;
+        } else {
+          lock = height;
+          pinnedStyle = styleH;
+        }
+        if (height === posted) return;
+        posted = height;
+        try {
+          window.parent.postMessage({ type: TYPE, id: key, height: height }, "*");
+        } catch (err) {}
+      }
+
+      function watch() {
+        postSize();
+        if (typeof ResizeObserver === "function") {
+          new ResizeObserver(function () { postSize(); }).observe(slot);
+        }
+      }
+
+      function miss(text) {
+        failed = true;
+        slot.textContent = "";
+        var p = document.createElement("p");
+        p.id = "miss";
+        p.textContent = text;
+        if (key) {
+          p.appendChild(document.createTextNode(" "));
+          var link = document.createElement("a");
+          link.href = postUrl();
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "View on Bluesky";
+          p.appendChild(link);
+        }
+        slot.appendChild(p);
+        posted = 0;
+        lock = 0;
+        requestAnimationFrame(function () {
+          var height = Math.ceil(p.getBoundingClientRect().height);
+          if (height < 1 || window.parent === window || !key) return;
+          posted = height;
+          try {
+            window.parent.postMessage({ type: TYPE, id: key, height: height }, "*");
+          } catch (err) {}
+        });
+      }
+
+      function mount(did) {
+        var quote = document.createElement("blockquote");
+        quote.className = "bluesky-embed";
+        quote.setAttribute("data-bluesky-uri", "at://" + did + "/app.bsky.feed.post/" + rkey);
+        quote.setAttribute("data-bluesky-embed-color-mode", "dark");
+        var link = document.createElement("a");
+        link.href = postUrl();
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "View on Bluesky";
+        quote.appendChild(link);
+        slot.textContent = "";
+        slot.appendChild(quote);
+        var script = document.createElement("script");
+        script.async = true;
+        script.charset = "utf-8";
+        script.src = EMBED_ORIGIN + "/static/embed.js";
+        script.onerror = function () { miss("This post could not be embedded."); };
+        document.body.appendChild(script);
+        watch();
+        setTimeout(function () {
+          if (failed) return;
+          var frame = frameEl();
+          if (!frame || !frame.style.height) {
+            miss("This post could not be embedded.");
+          }
+        }, 8000);
+      }
+
+      window.addEventListener("message", function (event) {
+        if (event.origin !== EMBED_ORIGIN || failed) return;
+        requestAnimationFrame(postSize);
+      });
+
+      function resolveDid(done) {
+        if (actor.indexOf("did:") === 0) {
+          done(actor);
+          return;
+        }
+        fetch("https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=" + encodeURIComponent(actor), { credentials: "omit" })
+          .then(function (res) { return res && res.ok ? res.json() : null; })
+          .then(function (data) {
+            var did = data && data.did ? String(data.did).toLowerCase() : "";
+            if (!didOk(did)) {
+              miss("This post could not be embedded.");
+              return;
+            }
+            done(did);
+          })
+          .catch(function () {
+            miss("This post could not be embedded.");
+          });
+      }
+
+      if (!key) miss("This post could not be embedded.");
+      else resolveDid(mount);
+    })();
+  </script>
+</body>
+</html>
