@@ -39177,7 +39177,7 @@ let CS77_FILTER_LOW_REP = 20;
     ["posting", "settingsKeysPosting"],
   ];
 
-  function settingsKeysHtml(username) {
+  function settingsKeysHtml(username, storedRows, storedFailed) {
     const esc = HiveMd.escapeHtml;
     const user = esc(username || "");
     const rows = SETTINGS_KEY_FIELDS.map((row) => {
@@ -39225,7 +39225,7 @@ let CS77_FILTER_LOW_REP = 20;
       <section class="settings-stored-keys" id="settingsStoredKeys">
         <h2 class="settings-section-title settings-section-line"><span>Stored keys</span></h2>
         <p class="settings-note">Saved in this browser.</p>
-        <div id="settingsStoredKeysList"></div>
+        <div id="settingsStoredKeysList">${settingsStoredKeysListHtml(storedRows, storedFailed)}</div>
         <div class="settings-actions">
           <button type="button" class="btn-primary" id="settingsImportKeys">Import key</button>
         </div>
@@ -39760,19 +39760,46 @@ let CS77_FILTER_LOW_REP = 20;
     return "";
   }
 
-  function settingsStoredEmpty(box, text) {
-    const note = document.createElement("p");
-    note.className = "settings-note";
-    note.id = "settingsStoredKeysEmpty";
-    note.textContent = text;
-    box.replaceChildren(note);
+  // The vault is already in this browser. The list is part of the first paint.
+  function settingsStoredKeysListHtml(rows, failed) {
+    if (failed) {
+      return '<p class="settings-note" id="settingsStoredKeysEmpty">Could not read the stored keys.</p>';
+    }
+    const esc = HiveMd.escapeHtml;
+    const items = [];
+    (rows || []).forEach((row) => {
+      const roleName = settingsStoredRoleLabel(row && row.role);
+      const user = normalizeLoginUser(row && row.username);
+      if (!roleName || !validLoginUser(user)) return;
+      const role = esc(roleName);
+      const who = esc(user);
+      const roleId = esc(row.role);
+      items.push(
+        '<li class="settings-stored-key">' +
+          '<span class="settings-stored-key-role">' + role + "</span>" +
+          '<span class="settings-stored-key-user">@' + who + "</span>" +
+          '<span class="settings-stored-key-actions">' +
+          '<button type="button" class="settings-key-qr" data-settings-stored-user="' + who +
+          '" data-settings-key-role="' + roleId +
+          '" aria-label="' + role + " key QR code for @" + who +
+          '" aria-pressed="false">' + profileQrMarkSvg() + "</button>" +
+          '<button type="button" class="settings-stored-key-remove" data-settings-stored-remove="' + who +
+          '" data-settings-key-role="' + roleId +
+          '" aria-label="Remove ' + esc(roleName.toLowerCase()) + " key for @" + who +
+          '">×</button>' +
+          "</span></li>"
+      );
+    });
+    if (!items.length) {
+      return '<p class="settings-note" id="settingsStoredKeysEmpty">None</p>';
+    }
+    return '<ul class="settings-stored-list">' + items.join("") + "</ul>";
   }
 
-  async function paintSettingsStoredKeys(opts) {
+  async function paintSettingsStoredKeys() {
     const look = ++settingsStoredLook;
     const box = $("#settingsStoredKeysList");
     if (!box) return;
-    if (!opts || !opts.quiet) settingsStoredEmpty(box, "Checking this browser…");
     let rows = null;
     let failed = false;
     try {
@@ -39784,50 +39811,7 @@ let CS77_FILTER_LOW_REP = 20;
       failed = true;
     }
     if (look !== settingsStoredLook || !box.isConnected) return;
-    if (failed) {
-      settingsStoredEmpty(box, "Could not read the stored keys.");
-      return;
-    }
-    const list = document.createElement("ul");
-    list.className = "settings-stored-list";
-    (rows || []).forEach((row) => {
-      const roleName = settingsStoredRoleLabel(row && row.role);
-      const user = normalizeLoginUser(row && row.username);
-      if (!roleName || !validLoginUser(user)) return;
-      const item = document.createElement("li");
-      item.className = "settings-stored-key";
-      const role = document.createElement("span");
-      role.className = "settings-stored-key-role";
-      role.textContent = roleName;
-      const who = document.createElement("span");
-      who.className = "settings-stored-key-user";
-      who.textContent = "@" + user;
-      const actions = document.createElement("span");
-      actions.className = "settings-stored-key-actions";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "settings-key-qr";
-      btn.setAttribute("data-settings-stored-user", user);
-      btn.setAttribute("data-settings-key-role", row.role);
-      btn.setAttribute("aria-label", roleName + " key QR code for @" + user);
-      btn.setAttribute("aria-pressed", "false");
-      btn.innerHTML = profileQrMarkSvg();
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "settings-stored-key-remove";
-      remove.setAttribute("data-settings-stored-remove", user);
-      remove.setAttribute("data-settings-key-role", row.role);
-      remove.setAttribute("aria-label", "Remove " + roleName.toLowerCase() + " key for @" + user);
-      remove.textContent = "×";
-      actions.append(btn, remove);
-      item.append(role, who, actions);
-      list.appendChild(item);
-    });
-    if (!list.childElementCount) {
-      settingsStoredEmpty(box, "None");
-      return;
-    }
-    box.replaceChildren(list);
+    box.innerHTML = settingsStoredKeysListHtml(rows, failed);
   }
 
   function setSettingsStoredStatus(message, isError) {
@@ -39906,7 +39890,7 @@ let CS77_FILTER_LOW_REP = 20;
         }
       }
       try {
-        await paintSettingsStoredKeys({ quiet: true });
+        await paintSettingsStoredKeys();
       } catch {
         /* the next visit reads the store again */
       }
@@ -40119,7 +40103,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (here.name === "settings") await renderSettings(here.page || "general");
     } else {
       if (added) renderSession();
-      if ($("#settingsStoredKeysList")) await paintSettingsStoredKeys({ quiet: true });
+      if ($("#settingsStoredKeysList")) await paintSettingsStoredKeys();
     }
     setSettingsStoredStatus(importKeysSavedText(name, stored));
   }
@@ -40423,7 +40407,6 @@ let CS77_FILTER_LOW_REP = 20;
         openSettingsKeyQr(qrBtn);
       });
     }
-    paintSettingsStoredKeys();
     if (clear) {
       clear.addEventListener("click", () => {
         clearSettingsKeys();
@@ -42763,7 +42746,8 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   async function renderSettings(page) {
-    settingsNodeToken += 1;
+    const token = ++settingsNodeToken;
+    const key = routeKey(parseRoute());
     closeImportKeysDialog({ force: true });
     clearSettingsKeys();
     wipeSettingsPassword();
@@ -42772,6 +42756,19 @@ let CS77_FILTER_LOW_REP = 20;
     wipeSettingsRecoverConfirm();
     wipeSettingsApps();
     const tab = page === "profile" || page === "keys" || page === "apps" || page === "nodes" ? page : "general";
+    let storedRows = null;
+    let storedFailed = false;
+    if (tab === "keys") {
+      try {
+        if (!window.cs77Auth || typeof cs77Auth.listStoredKeys !== "function") {
+          throw new Error("Could not read the stored keys.");
+        }
+        storedRows = await cs77Auth.listStoredKeys();
+      } catch {
+        storedFailed = true;
+      }
+      if (token !== settingsNodeToken || !routeStill(key)) return;
+    }
     setPageMeta("Settings — CyberSpace77");
     view.innerHTML = settingsShellHtml(tab);
     if (tab === "general") {
@@ -42788,7 +42785,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (tab === "keys") {
       const panel = $("#settingsPanel");
-      if (panel) panel.innerHTML = settingsKeysHtml(observer() || "");
+      if (panel) panel.innerHTML = settingsKeysHtml(observer() || "", storedRows, storedFailed);
       bindSettingsKeys();
       return;
     }
