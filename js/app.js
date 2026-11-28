@@ -17512,6 +17512,7 @@ let CS77_FILTER_LOW_REP = 20;
         <div class="composer-drop-layer" aria-hidden="true">Drop image to upload</div>
         <textarea class="composer-input" rows="4" aria-label="${HiveMd.escapeHtml(placeholder)}" placeholder="${HiveMd.escapeHtml(placeholder)}">${HiveMd.escapeHtml(body)}</textarea>
         <input class="composer-file" type="file" accept="image/*" multiple hidden>
+        <input class="composer-json" type="file" accept="application/json,.json" hidden>
         <div class="composer-bar">
           <div class="composer-tools">
             <button type="button" class="composer-attach" title="Attach image">Attach image</button>
@@ -17529,6 +17530,8 @@ let CS77_FILTER_LOW_REP = 20;
                 <button type="button" class="publish-md-item" role="menuitem" data-md="code">code</button>
                 <button type="button" class="publish-md-item" role="menuitem" data-md="codeblock">codeblock</button>
                 <button type="button" class="publish-md-item" role="menuitem" data-md="table">table</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="load">load…</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="save">save…</button>
               </div>
             </div>
           </div>
@@ -18140,18 +18143,21 @@ let CS77_FILTER_LOW_REP = 20;
     return payload;
   }
 
-  function publishPostFilename(title) {
-    const clean = String(title || "")
+  function jsonFileName(label, fallback) {
+    const clean = String(label || "")
       .trim()
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "")
       .replace(/\s+/g, " ")
       .slice(0, 80)
       .trim();
-    return (clean || "post") + ".json";
+    return (clean || fallback) + ".json";
   }
 
-  function savePublishPostFile() {
-    const payload = publishPostPayload();
+  function publishPostFilename(title) {
+    return jsonFileName(title, "post");
+  }
+
+  function downloadJsonFile(payload, filename) {
     let url = "";
     try {
       const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], {
@@ -18160,17 +18166,115 @@ let CS77_FILTER_LOW_REP = 20;
       url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = publishPostFilename(payload.title);
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       a.remove();
+      return true;
     } catch (err) {
-      setPublishStatus("Could not save the post.", true);
-      return;
+      return false;
     } finally {
       if (url) window.setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
+  }
+
+  function savePublishPostFile() {
+    const payload = publishPostPayload();
+    if (!downloadJsonFile(payload, publishPostFilename(payload.title))) {
+      setPublishStatus("Could not save the post.", true);
+      return;
+    }
     setPublishStatus("Post saved.");
+  }
+
+  function commentMarkdownPayload(text) {
+    return {
+      app: "CyberSpace77",
+      url: "cyberspace77.com",
+      version: APP_VERSION,
+      date: new Date().toISOString(),
+      comment: String(text || ""),
+    };
+  }
+
+  function saveCommentMarkdown(composer) {
+    const textarea = composer && composer.querySelector(".composer-input");
+    const text = textarea ? textarea.value : "";
+    const name = jsonFileName(String(text).split("\n")[0], "comment");
+    if (!downloadJsonFile(commentMarkdownPayload(text), name)) {
+      composerStatus(composer, "Could not save the comment.", true);
+      return;
+    }
+    composerStatus(composer, "Comment saved.");
+  }
+
+  // Publish and comment menus share these. A comment file is text only.
+  function saveMarkdownFile(composer) {
+    if (!composer) return;
+    if (composer.id === "publishComposer") savePublishPostFile();
+    else saveCommentMarkdown(composer);
+  }
+
+  function pickMarkdownFile(composer) {
+    if (!composer) return;
+    const input =
+      composer.id === "publishComposer" ? $("#publishPostFile") : composer.querySelector(".composer-json");
+    if (!input) return;
+    input.value = "";
+    input.click();
+  }
+
+  function readComposerJson(text) {
+    let data;
+    try {
+      data = JSON.parse(String(text || "").replace(/^\uFEFF/, ""));
+    } catch (err) {
+      return { error: "invalid" };
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) return { error: "type" };
+    if (typeof data.comment === "string" && typeof data.post !== "string") return { kind: "comment", data: data };
+    if (typeof data.post === "string" || typeof data.title === "string") return { kind: "post", data: data };
+    return { error: "type" };
+  }
+
+  function applyLoadedComment(composer, text) {
+    const parsed = readComposerJson(text);
+    if (!parsed || parsed.error === "invalid") {
+      composerStatus(composer, "That file is not valid JSON.", true);
+      return;
+    }
+    if (!parsed.kind) {
+      composerStatus(composer, "That file is not a comment or a post.", true);
+      return;
+    }
+    const value =
+      parsed.kind === "comment" ? parsed.data.comment : typeof parsed.data.post === "string" ? parsed.data.post : "";
+    const textarea = composer.querySelector(".composer-input");
+    if (textarea) {
+      textarea.value = value;
+      const end = value.length;
+      commentMdRange.set(composer, { start: end, end: end, direction: "none" });
+      textarea.focus();
+      textarea.setSelectionRange(end, end);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    composerStatus(composer, parsed.kind === "comment" ? "Comment loaded." : "Post loaded.");
+  }
+
+  function loadMarkdownFile(composer, file) {
+    if (!composer || !file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === "string" ? reader.result : "";
+      if (composer.id === "publishComposer") applyLoadedPublishPost(text);
+      else applyLoadedComment(composer, text);
+    };
+    reader.onerror = () => {
+      const msg = "Could not read that file.";
+      if (composer.id === "publishComposer") setPublishStatus(msg, true);
+      else composerStatus(composer, msg, true);
+    };
+    reader.readAsText(file);
   }
 
   function tagsFromPublishFile(raw) {
@@ -18185,19 +18289,24 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function applyLoadedPublishPost(text) {
-    let data;
-    try {
-      data = JSON.parse(String(text || "").replace(/^\uFEFF/, ""));
-    } catch (err) {
+    const parsed = readComposerJson(text);
+    if (!parsed || parsed.error === "invalid") {
       setPublishStatus("That file is not valid JSON.", true);
       return;
     }
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
+    if (!parsed.kind) {
       setPublishStatus("That file is not a post.", true);
       return;
     }
-    if (typeof data.title !== "string" && typeof data.post !== "string") {
-      setPublishStatus("That file is not a post.", true);
+    const data = parsed.data;
+    if (parsed.kind === "comment") {
+      const commentBody = $("#publishBody");
+      if (commentBody) commentBody.value = data.comment;
+      publishBodySel = null;
+      savePublishDraft();
+      updatePublishPreview();
+      schedulePublishDraftSave();
+      setPublishStatus("Comment loaded.");
       return;
     }
     const title = typeof data.title === "string" ? data.title : "";
@@ -18290,18 +18399,6 @@ let CS77_FILTER_LOW_REP = 20;
         ? "Post loaded. The community was not a hive id, so this publishes to your blog."
         : "Post loaded."
     );
-  }
-
-  function loadPublishPostFile(file) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      applyLoadedPublishPost(typeof reader.result === "string" ? reader.result : "");
-    };
-    reader.onerror = () => {
-      setPublishStatus("Could not read that file.", true);
-    };
-    reader.readAsText(file);
   }
 
   function bindComposerMedia(root) {
@@ -47209,7 +47306,14 @@ let CS77_FILTER_LOW_REP = 20;
       if (commentMdItem && commentMdWrap(commentMdItem) && inInteractiveSurface(commentMdItem)) {
         e.preventDefault();
         const composer = commentMdItem.closest(".comment-composer");
-        if (composer) applyCommentMarkdown(composer, commentMdItem.getAttribute("data-md") || "");
+        const kind = commentMdItem.getAttribute("data-md") || "";
+        if (composer && (kind === "load" || kind === "save")) {
+          closeCommentMdMenu(composer.querySelector(".publish-md"));
+          if (kind === "load") pickMarkdownFile(composer);
+          else saveMarkdownFile(composer);
+          return;
+        }
+        if (composer) applyCommentMarkdown(composer, kind);
         return;
       }
       const attachBtn = e.target.closest(".composer-attach");
@@ -47269,6 +47373,14 @@ let CS77_FILTER_LOW_REP = 20;
     });
 
     document.addEventListener("change", (e) => {
+      const jsonInput = e.target.closest(".composer-json");
+      if (jsonInput && inInteractiveSurface(jsonInput)) {
+        const composer = jsonInput.closest(".comment-composer");
+        const file = jsonInput.files && jsonInput.files[0];
+        jsonInput.value = "";
+        if (composer && file) loadMarkdownFile(composer, file);
+        return;
+      }
       const input = e.target.closest(".composer-file");
       if (!input || !inInteractiveSurface(input)) return;
       const composer = input.closest(".comment-composer");
@@ -48143,7 +48255,7 @@ let CS77_FILTER_LOW_REP = 20;
         publishPostFile.addEventListener("change", () => {
           const file = publishPostFile.files && publishPostFile.files[0];
           publishPostFile.value = "";
-          if (file) loadPublishPostFile(file);
+          if (file) loadMarkdownFile($("#publishComposer"), file);
         });
       }
       publishOverlay.addEventListener("click", (e) => {
@@ -48220,16 +48332,12 @@ let CS77_FILTER_LOW_REP = 20;
           const kind = mdItem.getAttribute("data-md") || "";
           if (kind === "load") {
             closeMdMenu();
-            const input = $("#publishPostFile");
-            if (input) {
-              input.value = "";
-              input.click();
-            }
+            pickMarkdownFile($("#publishComposer"));
             return;
           }
           if (kind === "save") {
             closeMdMenu();
-            savePublishPostFile();
+            saveMarkdownFile($("#publishComposer"));
             return;
           }
           applyPublishMarkdown(kind);
