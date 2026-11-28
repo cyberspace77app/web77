@@ -33,12 +33,23 @@
     }
   }
 
+  // hive.blog writes image:[""] when it stored no photo. A blank entry is
+  // not a preview, so the first image in the body is used instead.
+  function definedMetadataImage(meta) {
+    const list = meta && (meta.image || meta.images);
+    if (!Array.isArray(list)) return "";
+    for (let i = 0; i < list.length; i++) {
+      if (typeof list[i] !== "string") continue;
+      const url = list[i].trim();
+      if (url) return url;
+    }
+    return "";
+  }
+
   function extractImage(post) {
     const meta = parseJsonMetadata(post && post.json_metadata);
-    const list = meta.image || meta.images || [];
-    if (Array.isArray(list) && list.length && typeof list[0] === "string") {
-      return list[0];
-    }
+    const fromMeta = definedMetadataImage(meta);
+    if (fromMeta) return fromMeta;
     const body = String((post && post.body) || "");
     const md = firstMarkdownImageUrl(body);
     if (md) return md;
