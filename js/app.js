@@ -34813,7 +34813,7 @@ let CS77_FILTER_LOW_REP = 20;
     const hint = $("#ownerSignHint");
     const role = ownerSignRoleName(ownerSignSession && ownerSignSession.authority);
     if (hint && (role === "active" || role === "owner")) {
-      hint.textContent = "The stored " + role + " key is filled in so you can review this before signing.";
+      hint.textContent = (role === "owner" ? "Owner" : "Active") + " key stored in this browser.";
     }
   }
 
