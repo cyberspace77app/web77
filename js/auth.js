@@ -1346,11 +1346,10 @@
     }
   }
 
-  // Decrypt a Hive memo (#…) with the memo key already stored for this
-  // account. A missing record throws with missingKey. The key is unwrapped
-  // for this call and wiped. It is not checked against the chain again,
-  // so a memo encrypted to an older memo key can still open.
-  async function decodeStoredMemo(username, memo) {
+  // The memo private key stored for this account. Missing records throw
+  // with missingKey. The bytes are the caller's to wipe. The key is not
+  // checked against the chain again, so an older memo key still opens.
+  async function openStoredMemoBytes(username) {
     const name = accountName(username);
     if (!validStoredName(name)) {
       const err = new Error("No memo key is stored for this account.");
@@ -1380,6 +1379,44 @@
       err.missingKey = true;
       throw err;
     }
+    return bytes;
+  }
+
+  // Encrypt with the memo key already stored for the sender. A missing
+  // record throws with missingKey so the caller can ask Keychain or the
+  // sign dialog. The key is unwrapped for this call and wiped.
+  async function encodeStoredMemo(username, recipientMemoKey, memo) {
+    const text = String(memo || "");
+    const pub = String(recipientMemoKey || "");
+    if (!text.startsWith("#") || !pub || pub.slice(-39) === "1111111111111111111111111111111114T1Anm") {
+      throw new Error("Could not encrypt this memo.");
+    }
+    const bytes = await openStoredMemoBytes(username);
+    let pk = null;
+    try {
+      const lib = await loadHiveTx();
+      try {
+        pk = lib.PrivateKey.from(bytes);
+      } catch {
+        throw new Error("Could not encrypt this memo.");
+      }
+      try {
+        return lib.Memo.encode(pk, pub, text);
+      } catch {
+        throw new Error("Could not encrypt this memo.");
+      }
+    } finally {
+      if (pk && pk.key) wipe(pk.key);
+      wipe(bytes);
+    }
+  }
+
+  // Decrypt a Hive memo (#…) with the memo key already stored for this
+  // account. A missing record throws with missingKey. The key is unwrapped
+  // for this call and wiped. It is not checked against the chain again,
+  // so a memo encrypted to an older memo key can still open.
+  async function decodeStoredMemo(username, memo) {
+    const bytes = await openStoredMemoBytes(username);
     let pk = null;
     try {
       const lib = await loadHiveTx();
@@ -1558,6 +1595,7 @@
     broadcastRoleSecret,
     broadcastRecoverySecrets,
     encodeMemo,
+    encodeStoredMemo,
     decodeMemo,
     decodeStoredMemo,
     broadcastWithKey,

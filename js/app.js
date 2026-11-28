@@ -25103,6 +25103,48 @@ let CS77_FILTER_LOW_REP = 20;
     const chainSymbol = asset === "hbd" ? "HBD" : "HIVE";
     const shown = formatHiveAsset(amount, asset);
     const cited = zapCitedName() || "@" + target;
+    const note = zapNoteText();
+    let memo = memoLooksEncrypted(note) ? note : zapTransferMemo();
+    const encryptText = zapMemoToEncrypt(note);
+    if (encryptText) {
+      const plainBytes = utf8Size(encryptText.slice(1));
+      if (encryptedMemoSize(plainBytes) >= SEND_MEMO_MAX) {
+        throw new Error("That memo is too long to encrypt.");
+      }
+      const toKey = hiveMemoPublicKey(recipient);
+      if (!toKey) throw new Error("That account has no memo key.");
+      if (!hiveMemoPublicKey(sender)) throw new Error("Your account has no memo key.");
+      setZapStatus("", false);
+      memo = await signWithDialog(user, [], {
+        source: "zap",
+        mode: "encode",
+        authority: "Memo",
+        memo: encryptText,
+        receiver: target,
+        publicKey: toKey,
+        title: "Encrypt memo",
+        action: "Encrypt",
+        lead:
+          "Use hive keychain (recommended) or enter the memo key of @" +
+          user +
+          ". Encrypts this memo for @" +
+          target +
+          ".",
+        cancelMessage: "The memo was not encrypted.",
+        failMessage: "Could not encrypt this memo.",
+        onKeychain: function () {
+          setZapStatus("Waiting for Keychain\u2026", false);
+        },
+      });
+      if (!zapStill(gen)) return;
+      if (typeof memo !== "string" || memo.charAt(0) !== "#" || utf8Size(memo) >= SEND_MEMO_MAX) {
+        throw new Error(
+          typeof memo === "string" && utf8Size(memo) >= SEND_MEMO_MAX
+            ? "That memo is too long to encrypt."
+            : "Could not encrypt this memo."
+        );
+      }
+    }
     const operations = [
       [
         "transfer",
@@ -25110,7 +25152,7 @@ let CS77_FILTER_LOW_REP = 20;
           from: user,
           to: target,
           amount: formatChainAmount(amount, chainSymbol, 3),
-          memo: zapTransferMemo(),
+          memo: memo,
         },
       ],
     ];
@@ -25142,18 +25184,37 @@ let CS77_FILTER_LOW_REP = 20;
     setZapStatus("Sent " + shown + " to " + cited + ".", false);
   }
 
-  function zapTransferMemo() {
-    const author = walletHiveName(zapState.author);
-    const permlink = String(zapState.permlink || "").trim().toLowerCase();
-    const sender = normalizeLoginUser(observer());
-    if (!author || !/^[a-z0-9-]{1,255}$/.test(permlink) || !sender) return zapNoteText();
-    let message = zapNoteText()
+  function zapTipMessage(raw) {
+    let message = String(raw || "")
       .replace(/[/\r\n]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
     if (message.length > 120) message = message.slice(0, 120).trim();
     if (!message) message = "Tip sent through cyberspace77.com";
+    return message;
+  }
+
+  function zapTipLine(message) {
+    const author = walletHiveName(zapState.author);
+    const permlink = String(zapState.permlink || "").trim().toLowerCase();
+    const sender = normalizeLoginUser(observer());
+    if (!author || !/^[a-z0-9-]{1,255}$/.test(permlink) || !sender) return "";
     return "!tip @" + author + "/" + permlink + " @" + sender + " app:cyberspace77 message:" + message;
+  }
+
+  function zapTransferMemo() {
+    const note = zapNoteText();
+    return zapTipLine(zapTipMessage(note)) || note;
+  }
+
+  // A leading # is the Hive encrypt flag, not part of the message. A profile
+  // zap encrypts the note. A post or comment zap encrypts the tip line, with
+  // that flag removed from the message. A finished ciphertext is left as-is.
+  function zapMemoToEncrypt(note) {
+    const text = String(note || "");
+    if (!text || text.charAt(0) !== "#" || memoLooksEncrypted(text)) return "";
+    const tip = zapTipLine(zapTipMessage(text.slice(1)));
+    return tip ? "#" + tip : text;
   }
 
   function zapReceiptLine() {
@@ -34917,7 +34978,9 @@ let CS77_FILTER_LOW_REP = 20;
   // revoking a granted authority, and encrypting or decrypting a transfer
   // memo. Pass the account, operations, authority, and the dialog copy. A
   // stored posting key signs Posting with no dialog. A Keychain login signs
-  // Posting, Active, and Memo through Keychain with no dialog. A transfer
+  // Posting and Active through Keychain with no dialog. Encrypting a memo
+  // uses the sender's stored memo key when this browser has one, then
+  // Keychain when that login is Keychain, then this dialog. A transfer
   // memo click uses the signed-in recipient's stored memo key before this
   // dialog opens. Active and Owner never skip the
   // dialog when a password or a stored key would sign.
@@ -34931,8 +34994,34 @@ let CS77_FILTER_LOW_REP = 20;
   // who was never logged in here. That account keeps the usual Keychain or
   // Password default, except Owner, which is always Password. The password
   // field accepts that role key or the master password.
+
+  // Sender memo key, then a Keychain login, then the encrypt dialog.
+  // A stored key that fails stays an error. Only a missing record moves on.
+  async function encodeTransferMemo(name, account, operations, opts) {
+    const memo = String((opts && opts.memo) || "");
+    const pub = String((opts && opts.publicKey) || "");
+    if (window.cs77Auth && typeof cs77Auth.encodeStoredMemo === "function") {
+      try {
+        return await cs77Auth.encodeStoredMemo(account, pub, memo);
+      } catch (err) {
+        if (!(err && err.missingKey)) throw err;
+      }
+    }
+    if (
+      opts.preferKeychain !== false &&
+      accountSignsWithKeychain(account) &&
+      keychainCanEncodeMemo()
+    ) {
+      if (typeof opts.onKeychain === "function") opts.onKeychain();
+      return requestKeychainMemoEncode(account, String(opts.receiver || ""), memo);
+    }
+    return openOwnerSignDialog(name, operations, opts);
+  }
+
   // Decrypt mode resolves with the plaintext. Encode mode resolves with the
-  // # base58 ciphertext. A recovery confirmation asks for both owner keys.
+  // # base58 ciphertext. A stored memo key encrypts with no prompt. A
+  // Keychain login encrypts next. Otherwise this dialog asks for the key.
+  // A recovery confirmation asks for both owner keys.
   function signWithDialog(name, operations, copy) {
     const opts = copy || {};
     const authority = ownerSignAuthority(opts);
@@ -34948,17 +35037,7 @@ let CS77_FILTER_LOW_REP = 20;
       }
       return openOwnerSignDialog(name, operations, opts);
     }
-    if (mode === "encode") {
-      if (
-        opts.preferKeychain !== false &&
-        accountSignsWithKeychain(account) &&
-        keychainCanEncodeMemo()
-      ) {
-        if (typeof opts.onKeychain === "function") opts.onKeychain();
-        return requestKeychainMemoEncode(account, String(opts.receiver || ""), String(opts.memo || ""));
-      }
-      return openOwnerSignDialog(name, operations, opts);
-    }
+    if (mode === "encode") return encodeTransferMemo(name, account, operations, opts);
     if (opts.authority) {
       const kind = signSessionKind(account, authority);
       // Active and owner password signing always reviews the transaction.
