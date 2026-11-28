@@ -4153,6 +4153,13 @@ a.tag:hover {
   margin-top: 0.75rem;
 }
 
+.composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 0 0 auto;
+}
+
 .composer-attach {
   appearance: none;
   background: transparent;
@@ -8278,18 +8285,27 @@ body:has(#editHistoryOverlay:not([hidden])) {
   display: flex;
 }
 
-.publish-composer:has(.publish-md.is-open) {
+.publish-composer:has(.publish-md.is-open),
+.comment-composer:has(.composer-md-btn[aria-expanded="true"]) {
   z-index: 6;
 }
 
-#publishMdBtn {
+/* The next comment paints later. Lift the open menu above it and the sort control. */
+.comment:has(.composer-md-btn[aria-expanded="true"]) {
+  position: relative;
+  z-index: 6;
+}
+
+#publishMdBtn,
+.composer-md-btn {
   letter-spacing: 0;
   min-width: 2.4rem;
   padding-left: 0.65rem;
   padding-right: 0.65rem;
 }
 
-#publishMdBtn[aria-expanded="true"] {
+#publishMdBtn[aria-expanded="true"],
+.composer-md-btn[aria-expanded="true"] {
   color: var(--yellow);
   border-color: var(--border-hot);
 }

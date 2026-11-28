@@ -8526,6 +8526,11 @@ let CS77_FILTER_LOW_REP = 20;
       closeProfilePostsMenu();
       return;
     }
+    if (commentMdMenuOpen()) {
+      e.preventDefault();
+      closeCommentMdMenus({ focus: true });
+      return;
+    }
     if (commentSortOpen()) {
       closeCommentSort();
       return;
@@ -17508,7 +17513,25 @@ let CS77_FILTER_LOW_REP = 20;
         <textarea class="composer-input" rows="4" aria-label="${HiveMd.escapeHtml(placeholder)}" placeholder="${HiveMd.escapeHtml(placeholder)}">${HiveMd.escapeHtml(body)}</textarea>
         <input class="composer-file" type="file" accept="image/*" multiple hidden>
         <div class="composer-bar">
-          <button type="button" class="composer-attach" title="Attach image">Attach image</button>
+          <div class="composer-tools">
+            <button type="button" class="composer-attach" title="Attach image">Attach image</button>
+            <div class="publish-md">
+              <button type="button" class="composer-attach composer-md-btn" title="Markdown" aria-label="Markdown" aria-haspopup="menu" aria-expanded="false">···</button>
+              <div class="publish-md-menu" hidden role="menu" aria-label="Markdown">
+                <button type="button" class="publish-md-item" role="menuitem" data-md="heading">heading</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="bold">bold</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="italic">italic</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="strike">strike</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="quote">quote</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="link">link</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="image">image</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="video">video</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="code">code</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="codeblock">codeblock</button>
+                <button type="button" class="publish-md-item" role="menuitem" data-md="table">table</button>
+              </div>
+            </div>
+          </div>
           <span class="composer-hint"></span>
           <span class="composer-actions">
             ${cancel}
@@ -17839,9 +17862,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (wrap) wrap.classList.remove("is-open");
   }
 
-  function placeMdMenu() {
-    const menu = $("#publishMdMenu");
-    const btn = $("#publishMdBtn");
+  function placeFloatingMdMenu(menu, btn) {
     if (!menu || !btn) return;
     menu.classList.remove("is-up");
     menu.style.left = "0px";
@@ -17853,6 +17874,10 @@ let CS77_FILTER_LOW_REP = 20;
     const rect = menu.getBoundingClientRect();
     const overflow = rect.right - window.innerWidth + 8;
     if (overflow > 0) menu.style.left = -overflow + "px";
+  }
+
+  function placeMdMenu() {
+    placeFloatingMdMenu($("#publishMdMenu"), $("#publishMdBtn"));
   }
 
   function toggleMdMenu() {
@@ -17923,16 +17948,14 @@ let CS77_FILTER_LOW_REP = 20;
     return null;
   }
 
-  function applyPublishMarkdown(kind) {
-    const body = $("#publishBody");
-    if (!body || !kind) return;
-    const value = body.value;
-    const range = publishBodyRange(body);
+  function applyMarkdown(textarea, kind, range) {
+    if (!textarea || !kind || !range) return null;
+    const value = textarea.value;
     const selStart = Math.max(0, Math.min(range.start, value.length));
     const selEnd = Math.max(selStart, Math.min(range.end, value.length));
     const selected = value.slice(selStart, selEnd);
     const plan = markdownInsert(kind, selected);
-    if (!plan) return;
+    if (!plan) return null;
     let from = selStart;
     let to = selEnd;
     if (!plan.replace) {
@@ -17949,22 +17972,115 @@ let CS77_FILTER_LOW_REP = 20;
     }
     const text = lead + plan.snippet + trail;
     const beforeValue = value;
-    body.focus();
-    body.setSelectionRange(from, to);
+    textarea.focus();
+    textarea.setSelectionRange(from, to);
     let used = false;
     try {
       used = document.execCommand("insertText", false, text);
     } catch (err) {
       used = false;
     }
-    if (!used || body.value === beforeValue) {
-      body.value = beforeValue.slice(0, from) + text + beforeValue.slice(to);
-      body.dispatchEvent(new Event("input", { bubbles: true }));
+    if (!used || textarea.value === beforeValue) {
+      textarea.value = beforeValue.slice(0, from) + text + beforeValue.slice(to);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
     }
     const caret = from + lead.length + plan.snippet.length;
-    body.setSelectionRange(caret, caret);
-    publishBodySel = { start: caret, end: caret, direction: "none" };
+    textarea.setSelectionRange(caret, caret);
+    return { start: caret, end: caret, direction: "none" };
+  }
+
+  function applyPublishMarkdown(kind) {
+    const body = $("#publishBody");
+    if (!body || !kind) return;
+    const next = applyMarkdown(body, kind, publishBodyRange(body));
+    if (!next) return;
+    publishBodySel = next;
     closeMdMenu();
+  }
+
+  // One saved range per comment box. The menu button takes focus on click
+  // and collapses the textarea selection, so the range is stored first.
+  const commentMdRange = new WeakMap();
+
+  function rememberCommentMdSel(composer) {
+    const body = composer && composer.querySelector(".composer-input");
+    if (!body || composer.id === "publishComposer") return;
+    commentMdRange.set(composer, {
+      start: body.selectionStart,
+      end: body.selectionEnd,
+      direction: body.selectionDirection || "none",
+    });
+  }
+
+  function commentBodyRange(body, saved) {
+    const live = {
+      start: body.selectionStart,
+      end: body.selectionEnd,
+      direction: body.selectionDirection || "none",
+    };
+    if (document.activeElement === body || live.start !== live.end) return live;
+    if (!saved) return live;
+    const end = Math.min(saved.end, body.value.length);
+    const start = Math.min(saved.start, end);
+    return { start: start, end: end, direction: saved.direction || "none" };
+  }
+
+  function commentMdWrap(el) {
+    const wrap = el && el.closest ? el.closest(".publish-md") : null;
+    if (!wrap || !wrap.querySelector(".composer-md-btn")) return null;
+    return wrap;
+  }
+
+  function closeCommentMdMenu(wrap) {
+    if (!wrap || !wrap.querySelector(".composer-md-btn")) return;
+    const menu = wrap.querySelector(".publish-md-menu");
+    const btn = wrap.querySelector(".composer-md-btn");
+    if (menu) {
+      menu.hidden = true;
+      menu.classList.remove("is-up");
+      menu.style.left = "";
+    }
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    wrap.classList.remove("is-open");
+  }
+
+  function closeCommentMdMenus(opts) {
+    let focusBtn = null;
+    document.querySelectorAll(".composer-md-btn").forEach((btn) => {
+      const wrap = btn.closest(".publish-md");
+      if (!wrap || !wrap.classList.contains("is-open")) return;
+      if (opts && opts.focus && !focusBtn) focusBtn = btn;
+      closeCommentMdMenu(wrap);
+    });
+    if (focusBtn) focusBtn.focus();
+  }
+
+  function commentMdMenuOpen() {
+    const buttons = document.querySelectorAll(".composer-md-btn[aria-expanded='true']");
+    return buttons.length > 0;
+  }
+
+  function toggleCommentMdMenu(wrap) {
+    if (!wrap || !wrap.querySelector(".composer-md-btn")) return;
+    const menu = wrap.querySelector(".publish-md-menu");
+    const btn = wrap.querySelector(".composer-md-btn");
+    if (!menu || !btn) return;
+    const opening = menu.hidden;
+    closeCommentMdMenus();
+    if (!opening) return;
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    wrap.classList.add("is-open");
+    placeFloatingMdMenu(menu, btn);
+  }
+
+  function applyCommentMarkdown(composer, kind) {
+    const body = composer && composer.querySelector(".composer-input");
+    if (!body || !kind) return;
+    const next = applyMarkdown(body, kind, commentBodyRange(body, commentMdRange.get(composer)));
+    if (!next) return;
+    commentMdRange.set(composer, next);
+    closeCommentMdMenu(composer.querySelector(".publish-md"));
   }
 
   // A new post uses Publish in. An edit keeps the post's parent community.
@@ -18197,6 +18313,7 @@ let CS77_FILTER_LOW_REP = 20;
         attachBtn.id === "publishLocationBtn" ||
         attachBtn.id === "publishMdBtn" ||
         attachBtn.id === "publishPollBtn" ||
+        attachBtn.classList.contains("composer-md-btn") ||
         !root.contains(attachBtn)
       ) return;
       e.preventDefault();
@@ -47082,12 +47199,26 @@ let CS77_FILTER_LOW_REP = 20;
         toggleReplyComposer(replyBtn);
         return;
       }
+      const commentMdBtn = e.target.closest(".composer-md-btn");
+      if (commentMdBtn && inInteractiveSurface(commentMdBtn)) {
+        e.preventDefault();
+        toggleCommentMdMenu(commentMdBtn.closest(".publish-md"));
+        return;
+      }
+      const commentMdItem = e.target.closest(".publish-md-item");
+      if (commentMdItem && commentMdWrap(commentMdItem) && inInteractiveSurface(commentMdItem)) {
+        e.preventDefault();
+        const composer = commentMdItem.closest(".comment-composer");
+        if (composer) applyCommentMarkdown(composer, commentMdItem.getAttribute("data-md") || "");
+        return;
+      }
       const attachBtn = e.target.closest(".composer-attach");
       if (
         attachBtn &&
         attachBtn.id !== "publishLocationBtn" &&
         attachBtn.id !== "publishMdBtn" &&
         attachBtn.id !== "publishPollBtn" &&
+        !attachBtn.classList.contains("composer-md-btn") &&
         inInteractiveSurface(attachBtn)
       ) {
         e.preventDefault();
@@ -47153,6 +47284,27 @@ let CS77_FILTER_LOW_REP = 20;
       if (!composer) return;
       beginCommentCouncilCheck(composer);
     });
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        const btn = e.target && e.target.closest && e.target.closest(".composer-md-btn");
+        if (!btn || !inInteractiveSurface(btn)) return;
+        const composer = btn.closest(".comment-composer");
+        if (composer) rememberCommentMdSel(composer);
+      },
+      true
+    );
+    const rememberCommentMdInput = (e) => {
+      const input = e.target;
+      if (!input || !input.classList || !input.classList.contains("composer-input")) return;
+      const composer = input.closest(".comment-composer");
+      if (!composer || composer.id === "publishComposer" || !inInteractiveSurface(input)) return;
+      rememberCommentMdSel(composer);
+    };
+    document.addEventListener("keyup", rememberCommentMdInput);
+    document.addEventListener("mouseup", rememberCommentMdInput);
+    document.addEventListener("select", rememberCommentMdInput);
+    document.addEventListener("pointerup", rememberCommentMdInput);
     document.addEventListener("focusin", (e) => {
       const input = eventElement(e.target);
       if (!input || !input.closest(".composer-input")) return;
@@ -48370,6 +48522,7 @@ let CS77_FILTER_LOW_REP = 20;
     });
     document.addEventListener("click", (e) => {
       if (mdMenuOpen() && !e.target.closest("#publishMd")) closeMdMenu();
+      if (commentMdMenuOpen() && !commentMdWrap(e.target)) closeCommentMdMenus();
       if (!destMenuOpen()) return;
       if (e.target.closest("#publishDest")) return;
       closeDestMenu();
