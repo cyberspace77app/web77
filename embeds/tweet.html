@@ -8,15 +8,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' https://platform.x.com https://platform.twitter.com; style-src 'unsafe-inline' https://platform.x.com https://platform.twitter.com https://abs.twimg.com; img-src https: data:; font-src https://abs.twimg.com data:; media-src https:; frame-src https://platform.twitter.com https://platform.x.com https://syndication.twitter.com; connect-src https://platform.twitter.com https://platform.x.com https://syndication.twitter.com https://cdn.syndication.twimg.com">
   <title>Post on X</title>
   <style>
-    html, body { margin: 0; padding: 0; background: transparent; color: #d7d7d7; color-scheme: normal; }
+    html, body { margin: 0; padding: 0; background: transparent; color: #d7d7d7; color-scheme: normal; overflow: hidden; }
     body { font: 16px/1.45 ui-monospace, monospace; }
-    #slot { position: relative; width: 100%; }
-    /* The fallback stays centered over the frame. X's shell must not push it aside. */
+    #slot { position: relative; width: 100%; overflow: hidden; }
+    /* In flow, so the slot has height and overflow:hidden does not clip the label.
+       X's shell must not push it aside. */
     #slot > blockquote.twitter-tweet {
-      position: absolute !important;
-      left: 0 !important;
-      right: 0 !important;
-      top: 0 !important;
+      position: relative !important;
       display: flex !important;
       justify-content: center;
       width: auto !important;
@@ -53,8 +51,10 @@
       var eventsBound = false;
 
       function measure() {
-        var height = slot.getBoundingClientRect().height;
         var frame = slot.querySelector("iframe");
+        // A scaled widget's layout box is still the unscaled size. The rect is the visual one.
+        if (frame && frame.style.transform) return Math.ceil(frame.getBoundingClientRect().height);
+        var height = slot.getBoundingClientRect().height;
         if (frame) {
           var frameHeight = frame.getBoundingClientRect().height;
           if (frameHeight > height) height = frameHeight;
@@ -62,8 +62,39 @@
         return Math.ceil(height);
       }
 
+      // X will not draw the widget narrower than about 250px. A nested reply
+      // on a phone is narrower, so scale it down instead of clipping the right side.
+      function fitWidth() {
+        var frame = slot.querySelector("iframe");
+        if (!frame) return;
+        var available = document.documentElement.clientWidth;
+        if (available < 40) return;
+        var natural = frame.offsetWidth;
+        var shell = frame.parentElement;
+        var wrapped = shell && shell !== slot;
+        if (natural < 1 || available >= natural - 1) {
+          if (frame.style.transform) {
+            frame.style.transform = "";
+            frame.style.transformOrigin = "";
+          }
+          if (wrapped && (shell.style.height || shell.style.overflow)) {
+            shell.style.height = "";
+            shell.style.overflow = "";
+          }
+          return;
+        }
+        var transform = "scale(" + (available / natural).toFixed(4) + ")";
+        frame.style.transformOrigin = "0 0";
+        frame.style.transform = transform;
+        if (!wrapped) return;
+        var visualH = Math.ceil(frame.getBoundingClientRect().height) + "px";
+        if (shell.style.height !== visualH) shell.style.height = visualH;
+        if (shell.style.overflow !== "hidden") shell.style.overflow = "hidden";
+      }
+
       function postSize() {
         if (window.parent === window || !rendered) return;
+        fitWidth();
         var height = measure();
         if (height < 1 || height === lastHeight) return;
         lastHeight = height;

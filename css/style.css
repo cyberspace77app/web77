@@ -3751,6 +3751,31 @@ a.tag:hover {
   color-scheme: normal;
 }
 
+/* bsky.html posts the height. The placeholder holds the gap until then. */
+.post-body .bsky-embed,
+.comment-body .bsky-embed {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 1.35rem 0;
+}
+
+.comment-body .bsky-embed {
+  margin: 1rem 0;
+}
+
+.post-body .bsky-embed iframe,
+.comment-body .bsky-embed iframe {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+  height: 280px;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color-scheme: normal;
+}
+
 /* imgur.html posts the height. The placeholder holds the gap until then.
    Imgur lays the post out at 540px inside that frame. */
 .post-body .imgur-embed,

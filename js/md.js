@@ -814,6 +814,60 @@
     return m ? m[1] : "";
   }
 
+  // The frame address and the size message share this id. Quotes would break
+  // the attribute selector, so the actor and record key stay inside this set.
+  const BSKY_EMBED_ID_RE =
+    /^(?:did:plc:[a-z2-7]{24}|did:web:[a-z0-9.%:-]{1,240}|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\/(?!\.{1,2}$)[A-Za-z0-9._:~-]{1,512}$/;
+
+  function bskyDidWebOk(actor) {
+    if (!/^did:web:[a-z0-9.%:-]{1,240}$/.test(actor)) return false;
+    if (actor.indexOf("..") !== -1) return false;
+    const rest = actor.slice("did:web:".length);
+    return !!rest && rest.charAt(0) !== "." && rest.charAt(0) !== "-" && rest.charAt(0) !== ":";
+  }
+
+  function bskyHandleOk(actor) {
+    if (!actor || actor.length > 253 || actor.indexOf("..") !== -1) return false;
+    const parts = actor.split(".");
+    if (parts.length < 2) return false;
+    const labelRe = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+    for (let i = 0; i < parts.length; i++) {
+      if (!labelRe.test(parts[i])) return false;
+    }
+    return /^[a-z]/.test(parts[parts.length - 1]);
+  }
+
+  function bskyActorOk(actor) {
+    return /^did:plc:[a-z2-7]{24}$/.test(actor) || bskyDidWebOk(actor) || bskyHandleOk(actor);
+  }
+
+  // A plain bsky.app post. A profile, feed, or extra path stays a link.
+  // Handles and DIDs are lowercased. The record key is case-sensitive.
+  function bskyPostFromUrl(href) {
+    const url = httpUrl(href);
+    if (!url) return null;
+    const host = bareHost(url);
+    if (host !== "bsky.app" && host !== "www.bsky.app") return null;
+    const match = /^\/profile\/([^/]+)\/post\/([^/]+)$/.exec(trimmedPath(url));
+    if (!match) return null;
+    let actor = match[1];
+    let rkey = match[2];
+    try {
+      actor = decodeURIComponent(actor);
+      rkey = decodeURIComponent(rkey);
+    } catch (err) {
+      return null;
+    }
+    actor = actor.toLowerCase();
+    if (/[\/\\\s"'<>]/.test(actor) || /[\/\\\s"'<>]/.test(rkey)) return null;
+    if (!bskyActorOk(actor) || rkey === "." || rkey === ".." || !/^[A-Za-z0-9._:~-]{1,512}$/.test(rkey)) {
+      return null;
+    }
+    const key = actor + "/" + rkey;
+    if (!BSKY_EMBED_ID_RE.test(key)) return null;
+    return { actor: actor, rkey: rkey, key: key };
+  }
+
   function parseAtxHeadingLine(line) {
     const m = String(line).match(/^[ \t]{0,3}(#{1,6})(?:[ \t]+|$)(.*)$/);
     if (!m) return null;
@@ -1516,10 +1570,11 @@
     );
   }
 
-  // X's widget script and Imgur's embed script stay on this host, including
-  // when the app is opened from the local server. The host is a different
-  // origin, so the script cannot read the app's storage. Each frame posts
-  // its height. Bump the cache key in the frame address when that page changes.
+  // X's widget, Imgur's controller, and the Bluesky post frame stay on this
+  // host, including when the app is opened from the local server. The host is
+  // a different origin, so those pages cannot read the app's storage. Each
+  // frame posts its height. Bump the cache key in the frame address when that
+  // page changes.
   const HOSTED_EMBED_ORIGIN = "https://embeds.cyberspace77.com";
   const HOSTED_EMBED_SANDBOX =
     "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
@@ -1537,6 +1592,13 @@
       idRe: /^(?:a\/)?[A-Za-z0-9]{5,7}$/,
       min: 40,
       max: 5000,
+    },
+    "cs77-bsky-size": {
+      selector: "iframe.bsky-frame",
+      attr: "data-bsky-id",
+      idRe: BSKY_EMBED_ID_RE,
+      min: 40,
+      max: 4000,
     },
   };
 
@@ -1569,8 +1631,27 @@
       "tweet-frame",
       "data-tweet-id",
       id,
-      HOSTED_EMBED_ORIGIN + "/tweet.html?v=3&id=" + id,
+      HOSTED_EMBED_ORIGIN + "/tweet.html?v=5&id=" + id,
       "Post on X",
+      "fullscreen; picture-in-picture"
+    );
+  }
+
+  // bsky.html resolves a handle, then loads embed.bsky.app/static/embed.js
+  // in dark mode. That script builds the embed.bsky.app frame.
+  function bskyEmbedHtml(post) {
+    if (!post || !BSKY_EMBED_ID_RE.test(post.key)) return "";
+    return hostedEmbedHtml(
+      "bsky-embed",
+      "bsky-frame",
+      "data-bsky-id",
+      post.key,
+      HOSTED_EMBED_ORIGIN +
+        "/bsky.html?v=4&actor=" +
+        encodeURIComponent(post.actor) +
+        "&rkey=" +
+        encodeURIComponent(post.rkey),
+      "Post on Bluesky",
       "fullscreen; picture-in-picture"
     );
   }
@@ -2105,7 +2186,7 @@
   }
 
   function imgurEmbedFrameSrc(info) {
-    let src = HOSTED_EMBED_ORIGIN + "/imgur.html?v=2&id=" + encodeURIComponent(info.id);
+    let src = HOSTED_EMBED_ORIGIN + "/imgur.html?v=3&id=" + encodeURIComponent(info.id);
     if (info.album) src += "&album=1";
     return src;
   }
@@ -2412,6 +2493,11 @@
         const embed = tweetEmbedHtml(tweet);
         if (embed) return embed + parts.trail;
       }
+      const bsky = bskyPostFromUrl(url);
+      if (bsky) {
+        const embed = bskyEmbedHtml(bsky);
+        if (embed) return embed + parts.trail;
+      }
       if (isImageUrl(url)) {
         const img = imageHtml(url, "");
         if (img) return img + parts.trail;
@@ -2424,8 +2510,8 @@
   // is a sibling and the surrounding text stays in the post body.
   function liftBlockEmbeds(html) {
     return String(html || "").replace(/<p\b([^>]*)>([\s\S]*?)<\/p>/gi, function (full, attrs, inner) {
-      if (!/<div class="(?:tweet-embed|imgur-embed|embed)\b/.test(inner)) return full;
-      const re = /<div class="(?:tweet-embed|imgur-embed|embed)\b[^>]*>[\s\S]*?<\/div>/gi;
+      if (!/<div class="(?:tweet-embed|imgur-embed|bsky-embed|embed)\b/.test(inner)) return full;
+      const re = /<div class="(?:tweet-embed|imgur-embed|bsky-embed|embed)\b[^>]*>[\s\S]*?<\/div>/gi;
       const pieces = [];
       let last = 0;
       let found = false;

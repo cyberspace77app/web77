@@ -7,7 +7,7 @@ Options -Indexes
 </IfModule>
 
 <IfModule mod_headers.c>
-  <FilesMatch "^(tweet|imgur)\.html$">
+  <FilesMatch "\.html$">
     Header set Cache-Control "public, max-age=86400, must-revalidate"
   </FilesMatch>
 </IfModule>

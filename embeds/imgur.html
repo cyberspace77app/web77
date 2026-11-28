@@ -56,15 +56,6 @@
       var widthTimer = 0;
       var ready = false;
 
-      function rawHeight() {
-        var frame = stage.querySelector("iframe");
-        if (frame) {
-          var h = parseFloat(window.getComputedStyle(frame).height);
-          if (h) return h;
-        }
-        return stage.offsetHeight || 0;
-      }
-
       function applyScale() {
         var width = document.documentElement.clientWidth || window.innerWidth || 0;
         var scale = width > 0 && width < FRAME - 1 ? width / FRAME : 1;
@@ -77,12 +68,14 @@
       }
 
       function postSize() {
-        var scale = applyScale();
+        applyScale();
         // The controller's first layout is a 500px placeholder, and the
         // fallback link is shorter still. Tell the parent only after a real
         // size, a 404, or the fallback timer.
+        // Ceil the painted box. Rounding the unscaled height by the scale
+        // lands short of the border, and the frame clips that outline.
         if (!ready || window.parent === window || !key) return;
-        var height = Math.round(rawHeight() * scale);
+        var height = Math.ceil(stage.getBoundingClientRect().height);
         if (height < 1 || height === lastHeight) return;
         lastHeight = height;
         try {
