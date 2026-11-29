@@ -695,8 +695,10 @@ let CS77_FILTER_LOW_REP = 20;
     existing: null,
     existingCount: 0,
     existingLoading: false,
-    // The user changed a field after open, so a late lookup must not overwrite it.
-    edited: false,
+    // Fields the user changed after open. A late lookup fills only the others.
+    amountTouched: false,
+    memoTouched: false,
+    assetTouched: false,
     // Hours that are not a whole number of days. Used until the schedule is edited.
     scheduleEdited: false,
     hoursOverride: null,
@@ -28687,7 +28689,7 @@ let CS77_FILTER_LOW_REP = 20;
             who +
             '" data-sub-pair="' +
             row.pairId +
-            '" aria-label="Cancel subscription">×</button>' +
+            '" aria-label="Cancel recurrent transfer">×</button>' +
             "</td>"
           : "";
         return (
@@ -29183,12 +29185,12 @@ let CS77_FILTER_LOW_REP = 20;
     const recur = formatRecurrenceHours(row.recurrence);
     const who = "@" + row.to;
     if (recur === "daily" || recur === "weekly" || recur === "monthly" || recur === "yearly") {
-      return "Stop the " + recur + " subscription of " + amount + " to " + who + ". No further payments.";
+      return "Stop the " + recur + " recurrent transfer of " + amount + " to " + who + ". No further payments.";
     }
     if (recur) {
-      return "Stop the subscription of " + amount + " to " + who + ". It pays " + recur + ". No further payments.";
+      return "Stop the recurrent transfer of " + amount + " to " + who + ". It pays " + recur + ". No further payments.";
     }
-    return "Stop the subscription of " + amount + " to " + who + ". No further payments.";
+    return "Stop the recurrent transfer of " + amount + " to " + who + ". No further payments.";
   }
 
   function loadRecurrentTransfers(wallet) {
@@ -29821,8 +29823,8 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (kind === "cancel-subscription") {
       return {
-        title: "Cancel subscription",
-        lead: "Stop this subscription. No further payments.",
+        title: "Cancel recurrent transfer",
+        lead: "Stop this recurrent transfer. No further payments.",
         symbol: "hive",
       };
     }
@@ -29867,12 +29869,12 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (kind === "cancel-subscription") {
       const row = walletOpState.subscription;
-      const detail = row ? recurrentTransferStopLead(row).replace(/^Stop/, "Stops") : "Stops this subscription. No further payments.";
+      const detail = row ? recurrentTransferStopLead(row).replace(/^Stop/, "Stops") : "Stops this recurrent transfer. No further payments.";
       return {
-        title: "Cancel subscription",
+        title: "Cancel recurrent transfer",
         lead: "Use hive keychain (recommended) or enter the active key of @" + user + ". " + detail,
-        cancelMessage: "The subscription was not cancelled.",
-        failMessage: "Could not cancel this subscription.",
+        cancelMessage: "The recurrent transfer was not cancelled.",
+        failMessage: "Could not cancel this recurrent transfer.",
       };
     }
     const unstake = kind.indexOf("unstake") === 0;
@@ -30454,7 +30456,7 @@ let CS77_FILTER_LOW_REP = 20;
         ];
       } else if (kind === "cancel-subscription") {
         const row = findRecurrentTransfer(wallet, walletOpState.subscription && walletOpState.subscription.to, walletOpState.subscription && walletOpState.subscription.pairId);
-        if (!row) throw new Error("That subscription is no longer active.");
+        if (!row) throw new Error("That recurrent transfer is no longer active.");
         const symbol = row.symbol === "HBD" ? "HBD" : "HIVE";
         const hours = Number.isInteger(row.recurrence) && row.recurrence >= 24 ? row.recurrence : 24;
         operations = [
@@ -30736,11 +30738,6 @@ let CS77_FILTER_LOW_REP = 20;
     return hours;
   }
 
-  function recurrentMaxExecutions(hours) {
-    if (!Number.isInteger(hours) || hours < RECURRENT_MIN_HOURS || hours > RECURRENT_MAX_SPAN_HOURS) return 0;
-    return Math.floor(RECURRENT_MAX_SPAN_HOURS / hours) + 1;
-  }
-
   function hoursUntilRecurrentTrigger(trigger) {
     const ts = parseCreatedTs(trigger);
     if (!Number.isFinite(ts)) return 0;
@@ -30759,10 +30756,16 @@ let CS77_FILTER_LOW_REP = 20;
     return Math.floor((RECURRENT_MAX_SPAN_HOURS - lead) / hours) + 1;
   }
 
+  // A new transfer needs at least 2 payments. An update can stop at 1, and a
+  // changed interval that is longer than 365 days often allows only that one.
   function yearExecutions(hours) {
-    const cap = recurrentMaxExecutions(hours);
-    if (cap < 2) return 2;
-    return Math.max(2, Math.min(cap, Math.floor(RECURRENT_YEAR_HOURS / hours)));
+    const existing = sendExistingFor(currentSendTo());
+    const updating = Boolean(existing);
+    const same = updating && existing.recurrence === hours;
+    const cap = recurrentMaxExecutionsFor(hours, updating, same, existing && existing.trigger);
+    const min = updating ? 1 : 2;
+    if (cap < min) return min;
+    return Math.max(min, Math.min(cap, Math.floor(RECURRENT_YEAR_HOURS / hours)));
   }
 
   function sendScheduleProblem() {
@@ -30784,7 +30787,7 @@ let CS77_FILTER_LOW_REP = 20;
     const cap = recurrentMaxExecutionsFor(hours, updating, same, existing && existing.trigger);
     if (cap < minPayments) return "That lasts longer than 730 days.";
     if (executions > cap) {
-      return "That lasts longer than 730 days. This schedule can run at most " + cap + " times.";
+      return "That lasts longer than 730 days. This schedule can run at most " + cap + (cap === 1 ? " time." : " times.");
     }
     return "";
   }
@@ -30852,7 +30855,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (sendState.pending || sendState.applying) return;
     const next = name === "custom" || SEND_SCHEDULE_HOURS[name] ? name : "";
     if (!next || next === sendState.schedule) return;
-    sendState.edited = true;
     sendState.scheduleEdited = true;
     sendState.hoursOverride = null;
     sendState.schedule = next;
@@ -30875,8 +30877,7 @@ let CS77_FILTER_LOW_REP = 20;
       else if (existing) {
         const hours = sendScheduleHours();
         const recur = formatRecurrenceHours(Number.isInteger(hours) ? hours : existing.recurrence);
-        lead.textContent =
-          "Update the " + recur + " transfer to @" + existing.to + ". Nothing is sent until the next payment.";
+        lead.textContent = recurrentUpdateLead(existing.to, recur);
       } else if (sendState.existingLoading) lead.textContent = "Checking for an existing transfer…";
       else lead.textContent = "Send hive or hbd on a schedule. The first payment is sent now. Later payments need the balance when they are due.";
     }
@@ -30885,9 +30886,22 @@ let CS77_FILTER_LOW_REP = 20;
     if (!recurrent) paintSendScheduleHint();
   }
 
+  function recurrentUpdateLead(to, recur) {
+    const who = "@" + to;
+    if (recur === "daily" || recur === "weekly" || recur === "monthly" || recur === "yearly") {
+      return "Update the " + recur + " transfer to " + who + ". Nothing is sent until the next payment.";
+    }
+    if (recur) {
+      return "Update the transfer to " + who + ". It pays " + recur + ". Nothing is sent until the next payment.";
+    }
+    return "Update the transfer to " + who + ". Nothing is sent until the next payment.";
+  }
+
   function resetSendSchedule() {
     sendState.schedule = "monthly";
     sendState.durationTouched = false;
+    sendState.scheduleEdited = false;
+    sendState.hoursOverride = null;
     const every = $("#sendScheduleEvery");
     if (every) every.value = "2";
     const custom = $("#sendScheduleCustom");
@@ -30973,9 +30987,7 @@ let CS77_FILTER_LOW_REP = 20;
     sendState.existing = null;
     sendState.existingCount = 0;
     sendState.existingLoading = false;
-    sendState.edited = false;
-    sendState.scheduleEdited = false;
-    sendState.hoursOverride = null;
+    clearSendTransferEdit();
     sendState.applying = false;
   }
 
@@ -30993,15 +31005,17 @@ let CS77_FILTER_LOW_REP = 20;
   function forgetSendExisting() {
     sendState.existing = null;
     sendState.existingCount = 0;
-    sendState.hoursOverride = null;
-    sendState.scheduleEdited = false;
-    sendState.edited = false;
     sendState.existingLoading = false;
+    clearSendTransferEdit();
   }
 
-  function markSendEdited() {
-    if (sendState.applying || sendState.pending) return;
-    sendState.edited = true;
+  function clearSendTransferEdit() {
+    sendState.amountTouched = false;
+    sendState.memoTouched = false;
+    sendState.assetTouched = false;
+    sendState.durationTouched = false;
+    sendState.scheduleEdited = false;
+    sendState.hoursOverride = null;
   }
 
   function resetRecurrentForm() {
@@ -31102,30 +31116,38 @@ let CS77_FILTER_LOW_REP = 20;
     try {
       sendState.existing = row;
       sendState.existingCount = count;
-      sendState.edited = false;
-      sendState.scheduleEdited = false;
-      sendState.hoursOverride = null;
-      const amount = $("#sendAmount");
-      if (amount) amount.value = roundAsset(row.amount, 3).toFixed(3);
-      setSendAsset(row.symbol === "HBD" ? "hbd" : "hive");
-      const memo = $("#sendMemo");
-      if (memo) memo.value = row.memo || "";
-      paintSendMemoLock();
-      const name = sendScheduleNameForHours(row.recurrence);
-      sendState.schedule = name;
-      const custom = $("#sendScheduleCustom");
-      const every = $("#sendScheduleEvery");
-      if (name === "custom") {
-        sendState.hoursOverride = row.recurrence;
-        const aligned = row.recurrence % 24 === 0;
-        if (custom) custom.hidden = !aligned;
-        if (every && aligned) every.value = String(row.recurrence / 24);
-      } else if (custom) custom.hidden = true;
-      paintSendSchedule(name);
-      sendState.durationTouched = true;
-      writeSendDuration(row.remaining);
+      if (!sendState.amountTouched) {
+        const amount = $("#sendAmount");
+        if (amount) amount.value = roundAsset(row.amount, 3).toFixed(3);
+      }
+      if (!sendState.assetTouched) setSendAsset(row.symbol === "HBD" ? "hbd" : "hive");
+      if (!sendState.memoTouched) {
+        const memo = $("#sendMemo");
+        if (memo) memo.value = row.memo || "";
+        paintSendMemoLock();
+      }
+      if (!sendState.scheduleEdited) {
+        const name = sendScheduleNameForHours(row.recurrence);
+        sendState.schedule = name;
+        sendState.hoursOverride = null;
+        const custom = $("#sendScheduleCustom");
+        const every = $("#sendScheduleEvery");
+        if (name === "custom") {
+          sendState.hoursOverride = row.recurrence;
+          const aligned = row.recurrence % 24 === 0;
+          if (custom) custom.hidden = !aligned;
+          if (every && aligned) every.value = String(row.recurrence / 24);
+        } else if (custom) custom.hidden = true;
+        paintSendSchedule(name);
+      }
+      // A schedule edit that has not touched duration still uses the year
+      // default, now that this row's update cap is known.
+      if (!sendState.durationTouched && sendState.scheduleEdited) syncSendDurationFromSchedule();
+      else {
+        if (!sendState.durationTouched) writeSendDuration(row.remaining);
+        paintSendScheduleHint();
+      }
       paintSendMode();
-      paintSendScheduleHint();
     } finally {
       sendState.applying = false;
     }
@@ -31164,13 +31186,6 @@ let CS77_FILTER_LOW_REP = 20;
             paintSendScheduleHint();
           }
           return null;
-        }
-        if (sendState.edited) {
-          sendState.existing = picked;
-          sendState.existingCount = rows.length;
-          paintSendMode();
-          paintSendScheduleHint();
-          return picked;
         }
         applyLoadedRecurrent(picked, rows.length);
         return picked;
@@ -31411,7 +31426,7 @@ let CS77_FILTER_LOW_REP = 20;
     const max = roundAsset(sendMaxFor(sendState.asset, sendBalanceWallet()), 3);
     if (!(max >= 0.001)) return;
     input.value = max.toFixed(3);
-    markSendEdited();
+    sendState.amountTouched = true;
   }
 
   // Hive rejects a transfer memo unless its UTF-8 size is under 2048.
@@ -50016,7 +50031,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (sendToScan) sendToScan.addEventListener("click", () => openKeyQrScanner("send"));
       if (sendAmount) {
         sendAmount.addEventListener("input", () => {
-          markSendEdited();
+          if (!sendState.applying) sendState.amountTouched = true;
         });
         sendAmount.addEventListener("keydown", (e) => {
           if (e.key === "Enter") submitSend();
@@ -50026,7 +50041,7 @@ let CS77_FILTER_LOW_REP = 20;
       const sendMemoLock = $("#sendMemoLock");
       if (sendMemo) {
         sendMemo.addEventListener("input", () => {
-          markSendEdited();
+          if (!sendState.applying) sendState.memoTouched = true;
           paintSendMemoLock();
         });
         sendMemo.addEventListener("keydown", (e) => {
@@ -50040,7 +50055,7 @@ let CS77_FILTER_LOW_REP = 20;
         sendMemoLock.addEventListener("click", () => {
           if (sendState.pending) return;
           sendState.memoLock = !sendState.memoLock;
-          markSendEdited();
+          if (!sendState.applying) sendState.memoTouched = true;
           paintSendMemoLock();
         });
       }
@@ -50050,7 +50065,7 @@ let CS77_FILTER_LOW_REP = 20;
           const tab = e.target.closest("[data-send-asset]");
           if (!tab || sendState.pending) return;
           const nextAsset = tab.getAttribute("data-send-asset") || "hive";
-          if (sendAssetName(nextAsset) !== sendState.asset) markSendEdited();
+          if (sendAssetName(nextAsset) !== sendState.asset && !sendState.applying) sendState.assetTouched = true;
           setSendAsset(nextAsset);
         });
       }
@@ -50066,7 +50081,6 @@ let CS77_FILTER_LOW_REP = 20;
       if (sendScheduleEvery) {
         sendScheduleEvery.addEventListener("input", () => {
           if (sendState.pending || sendState.applying || sendState.schedule !== "custom") return;
-          sendState.edited = true;
           sendState.scheduleEdited = true;
           sendState.hoursOverride = null;
           syncSendDurationFromSchedule();
@@ -50081,7 +50095,6 @@ let CS77_FILTER_LOW_REP = 20;
         sendDuration.addEventListener("input", () => {
           if (sendState.pending || sendState.applying) return;
           sendState.durationTouched = true;
-          markSendEdited();
           paintSendScheduleHint();
         });
         sendDuration.addEventListener("keydown", (e) => {
