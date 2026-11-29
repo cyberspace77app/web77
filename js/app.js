@@ -676,11 +676,17 @@ let CS77_FILTER_LOW_REP = 20;
   // Subscriptions cancelled in this session. find_recurrent_transfers can
   // still list them until the broadcast lands.
   const hiddenSubscriptions = Object.create(null);
+  // Recurrent transfers created in this session. A chain read can miss them
+  // until the broadcast lands, so the next list keeps the local row.
+  const localRecurrentAdds = Object.create(null);
   let walletSubscriptionGen = 0;
   const sendState = {
     asset: "hive",
     pending: false,
     memoLock: false,
+    recurrent: false,
+    schedule: "monthly",
+    durationTouched: false,
   };
   const convertState = {
     asset: "hbd",
@@ -27891,6 +27897,7 @@ let CS77_FILTER_LOW_REP = 20;
       <div class="wallet-more-menu" role="menu" hidden>
         <a class="wallet-more-item" role="menuitem" href="https://hivehub.dev/market/swap" target="_blank" rel="noopener noreferrer">Swap</a>
         <button type="button" class="wallet-more-item" role="menuitem" data-convert-asset="${kind}">Convert</button>
+        <button type="button" class="wallet-more-item" role="menuitem" data-recurrent-asset="${kind}">Recurrent transfer</button>
       </div>
     </div>`;
   }
@@ -28489,6 +28496,21 @@ let CS77_FILTER_LOW_REP = 20;
     hiddenSubscriptions[key][subscriptionKey(who, pair)] = true;
   }
 
+  function rememberRecurrentAdd(name, row) {
+    const key = String(name || "");
+    if (!key || !row) return;
+    if (!localRecurrentAdds[key]) localRecurrentAdds[key] = Object.create(null);
+    localRecurrentAdds[key][subscriptionKey(row.to, row.pairId)] = row;
+  }
+
+  function forgetRecurrentAdd(name, to, pairId) {
+    const key = String(name || "");
+    const bag = localRecurrentAdds[key];
+    if (!bag) return;
+    delete bag[subscriptionKey(to, pairId)];
+    if (!Object.keys(bag).length) delete localRecurrentAdds[key];
+  }
+
   function parseSubscription(row) {
     if (!row) return null;
     const to = walletHiveName(row.to);
@@ -28549,6 +28571,19 @@ let CS77_FILTER_LOW_REP = 20;
     for (let i = 0; i < parsed.length; i++) {
       if (stillHidden && stillHidden[subscriptionKey(parsed[i].to, parsed[i].pairId)]) continue;
       visible.push(parsed[i]);
+    }
+    const pendingAdds = localRecurrentAdds[wallet.name];
+    if (pendingAdds) {
+      const addKeys = Object.keys(pendingAdds);
+      for (let i = 0; i < addKeys.length; i++) {
+        if (chainKeys[addKeys[i]]) {
+          delete pendingAdds[addKeys[i]];
+          continue;
+        }
+        if (stillHidden && stillHidden[addKeys[i]]) continue;
+        visible.push(pendingAdds[addKeys[i]]);
+      }
+      if (!Object.keys(pendingAdds).length) delete localRecurrentAdds[wallet.name];
     }
     sortSubscriptions(visible);
     wallet.subscriptions = visible;
@@ -29421,6 +29456,29 @@ let CS77_FILTER_LOW_REP = 20;
     paintWalletBalanceAmounts(wallet);
   }
 
+  // The first execution is in the broadcast block. The note shows what is
+  // left: one fewer payment, next due one interval from now.
+  function applyWalletRecurrent(wallet, row) {
+    if (!wallet || wallet !== profileState.wallet || !row) return;
+    rememberRecurrentAdd(wallet.name, row);
+    const next = [];
+    const rows = Array.isArray(wallet.subscriptions) ? wallet.subscriptions : [];
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].to === row.to && rows[i].pairId === row.pairId) continue;
+      next.push(rows[i]);
+    }
+    next.push(row);
+    sortSubscriptions(next);
+    wallet.subscriptions = next;
+    wallet.subscriptionsLoaded = true;
+    if (!wallet.subscriptionSchedules || typeof wallet.subscriptionSchedules !== "object") {
+      wallet.subscriptionSchedules = Object.create(null);
+    }
+    const text = formatRecurrenceHours(row.recurrence);
+    if (text) wallet.subscriptionSchedules[subscriptionKey(row.to, row.pairId)] = text;
+    paintWalletBalanceNotes(wallet);
+  }
+
   function paintWalletBalanceNotes(wallet) {
     const box = $("#walletBalanceNotes");
     if (!box || !wallet) return;
@@ -29743,6 +29801,7 @@ let CS77_FILTER_LOW_REP = 20;
   function applyWalletSubscriptionCancel(wallet, row) {
     if (!wallet || wallet !== profileState.wallet || !row) return;
     hideSubscription(wallet.name, row.to, row.pairId);
+    forgetRecurrentAdd(wallet.name, row.to, row.pairId);
     const next = [];
     const rows = Array.isArray(wallet.subscriptions) ? wallet.subscriptions : [];
     for (let i = 0; i < rows.length; i++) {
@@ -30022,6 +30081,194 @@ let CS77_FILTER_LOW_REP = 20;
     if (maxBtn) maxBtn.disabled = disabled;
   }
 
+  // Hive recurrent_transfer. recurrence is hours, minimum 24. The first
+  // payment is immediate, so one year is floor(365 days / interval). The last
+  // payment must fall within 730 days of the broadcast: recurrence * (executions - 1).
+  const SEND_SCHEDULE_HOURS = { daily: 24, weekly: 168, monthly: 720 };
+  const RECURRENT_MIN_HOURS = 24;
+  const RECURRENT_YEAR_HOURS = 365 * 24;
+  const RECURRENT_MAX_SPAN_HOURS = 730 * 24;
+  const RECURRENT_MAX_OPEN = 255;
+
+  function readWholeNumber(raw) {
+    const s = String(raw == null ? "" : raw).trim();
+    if (!/^\d+$/.test(s) || s.length > 6) return null;
+    const n = Number(s);
+    return Number.isInteger(n) ? n : null;
+  }
+
+  function sendScheduleHours() {
+    if (sendState.schedule !== "custom") return SEND_SCHEDULE_HOURS[sendState.schedule] || 720;
+    const days = readWholeNumber($("#sendScheduleEvery") && $("#sendScheduleEvery").value);
+    if (days == null) return null;
+    const hours = days * 24;
+    if (!Number.isSafeInteger(hours)) return null;
+    return hours;
+  }
+
+  function recurrentMaxExecutions(hours) {
+    if (!Number.isInteger(hours) || hours < RECURRENT_MIN_HOURS || hours > RECURRENT_MAX_SPAN_HOURS) return 0;
+    return Math.floor(RECURRENT_MAX_SPAN_HOURS / hours) + 1;
+  }
+
+  function yearExecutions(hours) {
+    const cap = recurrentMaxExecutions(hours);
+    if (cap < 2) return 2;
+    return Math.max(2, Math.min(cap, Math.floor(RECURRENT_YEAR_HOURS / hours)));
+  }
+
+  function sendScheduleProblem() {
+    const hours = sendScheduleHours();
+    const executions = readWholeNumber($("#sendDuration") && $("#sendDuration").value);
+    if (hours == null) return "Enter a whole number of days.";
+    if (hours < RECURRENT_MIN_HOURS) return "The shortest schedule is 1 day.";
+    if (hours > RECURRENT_MAX_SPAN_HOURS) return "A recurrent transfer cannot last longer than 730 days.";
+    if (executions == null) return "Enter a whole number of payments.";
+    if (executions < 2) return "A recurrent transfer needs at least 2 payments.";
+    const cap = recurrentMaxExecutions(hours);
+    if (executions > cap) {
+      return "That lasts longer than 730 days. This schedule can run at most " + cap + " times.";
+    }
+    return "";
+  }
+
+  function paintSendSchedule(name) {
+    const root = $("#sendSchedule");
+    if (!root) return;
+    const buttons = root.querySelectorAll("[data-send-schedule]");
+    for (let i = 0; i < buttons.length; i++) {
+      const on = buttons[i].getAttribute("data-send-schedule") === name;
+      buttons[i].classList.toggle("is-active", on);
+      buttons[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+
+  function writeSendDuration(n) {
+    const el = $("#sendDuration");
+    if (el) el.value = String(n);
+  }
+
+  function paintSendScheduleHint() {
+    const el = $("#sendScheduleHint");
+    if (!el) return;
+    if (!sendState.recurrent) {
+      el.textContent = "";
+      return;
+    }
+    const problem = sendScheduleProblem();
+    if (problem) {
+      el.textContent = problem;
+      return;
+    }
+    const hours = sendScheduleHours();
+    const executions = readWholeNumber($("#sendDuration") && $("#sendDuration").value);
+    const recur = formatRecurrenceHours(hours);
+    el.textContent = formatPaymentCount(executions) + ", " + recur + ". The first is sent now.";
+  }
+
+  function syncSendDurationFromSchedule() {
+    if (!sendState.durationTouched) {
+      const hours = sendScheduleHours();
+      if (Number.isInteger(hours) && hours >= RECURRENT_MIN_HOURS && hours <= RECURRENT_MAX_SPAN_HOURS) {
+        writeSendDuration(yearExecutions(hours));
+      }
+    }
+    paintSendScheduleHint();
+  }
+
+  function setSendSchedule(name) {
+    if (sendState.pending) return;
+    const next = name === "custom" || SEND_SCHEDULE_HOURS[name] ? name : "";
+    if (!next || next === sendState.schedule) return;
+    sendState.schedule = next;
+    sendState.durationTouched = false;
+    const custom = $("#sendScheduleCustom");
+    if (custom) custom.hidden = next !== "custom";
+    paintSendSchedule(next);
+    syncSendDurationFromSchedule();
+  }
+
+  function paintSendMode() {
+    const recurrent = sendState.recurrent;
+    const title = $("#sendTitle");
+    if (title) title.textContent = recurrent ? "Recurrent transfer" : "Send crypto";
+    const lead = $("#sendLead");
+    if (lead) {
+      lead.textContent = recurrent
+        ? "Send hive or hbd on a schedule. The first payment is sent now. Later payments need the balance when they are due."
+        : "Send hive or hbd to a hive account.";
+    }
+    const block = $("#sendScheduleBlock");
+    if (block) block.hidden = !recurrent;
+    if (!recurrent) paintSendScheduleHint();
+  }
+
+  function resetSendSchedule() {
+    sendState.schedule = "monthly";
+    sendState.durationTouched = false;
+    const every = $("#sendScheduleEvery");
+    if (every) every.value = "2";
+    const custom = $("#sendScheduleCustom");
+    if (custom) custom.hidden = true;
+    paintSendSchedule("monthly");
+    writeSendDuration(yearExecutions(SEND_SCHEDULE_HOURS.monthly));
+    paintSendMode();
+    paintSendScheduleHint();
+  }
+
+  function setSendScheduleControls(disabled) {
+    const root = $("#sendSchedule");
+    if (root) {
+      const buttons = root.querySelectorAll("button");
+      for (let i = 0; i < buttons.length; i++) buttons[i].disabled = disabled;
+    }
+    const every = $("#sendScheduleEvery");
+    if (every) every.disabled = disabled;
+    const duration = $("#sendDuration");
+    if (duration) duration.disabled = disabled;
+  }
+
+  // Open transfers from the chain plus any created in this session that the
+  // chain has not listed yet. The first free pair id does not replace one.
+  function recurrentOpenMap(chainRaw, wallet) {
+    const byKey = Object.create(null);
+    const list = Array.isArray(chainRaw) ? chainRaw : [];
+    for (let i = 0; i < list.length; i++) {
+      const row = parseSubscription(list[i]);
+      if (row) byKey[subscriptionKey(row.to, row.pairId)] = row;
+    }
+    function addLocal(row) {
+      if (!row) return;
+      const to = walletHiveName(row.to);
+      const pair = Number(row.pairId);
+      if (!to || !Number.isInteger(pair) || pair < 0 || pair > 255) return;
+      const key = subscriptionKey(to, pair);
+      if (!byKey[key]) byKey[key] = { to: to, pairId: pair };
+    }
+    const locals = wallet && Array.isArray(wallet.subscriptions) ? wallet.subscriptions : [];
+    for (let i = 0; i < locals.length; i++) addLocal(locals[i]);
+    const pending = wallet && localRecurrentAdds[wallet.name];
+    if (pending) {
+      const keys = Object.keys(pending);
+      for (let i = 0; i < keys.length; i++) addLocal(pending[keys[i]]);
+    }
+    return byKey;
+  }
+
+  function recurrentPairChoice(byKey, to) {
+    const keys = Object.keys(byKey);
+    if (keys.length >= RECURRENT_MAX_OPEN) return { error: "full" };
+    const used = Object.create(null);
+    for (let i = 0; i < keys.length; i++) {
+      const row = byKey[keys[i]];
+      if (row && row.to === to) used[Number(row.pairId)] = true;
+    }
+    for (let pair = 0; pair <= 255; pair++) {
+      if (!used[pair]) return { pairId: pair };
+    }
+    return { error: "pair" };
+  }
+
   function setSendAsset(asset) {
     const next = sendAssetName(asset);
     sendState.asset = next;
@@ -30055,6 +30302,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (lock) lock.disabled = on;
     const scan = $("#sendToScan");
     if (scan) scan.disabled = on;
+    setSendScheduleControls(on);
     paintSendAvailable();
   }
 
@@ -30112,9 +30360,14 @@ let CS77_FILTER_LOW_REP = 20;
       for (let i = 0; i < buttons.length; i++) buttons[i].disabled = false;
     }
     resetSendMemo();
+    sendState.recurrent = false;
+    sendState.schedule = "monthly";
+    sendState.durationTouched = false;
+    setSendScheduleControls(false);
+    paintSendMode();
   }
 
-  function openSendOverlay(asset) {
+  function openSendOverlay(asset, options) {
     const wallet = profileState.wallet;
     if (!wallet || !isOwnAuthor(profileState.author)) return;
     const user = observer();
@@ -30123,6 +30376,7 @@ let CS77_FILTER_LOW_REP = 20;
       return;
     }
     sendState.pending = false;
+    sendState.recurrent = Boolean(options && options.recurrent);
     const from = $("#sendFrom");
     if (from) from.value = user;
     const to = $("#sendTo");
@@ -30143,7 +30397,10 @@ let CS77_FILTER_LOW_REP = 20;
       for (let i = 0; i < buttons.length; i++) buttons[i].disabled = false;
     }
     resetSendMemo();
+    setSendScheduleControls(false);
     setSendAsset(asset);
+    if (sendState.recurrent) resetSendSchedule();
+    else paintSendMode();
     const focusFrom = document.activeElement;
     const ov = $("#sendOverlay");
     if (ov) ov.hidden = false;
@@ -30245,13 +30502,42 @@ let CS77_FILTER_LOW_REP = 20;
       setSendStatus("A memo can be at most 2,047 bytes.", true);
       return;
     }
+    const recurrent = sendState.recurrent;
+    let recurrence = 0;
+    let executions = 0;
+    if (recurrent) {
+      if (target === user) {
+        setSendStatus("A recurrent transfer cannot be sent to yourself.", true);
+        return;
+      }
+      const problem = sendScheduleProblem();
+      if (problem) {
+        setSendStatus(problem, true);
+        return;
+      }
+      recurrence = sendScheduleHours();
+      executions = readWholeNumber($("#sendDuration") && $("#sendDuration").value);
+    }
     sendDialogBusy(true);
     setSendStatus("Checking account…", false);
     let recipient = null;
     let sender = null;
+    let recurrentRows = null;
     try {
       const names = user === target ? [user] : [user, target];
-      const accounts = await HiveApi.getAccounts(names);
+      const accountPromise = HiveApi.getAccounts(names);
+      const recurrentPromise = recurrent
+        ? HiveApi.findRecurrentTransfers(user).then(
+            function (rows) {
+              return rows;
+            },
+            function () {
+              return null;
+            }
+          )
+        : null;
+      const accounts = await accountPromise;
+      if (recurrentPromise) recurrentRows = await recurrentPromise;
       const rows = accounts || [];
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
@@ -30273,6 +30559,26 @@ let CS77_FILTER_LOW_REP = 20;
       sendDialogBusy(false);
       setSendStatus("That hive account does not exist.", true);
       return;
+    }
+    let pairId = 0;
+    if (recurrent) {
+      if (recurrentRows == null) {
+        sendDialogBusy(false);
+        setSendStatus("Could not check existing recurrent transfers.", true);
+        return;
+      }
+      const choice = recurrentPairChoice(recurrentOpenMap(recurrentRows, wallet), target);
+      if (choice.error === "full") {
+        sendDialogBusy(false);
+        setSendStatus("This account already has 255 recurrent transfers.", true);
+        return;
+      }
+      if (choice.error || !Number.isInteger(choice.pairId)) {
+        sendDialogBusy(false);
+        setSendStatus("Every recurrent transfer to that account is already in use.", true);
+        return;
+      }
+      pairId = choice.pairId;
     }
     if (encryptText) {
       const toKey = hiveMemoPublicKey(recipient);
@@ -30337,30 +30643,65 @@ let CS77_FILTER_LOW_REP = 20;
     }
     const shown = formatHiveAsset(amount, asset);
     const chainSymbol = asset === "hbd" ? "HBD" : "HIVE";
-    const operations = [
-      [
-        "transfer",
-        {
-          from: user,
-          to: target,
-          amount: formatChainAmount(amount, chainSymbol, 3),
-          memo: memo,
-        },
-      ],
-    ];
-    const copy = {
-      title: "Sign send",
-      lead:
-        "Use hive keychain (recommended) or enter the active key of @" +
-        user +
-        ". Sends " +
-        shown +
-        " to @" +
-        target +
-        ".",
-      cancelMessage: "The send was cancelled.",
-      failMessage: "Could not sign this send.",
-    };
+    const chainAmount = formatChainAmount(amount, chainSymbol, 3);
+    const recurText = recurrent ? formatRecurrenceHours(recurrence) : "";
+    const operations = recurrent
+      ? [
+          [
+            "recurrent_transfer",
+            {
+              from: user,
+              to: target,
+              amount: chainAmount,
+              memo: memo,
+              recurrence: recurrence,
+              executions: executions,
+              extensions: pairId > 0 ? [[1, { pair_id: pairId }]] : [],
+            },
+          ],
+        ]
+      : [
+          [
+            "transfer",
+            {
+              from: user,
+              to: target,
+              amount: chainAmount,
+              memo: memo,
+            },
+          ],
+        ];
+    const copy = recurrent
+      ? {
+          title: "Sign recurrent transfer",
+          lead:
+            "Use hive keychain (recommended) or enter the active key of @" +
+            user +
+            ". Sends " +
+            shown +
+            " to @" +
+            target +
+            ", " +
+            recurText +
+            ", " +
+            formatPaymentCount(executions) +
+            ". The first payment is sent now.",
+          cancelMessage: "The recurrent transfer was cancelled.",
+          failMessage: "Could not sign this recurrent transfer.",
+        }
+      : {
+          title: "Sign send",
+          lead:
+            "Use hive keychain (recommended) or enter the active key of @" +
+            user +
+            ". Sends " +
+            shown +
+            " to @" +
+            target +
+            ".",
+          cancelMessage: "The send was cancelled.",
+          failMessage: "Could not sign this send.",
+        };
     setSendStatus("");
     try {
       await signWithDialog(user, operations, {
@@ -30377,6 +30718,19 @@ let CS77_FILTER_LOW_REP = 20;
       closeSendOverlay();
       resourceGen += 1;
       applyWalletSend(profileState.wallet, asset, amount);
+      if (recurrent) {
+        applyWalletRecurrent(profileState.wallet, {
+          to: target,
+          symbol: chainSymbol,
+          amount: amount,
+          memo: memo,
+          recurrence: recurrence,
+          remaining: executions - 1,
+          failures: 0,
+          pairId: pairId,
+          trigger: new Date(Date.now() + recurrence * 3600000).toISOString().slice(0, 19),
+        });
+      }
       refreshWalletRc();
     } catch (err) {
       const cancelled = Boolean(err && err.ownerCancel);
@@ -47569,6 +47923,14 @@ let CS77_FILTER_LOW_REP = 20;
           openConvertOverlay(asset);
           return;
         }
+        const recurrentItem = profileMoreEl.closest("[data-recurrent-asset]");
+        if (recurrentItem) {
+          e.preventDefault();
+          const asset = recurrentItem.getAttribute("data-recurrent-asset") || "hive";
+          closeWalletMore();
+          openSendOverlay(asset, { recurrent: true });
+          return;
+        }
         if (profileMoreEl.closest(".wallet-more-item")) setTimeout(closeWalletMore, 0);
         return;
       }
@@ -48555,6 +48917,35 @@ let CS77_FILTER_LOW_REP = 20;
           const tab = e.target.closest("[data-send-asset]");
           if (!tab || sendState.pending) return;
           setSendAsset(tab.getAttribute("data-send-asset") || "hive");
+        });
+      }
+      const sendSchedule = $("#sendSchedule");
+      if (sendSchedule) {
+        sendSchedule.addEventListener("click", (e) => {
+          const tab = e.target.closest("[data-send-schedule]");
+          if (!tab) return;
+          setSendSchedule(tab.getAttribute("data-send-schedule") || "");
+        });
+      }
+      const sendScheduleEvery = $("#sendScheduleEvery");
+      if (sendScheduleEvery) {
+        sendScheduleEvery.addEventListener("input", () => {
+          if (sendState.pending || sendState.schedule !== "custom") return;
+          syncSendDurationFromSchedule();
+        });
+        sendScheduleEvery.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") submitSend();
+        });
+      }
+      const sendDuration = $("#sendDuration");
+      if (sendDuration) {
+        sendDuration.addEventListener("input", () => {
+          if (sendState.pending) return;
+          sendState.durationTouched = true;
+          paintSendScheduleHint();
+        });
+        sendDuration.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") submitSend();
         });
       }
       sendOverlay.addEventListener("click", (e) => {

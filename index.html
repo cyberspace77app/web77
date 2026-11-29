@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.23.21">
+  <link rel="stylesheet" href="/css/style.css?v=0.23.25">
 </head>
 <body>
   <div class="bg-hex bg-hex-bl" aria-hidden="true"></div>
@@ -603,6 +603,25 @@
         <input id="sendMemo" type="text" maxlength="2047" autocomplete="off" spellcheck="false" placeholder="memo">
         <button type="button" id="sendMemoLock" class="send-memo-lock" aria-pressed="false" aria-label="Encrypt memo"></button>
       </div>
+      <div id="sendScheduleBlock" hidden>
+        <h2 class="settings-section-title settings-section-line" id="sendScheduleLabel"><span>Schedule</span></h2>
+        <div class="dialog-method" id="sendSchedule" role="group" aria-labelledby="sendScheduleLabel">
+          <button type="button" data-send-schedule="daily" aria-pressed="false">daily</button>
+          <button type="button" data-send-schedule="weekly" aria-pressed="false">weekly</button>
+          <button type="button" data-send-schedule="monthly" class="is-active" aria-pressed="true">monthly</button>
+          <button type="button" data-send-schedule="custom" aria-pressed="false">custom</button>
+        </div>
+        <div id="sendScheduleCustom" hidden>
+          <label class="dialog-label" for="sendScheduleEvery">Every</label>
+          <div class="send-amount-field">
+            <input id="sendScheduleEvery" type="text" inputmode="numeric" maxlength="3" autocomplete="off" spellcheck="false" value="2" aria-describedby="sendScheduleHint">
+            <span class="send-amount-unit">days</span>
+          </div>
+        </div>
+        <label class="dialog-label" for="sendDuration">Duration (Iterations)</label>
+        <input id="sendDuration" type="text" inputmode="numeric" maxlength="6" autocomplete="off" spellcheck="false" value="12" aria-describedby="sendScheduleHint">
+        <p class="dialog-hint" id="sendScheduleHint"></p>
+      </div>
       <p id="sendStatus" role="status"></p>
       <div class="overlay-actions">
         <button type="button" class="btn-primary" id="sendSubmit">Send</button>
@@ -1136,6 +1155,6 @@
   <script src="/js/auth.js?v=0.23.9"></script>
   <script src="/js/chain-queue.js?v=0.23.1"></script>
   <script src="/js/blacklist.js?v=0.23.0"></script>
-  <script src="/js/app.js?v=0.23.41"></script>
+  <script src="/js/app.js?v=0.23.43"></script>
 </body>
 </html>

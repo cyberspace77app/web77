@@ -6355,15 +6355,56 @@ a.wallet-tx-time:hover {
 
 /* Same shape as the feed nav and the keychain switch, with the asset names left lowercase. */
 #sendAsset button,
+#sendSchedule button,
 #convertAsset button,
 #zapAsset button {
   text-transform: none;
+}
+
+/* Recurrent transfer adds a schedule under the amount. The card scrolls when that
+   stack is taller than the viewport. .panel otherwise clips it. */
+#sendOverlay .overlay-card {
+  margin-bottom: 0;
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#sendSchedule {
+  margin-bottom: 0.85rem;
+}
+
+#sendScheduleCustom .send-amount-field {
+  margin-bottom: 0.85rem;
+}
+
+#sendScheduleCustom .send-amount-field input {
+  margin-bottom: 0;
+}
+
+#sendDuration {
+  margin-bottom: 0.35rem;
+}
+
+#sendScheduleHint:empty {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  #sendOverlay .overlay-card {
+    max-height: calc(100dvh - 1.5rem - env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* The lock sits in the field. Zero the input margin so it centers on the box, not the gap under it. */
 #sendOverlay .send-memo-field {
   position: relative;
   margin-bottom: 1rem;
+}
+
+/* The schedule heading already opens the section. Don't stack that gap on the memo. */
+#sendOverlay .send-memo-field:has(+ #sendScheduleBlock:not([hidden])) {
+  margin-bottom: 0;
 }
 
 #sendOverlay .send-memo-field input {
@@ -7209,7 +7250,8 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
   }
 }
 
-#lightningOverlay h2.settings-section-line {
+#lightningOverlay h2.settings-section-line,
+#sendOverlay h2.settings-section-line {
   display: flex;
   align-items: center;
   gap: 0.85rem;
@@ -7223,11 +7265,13 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
   line-height: 1.45;
 }
 
-#lightningOverlay h2.settings-section-line span {
+#lightningOverlay h2.settings-section-line span,
+#sendOverlay h2.settings-section-line span {
   white-space: nowrap;
 }
 
-#lightningOverlay h2.settings-section-line::after {
+#lightningOverlay h2.settings-section-line::after,
+#sendOverlay h2.settings-section-line::after {
   content: "";
   flex: 1 1 auto;
   height: 0;
