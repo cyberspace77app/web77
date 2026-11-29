@@ -26869,8 +26869,8 @@ let CS77_FILTER_LOW_REP = 20;
       const unit = walletSavingsUnit(source && source.amount);
       return unit ? "cancel unstake " + unit : WALLET_TX_TYPES[type];
     }
-    if (type === "recurrent_transfer" && walletSubscriptionCancelled(payload)) return "cancel subscription";
-    if (type === "failed_recurrent_transfer" && walletSubscriptionRemoved(payload)) return "subscription removed";
+    if (type === "recurrent_transfer" && walletRecurrentTransferCancelled(payload)) return "cancel subscription";
+    if (type === "failed_recurrent_transfer" && walletRecurrentTransferRemoved(payload)) return "subscription removed";
     return WALLET_TX_TYPES[type] || "";
   }
 
@@ -26925,7 +26925,7 @@ let CS77_FILTER_LOW_REP = 20;
     } else if (type === "fill_recurrent_transfer" || type === "failed_recurrent_transfer") {
       push(payload.amount);
     } else if (type === "recurrent_transfer") {
-      if (!walletSubscriptionCancelled(payload)) push(payload.amount);
+      if (!walletRecurrentTransferCancelled(payload)) push(payload.amount);
     }
     return parts.filter(Boolean).join(" · ");
   }
@@ -28391,16 +28391,16 @@ let CS77_FILTER_LOW_REP = 20;
     return pairHtml || text;
   }
 
-  function walletSubscriptionCancelled(payload) {
+  function walletRecurrentTransferCancelled(payload) {
     const asset = savingsAsset(payload && payload.amount);
     return !asset || !(asset.amount > 0);
   }
 
-  function walletSubscriptionRemoved(payload) {
+  function walletRecurrentTransferRemoved(payload) {
     return Boolean(payload && (payload.deleted === true || payload.deleted === "true"));
   }
 
-  function walletSubscriptionPairId(payload) {
+  function walletRecurrentTransferPairId(payload) {
     if (!payload) return 0;
     const direct = Number(payload.pair_id);
     if (Number.isInteger(direct) && direct > 0 && direct <= 255) return direct;
@@ -28427,7 +28427,7 @@ let CS77_FILTER_LOW_REP = 20;
     const from = walletHiveName(payload && payload.from);
     const to = walletHiveName(payload && payload.to);
     if (!from || !to || !Number.isFinite(fillIdx)) return "";
-    const pairId = walletSubscriptionPairId(payload);
+    const pairId = walletRecurrentTransferPairId(payload);
     const list = items || [];
     let best = null;
     let bestIdx = -1;
@@ -28437,9 +28437,9 @@ let CS77_FILTER_LOW_REP = 20;
       const op = list[i][1] && list[i][1].op;
       if (!Array.isArray(op) || op[0] !== "recurrent_transfer") continue;
       const body = op[1] || {};
-      if (walletSubscriptionCancelled(body)) continue;
+      if (walletRecurrentTransferCancelled(body)) continue;
       if (walletHiveName(body.from) !== from || walletHiveName(body.to) !== to) continue;
-      if (walletSubscriptionPairId(body) !== pairId) continue;
+      if (walletRecurrentTransferPairId(body) !== pairId) continue;
       best = body;
       bestIdx = idx;
     }
@@ -28447,33 +28447,33 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   // Outgoing find_recurrent_transfers, used when that setup is older than the loaded page.
-  function walletKnownSubscriptionHours(payload) {
+  function walletKnownRecurrentTransferHours(payload) {
     const wallet = profileState.wallet;
     const map = wallet && wallet.subscriptionSchedules;
     if (!map) return "";
     const from = walletHiveName(payload && payload.from);
     const owner = walletHiveName(wallet.name);
     if (!from || from !== owner) return "";
-    const key = subscriptionKey(walletHiveName(payload.to), walletSubscriptionPairId(payload));
+    const key = recurrentTransferKey(walletHiveName(payload.to), walletRecurrentTransferPairId(payload));
     return map[key] || "";
   }
 
   function walletRecurrentExtra(type, payload, items, rowIdx) {
     const bits = [];
-    const pairId = walletSubscriptionPairId(payload);
-    if (type === "recurrent_transfer" && !walletSubscriptionCancelled(payload)) {
+    const pairId = walletRecurrentTransferPairId(payload);
+    if (type === "recurrent_transfer" && !walletRecurrentTransferCancelled(payload)) {
       const recur = formatRecurrenceHours(payload.recurrence);
       if (recur) bits.push(recur);
       const n = Number(payload.executions);
       if (Number.isInteger(n) && n > 0) bits.push(n === 1 ? "1 payment" : n + " payments");
     } else if (type === "fill_recurrent_transfer") {
-      const recur = walletRecurrentSetupHours(items, rowIdx, payload) || walletKnownSubscriptionHours(payload);
+      const recur = walletRecurrentSetupHours(items, rowIdx, payload) || walletKnownRecurrentTransferHours(payload);
       if (recur) bits.push(recur);
       const n = Number(payload.remaining_executions);
       if (n === 0) bits.push("last payment");
       else if (Number.isInteger(n) && n > 0) bits.push(n === 1 ? "1 left" : n + " left");
     } else if (type === "failed_recurrent_transfer") {
-      if (walletSubscriptionRemoved(payload)) bits.push("removed");
+      if (walletRecurrentTransferRemoved(payload)) bits.push("removed");
       else {
         const n = Number(payload.consecutive_failures);
         if (Number.isInteger(n) && n > 0) bits.push(n === 1 ? "1 miss" : n + " misses");
@@ -28483,35 +28483,35 @@ let CS77_FILTER_LOW_REP = 20;
     return bits.join(" · ");
   }
 
-  function subscriptionKey(to, pairId) {
+  function recurrentTransferKey(to, pairId) {
     return String(to || "") + "\n" + String(pairId || 0);
   }
 
-  function hideSubscription(name, to, pairId) {
+  function hideRecurrentTransfer(name, to, pairId) {
     const key = String(name || "");
     const who = walletHiveName(to);
     const pair = Number(pairId);
     if (!key || !who || !Number.isInteger(pair) || pair < 0 || pair > 255) return;
     if (!hiddenSubscriptions[key]) hiddenSubscriptions[key] = Object.create(null);
-    hiddenSubscriptions[key][subscriptionKey(who, pair)] = true;
+    hiddenSubscriptions[key][recurrentTransferKey(who, pair)] = true;
   }
 
   function rememberRecurrentAdd(name, row) {
     const key = String(name || "");
     if (!key || !row) return;
     if (!localRecurrentAdds[key]) localRecurrentAdds[key] = Object.create(null);
-    localRecurrentAdds[key][subscriptionKey(row.to, row.pairId)] = row;
+    localRecurrentAdds[key][recurrentTransferKey(row.to, row.pairId)] = row;
   }
 
   function forgetRecurrentAdd(name, to, pairId) {
     const key = String(name || "");
     const bag = localRecurrentAdds[key];
     if (!bag) return;
-    delete bag[subscriptionKey(to, pairId)];
+    delete bag[recurrentTransferKey(to, pairId)];
     if (!Object.keys(bag).length) delete localRecurrentAdds[key];
   }
 
-  function parseSubscription(row) {
+  function parseRecurrentTransfer(row) {
     if (!row) return null;
     const to = walletHiveName(row.to);
     const asset = savingsAsset(row.amount);
@@ -28521,7 +28521,7 @@ let CS77_FILTER_LOW_REP = 20;
     const remaining = Number(row.remaining_executions);
     const failures = Number(row.consecutive_failures);
     let pairId = Number(row.pair_id);
-    if (!Number.isInteger(pairId) || pairId < 0 || pairId > 255) pairId = walletSubscriptionPairId(row);
+    if (!Number.isInteger(pairId) || pairId < 0 || pairId > 255) pairId = walletRecurrentTransferPairId(row);
     if (!Number.isInteger(pairId) || pairId < 0 || pairId > 255) pairId = 0;
     return {
       to: to,
@@ -28536,7 +28536,7 @@ let CS77_FILTER_LOW_REP = 20;
     };
   }
 
-  function sortSubscriptions(rows) {
+  function sortRecurrentTransfers(rows) {
     rows.sort(function (a, b) {
       const ta = parseCreatedTs(a.trigger);
       const tb = parseCreatedTs(b.trigger);
@@ -28548,14 +28548,14 @@ let CS77_FILTER_LOW_REP = 20;
     });
   }
 
-  function applySubscriptionRows(wallet, raw) {
+  function applyRecurrentTransferRows(wallet, raw) {
     const parsed = [];
     const chainKeys = Object.create(null);
     const list = Array.isArray(raw) ? raw : [];
     for (let i = 0; i < list.length; i++) {
-      const row = parseSubscription(list[i]);
+      const row = parseRecurrentTransfer(list[i]);
       if (!row) continue;
-      chainKeys[subscriptionKey(row.to, row.pairId)] = true;
+      chainKeys[recurrentTransferKey(row.to, row.pairId)] = true;
       parsed.push(row);
     }
     const bag = hiddenSubscriptions[wallet.name];
@@ -28569,7 +28569,7 @@ let CS77_FILTER_LOW_REP = 20;
     const stillHidden = hiddenSubscriptions[wallet.name];
     const visible = [];
     for (let i = 0; i < parsed.length; i++) {
-      if (stillHidden && stillHidden[subscriptionKey(parsed[i].to, parsed[i].pairId)]) continue;
+      if (stillHidden && stillHidden[recurrentTransferKey(parsed[i].to, parsed[i].pairId)]) continue;
       visible.push(parsed[i]);
     }
     const pendingAdds = localRecurrentAdds[wallet.name];
@@ -28585,18 +28585,18 @@ let CS77_FILTER_LOW_REP = 20;
       }
       if (!Object.keys(pendingAdds).length) delete localRecurrentAdds[wallet.name];
     }
-    sortSubscriptions(visible);
+    sortRecurrentTransfers(visible);
     wallet.subscriptions = visible;
     wallet.subscriptionsLoaded = true;
     const schedules = Object.create(null);
     for (let i = 0; i < parsed.length; i++) {
       const text = formatRecurrenceHours(parsed[i].recurrence);
-      if (text) schedules[subscriptionKey(parsed[i].to, parsed[i].pairId)] = text;
+      if (text) schedules[recurrentTransferKey(parsed[i].to, parsed[i].pairId)] = text;
     }
     wallet.subscriptionSchedules = schedules;
   }
 
-  function subscriptionNextText(trigger) {
+  function recurrentTransferNextText(trigger) {
     const ms = parseCreatedTs(trigger);
     if (!Number.isFinite(ms)) return "";
     if (ms < Date.UTC(2016, 0, 1) || ms >= Date.UTC(2030, 0, 1)) return "";
@@ -28604,13 +28604,13 @@ let CS77_FILTER_LOW_REP = 20;
     return formatCreatedUtc(trigger);
   }
 
-  function subscriptionTipRows(row) {
+  function recurrentTransferTipRows(row) {
     const rows = [
       ["amount", formatHiveAsset(roundAsset(row.amount, 3), row.symbol.toLowerCase())],
       ["repeats", formatRecurrenceHours(row.recurrence) || String(row.recurrence) + " hours"],
       ["remaining", formatPaymentCount(row.remaining)],
     ];
-    const next = subscriptionNextText(row.trigger);
+    const next = recurrentTransferNextText(row.trigger);
     if (next) rows.push(["next", next]);
     if (row.memo) rows.push(["memo", row.memo]);
     if (row.failures > 0) rows.push(["missed", formatPaymentCount(row.failures)]);
@@ -28618,15 +28618,15 @@ let CS77_FILTER_LOW_REP = 20;
     return rows;
   }
 
-  function walletSubscriptionNote(row, own, index) {
-    const tipId = "walletSubscriptionTip-" + index;
-    const text = "Active subscription to " + walletAccountHtml(row.to) + ".";
+  function walletRecurrentTransferNote(row, own, index) {
+    const tipId = "walletRecurrentTransferTip-" + index;
+    const text = "Recurrent transfer to " + walletAccountHtml(row.to) + ".";
     const body =
       '<span class="wallet-subscription" tabindex="0" aria-describedby="' +
       tipId +
       '">' +
       text +
-      walletScheduleTip(subscriptionTipRows(row), tipId) +
+      walletScheduleTip(recurrentTransferTipRows(row), tipId) +
       "</span>";
     const cancel = own
       ? '<button type="button" class="btn-ghost btn-compact wallet-subscription-cancel" data-sub-to="' +
@@ -28647,17 +28647,17 @@ let CS77_FILTER_LOW_REP = 20;
     );
   }
 
-  function walletSubscriptionNotes(wallet, own) {
+  function walletRecurrentTransferNotes(wallet, own) {
     const rows = wallet && Array.isArray(wallet.subscriptions) ? wallet.subscriptions : [];
     if (!rows.length) return "";
     return rows
       .map(function (row, index) {
-        return walletSubscriptionNote(row, own, index);
+        return walletRecurrentTransferNote(row, own, index);
       })
       .join("");
   }
 
-  function findSubscription(wallet, to, pairId) {
+  function findRecurrentTransfer(wallet, to, pairId) {
     const name = walletHiveName(to);
     const pair = Number(pairId);
     const rows = wallet && Array.isArray(wallet.subscriptions) ? wallet.subscriptions : [];
@@ -28668,7 +28668,7 @@ let CS77_FILTER_LOW_REP = 20;
     return null;
   }
 
-  function subscriptionStopLead(row) {
+  function recurrentTransferStopLead(row) {
     const amount = formatHiveAsset(roundAsset(row.amount, 3), row.symbol.toLowerCase());
     const recur = formatRecurrenceHours(row.recurrence);
     const who = "@" + row.to;
@@ -28681,7 +28681,7 @@ let CS77_FILTER_LOW_REP = 20;
     return "Stop the subscription of " + amount + " to " + who + ". No further payments.";
   }
 
-  function loadWalletSubscriptions(wallet) {
+  function loadRecurrentTransfers(wallet) {
     if (!wallet || !wallet.name) return;
     const gen = ++walletSubscriptionGen;
     const name = wallet.name;
@@ -28689,7 +28689,7 @@ let CS77_FILTER_LOW_REP = 20;
       .then(function (raw) {
         if (gen !== walletSubscriptionGen || profileState.wallet !== wallet) return;
         if (!profileRouteStill(name, "wallet")) return;
-        applySubscriptionRows(wallet, raw);
+        applyRecurrentTransferRows(wallet, raw);
         paintWalletBalanceNotes(wallet);
         paintWalletHistory();
       })
@@ -29264,7 +29264,7 @@ let CS77_FILTER_LOW_REP = 20;
             ${walletPowerDownNote(w, own)}
             ${walletHbdUnstakeNotes(w, own)}
             ${walletConversionNotes(w)}
-            ${walletSubscriptionNotes(w, own)}
+            ${walletRecurrentTransferNotes(w, own)}
           </div>
         </section>
         ${own ? walletToolsHtml(w) : ""}
@@ -29353,7 +29353,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (kind === "cancel-subscription") {
       const row = walletOpState.subscription;
-      const detail = row ? subscriptionStopLead(row).replace(/^Stop/, "Stops") : "Stops this subscription. No further payments.";
+      const detail = row ? recurrentTransferStopLead(row).replace(/^Stop/, "Stops") : "Stops this subscription. No further payments.";
       return {
         title: "Cancel subscription",
         lead: "Use hive keychain (recommended) or enter the active key of @" + user + ". " + detail,
@@ -29468,14 +29468,14 @@ let CS77_FILTER_LOW_REP = 20;
       next.push(rows[i]);
     }
     next.push(row);
-    sortSubscriptions(next);
+    sortRecurrentTransfers(next);
     wallet.subscriptions = next;
     wallet.subscriptionsLoaded = true;
     if (!wallet.subscriptionSchedules || typeof wallet.subscriptionSchedules !== "object") {
       wallet.subscriptionSchedules = Object.create(null);
     }
     const text = formatRecurrenceHours(row.recurrence);
-    if (text) wallet.subscriptionSchedules[subscriptionKey(row.to, row.pairId)] = text;
+    if (text) wallet.subscriptionSchedules[recurrentTransferKey(row.to, row.pairId)] = text;
     paintWalletBalanceNotes(wallet);
   }
 
@@ -29487,7 +29487,7 @@ let CS77_FILTER_LOW_REP = 20;
       walletPowerDownNote(wallet, own) +
       walletHbdUnstakeNotes(wallet, own) +
       walletConversionNotes(wallet) +
-      walletSubscriptionNotes(wallet, own);
+      walletRecurrentTransferNotes(wallet, own);
   }
 
   // convert pays hive later, at the median price. collateralized_convert pays
@@ -29718,7 +29718,7 @@ let CS77_FILTER_LOW_REP = 20;
       lead.textContent = hbdRow
         ? "Stop the unstake of " + formatHiveAsset(hbdRow.amount, "hbd") + ". The hbd stays staked."
         : cancelSub
-          ? subscriptionStopLead(subscription)
+          ? recurrentTransferStopLead(subscription)
           : copy.lead;
     }
     const available = $("#walletOpAvailable");
@@ -29798,9 +29798,9 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   // Amount 0 removes the matching recurrent transfer. Past payments stay paid.
-  function applyWalletSubscriptionCancel(wallet, row) {
+  function applyRecurrentTransferCancel(wallet, row) {
     if (!wallet || wallet !== profileState.wallet || !row) return;
-    hideSubscription(wallet.name, row.to, row.pairId);
+    hideRecurrentTransfer(wallet.name, row.to, row.pairId);
     forgetRecurrentAdd(wallet.name, row.to, row.pairId);
     const next = [];
     const rows = Array.isArray(wallet.subscriptions) ? wallet.subscriptions : [];
@@ -29943,7 +29943,7 @@ let CS77_FILTER_LOW_REP = 20;
           ],
         ];
       } else if (kind === "cancel-subscription") {
-        const row = findSubscription(wallet, walletOpState.subscription && walletOpState.subscription.to, walletOpState.subscription && walletOpState.subscription.pairId);
+        const row = findRecurrentTransfer(wallet, walletOpState.subscription && walletOpState.subscription.to, walletOpState.subscription && walletOpState.subscription.pairId);
         if (!row) throw new Error("That subscription is no longer active.");
         const symbol = row.symbol === "HBD" ? "HBD" : "HIVE";
         const hours = Number.isInteger(row.recurrence) && row.recurrence >= 24 ? row.recurrence : 24;
@@ -30038,7 +30038,7 @@ let CS77_FILTER_LOW_REP = 20;
       }
       if (kind === "cancel-subscription") {
         resourceGen += 1;
-        applyWalletSubscriptionCancel(profileState.wallet, savedSub);
+        applyRecurrentTransferCancel(profileState.wallet, savedSub);
         return;
       }
       currentViewKey = "";
@@ -30234,15 +30234,15 @@ let CS77_FILTER_LOW_REP = 20;
     const byKey = Object.create(null);
     const list = Array.isArray(chainRaw) ? chainRaw : [];
     for (let i = 0; i < list.length; i++) {
-      const row = parseSubscription(list[i]);
-      if (row) byKey[subscriptionKey(row.to, row.pairId)] = row;
+      const row = parseRecurrentTransfer(list[i]);
+      if (row) byKey[recurrentTransferKey(row.to, row.pairId)] = row;
     }
     function addLocal(row) {
       if (!row) return;
       const to = walletHiveName(row.to);
       const pair = Number(row.pairId);
       if (!to || !Number.isInteger(pair) || pair < 0 || pair > 255) return;
-      const key = subscriptionKey(to, pair);
+      const key = recurrentTransferKey(to, pair);
       if (!byKey[key]) byKey[key] = { to: to, pairId: pair };
     }
     const locals = wallet && Array.isArray(wallet.subscriptions) ? wallet.subscriptions : [];
@@ -33417,7 +33417,7 @@ let CS77_FILTER_LOW_REP = 20;
     profileState.walletTx = blankWalletTx();
     profileSectionHtml(walletPageHtml(wallet, isOwnAuthor(name)));
     releaseProfileSectionHold();
-    loadWalletSubscriptions(wallet);
+    loadRecurrentTransfers(wallet);
     const historyPromise = loadMoreWalletHistory();
     if (!wallet.stakeApr) {
       const loaded = await ratesPromise;
@@ -44910,7 +44910,7 @@ let CS77_FILTER_LOW_REP = 20;
       loadDelegationLists(name);
     }
     if (profileState.wallet.subscriptionsLoaded) paintWalletBalanceNotes(profileState.wallet);
-    else loadWalletSubscriptions(profileState.wallet);
+    else loadRecurrentTransfers(profileState.wallet);
     if (!profileState.wallet.stakeApr) {
       const wallet = profileState.wallet;
       HiveApi.getStakeApr()
@@ -48102,7 +48102,7 @@ let CS77_FILTER_LOW_REP = 20;
       const cancelSubBtn = e.target.closest(".wallet-subscription-cancel");
       if (cancelSubBtn && inInteractiveSurface(cancelSubBtn)) {
         e.preventDefault();
-        const row = findSubscription(
+        const row = findRecurrentTransfer(
           profileState.wallet,
           cancelSubBtn.getAttribute("data-sub-to"),
           cancelSubBtn.getAttribute("data-sub-pair")
