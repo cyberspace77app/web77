@@ -7090,6 +7090,47 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
   letter-spacing: 0;
 }
 
+/* A phone cannot hold the account, the schedule, and Edit / - on one line.
+   The fields wrap. The buttons take the next line. */
+@media (max-width: 720px) {
+  #recurrentOverlay .recurrent-table-wrap {
+    overflow-x: visible;
+  }
+
+  #recurrentOverlay .recurrent-table,
+  #recurrentOverlay .recurrent-table tbody {
+    display: block;
+  }
+
+  #recurrentOverlay .recurrent-table thead {
+    display: none;
+  }
+
+  #recurrentOverlay .recurrent-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.7rem;
+    row-gap: 0.15rem;
+    padding: 0.55rem 0 0.35rem;
+    border-top: 1px solid var(--border);
+  }
+
+  #recurrentOverlay .recurrent-table tbody td {
+    display: block;
+    flex: 0 0 auto;
+    border: 0;
+    padding: 0;
+    white-space: nowrap;
+  }
+
+  #recurrentOverlay .recurrent-table tbody td.recurrent-actions {
+    flex: 1 0 100%;
+    margin-top: 0.1rem;
+    text-align: right;
+  }
+}
+
 #createAccountOverlay .subspace-key-line {
   margin-bottom: 0.45rem;
 }
