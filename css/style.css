@@ -7014,10 +7014,30 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
 }
 
 /* A 375px card cannot hold an unwrapped @name plus the other four columns.
-   The account name shrinks. Amount, unit, schedule, and duration stay whole. */
+   The account name shrinks. Amount, unit, schedule, and duration stay whole.
+   The card is a full viewport sheet. Border, radius, and shadow reset with the other viewport-sheet rules. */
 @media (max-width: 720px) {
-  #supportersOverlay .overlay-card {
-    padding: 1.15rem 0.75rem 1rem;
+  #supportersOverlay {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 0;
+  }
+
+  #supportersOverlay .overlay-card.viewport-sheet {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding:
+      max(1.15rem, env(safe-area-inset-top, 0px))
+      max(0.75rem, env(safe-area-inset-right, 0px))
+      max(1rem, env(safe-area-inset-bottom, 0px))
+      max(0.75rem, env(safe-area-inset-left, 0px));
   }
 
   #supportersOverlay .supporter-table th,
@@ -7610,7 +7630,9 @@ body:has(#zapPayOverlay:not([hidden])),
 html:has(#lightningOverlay:not([hidden])),
 body:has(#lightningOverlay:not([hidden])),
 html:has(#editHistoryOverlay:not([hidden])),
-body:has(#editHistoryOverlay:not([hidden])) {
+body:has(#editHistoryOverlay:not([hidden])),
+html:has(#supportersOverlay:not([hidden])),
+body:has(#supportersOverlay:not([hidden])) {
   overflow: hidden;
 }
 
@@ -9777,6 +9799,7 @@ body:has(#editHistoryOverlay:not([hidden])) {
   #keyQrOverlay .overlay-card.viewport-sheet,
   #settingsKeyQrOverlay .overlay-card.viewport-sheet,
   #editHistoryOverlay .overlay-card.viewport-sheet,
+  #supportersOverlay .overlay-card.viewport-sheet,
   .vote-voters-panel.viewport-sheet {
     border: none;
     border-radius: 0;

@@ -659,6 +659,7 @@ let CS77_FILTER_LOW_REP = 20;
   const profileQrHist = { on: false, pop: false, pending: null };
   const keyQrHist = { on: false, pop: false, pending: null };
   const editPanelHist = { on: false, pop: false, pending: null };
+  const supportersHist = { on: false, pop: false, pending: null };
   let dialogHistoryList = null;
   const walletOpState = {
     kind: "",
@@ -6204,6 +6205,26 @@ let CS77_FILTER_LOW_REP = 20;
           return votersHist.on;
         },
       },
+      {
+        id: "supporters",
+        flag: "supportersPanel",
+        keys: SUPPORTERS_HISTORY_KEYS,
+        session: supportersHist,
+        isOpen: supportersDialogOpen,
+        close: closeSupportersOverlay,
+        reopen: reopenSupportersFromHistory,
+        navAlsoOpen: supportersDialogOpen,
+        shouldDismiss: supportersDialogOpen,
+        reloadForce: supportersDialogOpen,
+        routeIf: function () {
+          return supportersDialogOpen() || supportersHist.on;
+        },
+        routeStrip: true,
+        sectionIdle: true,
+        logoIf: function () {
+          return supportersHist.on;
+        },
+      },
     ];
     return dialogHistoryList;
   }
@@ -6340,6 +6361,7 @@ let CS77_FILTER_LOW_REP = 20;
     "votersDir",
   ];
   const EDIT_PANEL_HISTORY_KEYS = ["revisionsPanel", "revisionsAuthor", "revisionsPermlink"];
+  const SUPPORTERS_HISTORY_KEYS = ["supportersPanel", "supportersAccount"];
 
   function navigate(href, replace) {
     if (zapPayConfirmOpen() || Date.now() < zapSwallowUntil) return;
@@ -6522,7 +6544,7 @@ let CS77_FILTER_LOW_REP = 20;
           closeClaimTokensOverlay();
           closeRcOverlay();
           closeRecurrentTransfersOverlay();
-          closeSupportersOverlay();
+          closeSupportersOverlay({ skipHistory: true });
         }
       }
     }
@@ -6535,7 +6557,7 @@ let CS77_FILTER_LOW_REP = 20;
       closeClaimTokensOverlay();
       closeRcOverlay();
       closeRecurrentTransfersOverlay();
-      closeSupportersOverlay();
+      closeSupportersOverlay({ skipHistory: true });
       closeDialogHistoryForSection();
       closeProposalOverlay();
       closeProxyOverlay();
@@ -29051,14 +29073,33 @@ let CS77_FILTER_LOW_REP = 20;
     );
   }
 
-  function closeSupportersOverlay() {
+  function supportersDialogOpen() {
+    const ov = $("#supportersOverlay");
+    return !!(ov && !ov.hidden);
+  }
+
+  function closeSupportersOverlay(opts) {
+    const skipHistory = !!(opts && opts.skipHistory);
+    const el = $("#supportersOverlay");
+    const wasOpen = Boolean(el && !el.hidden);
     supporterGen += 1;
     stopSupporterSchedules();
-    hideDialog($("#supportersOverlay"));
+    hideDialog(el);
     const host = $("#supportersTable");
     if (host) host.replaceChildren();
     const note = $("#supportersStatus");
     if (note) note.textContent = "";
+    if (wasOpen || supportersHist.on) releasePanelHistory(supportersHist, skipHistory);
+  }
+
+  function reopenSupportersFromHistory(state) {
+    const name = walletHiveName(profileState.wallet && profileState.wallet.name);
+    const saved = state && walletHiveName(state.supportersAccount);
+    if (!name || (saved && !walletSameAccount(saved, name))) {
+      stripPanelHistory(supportersHist, SUPPORTERS_HISTORY_KEYS);
+      return;
+    }
+    openSupportersOverlay({ fromHistory: true });
   }
 
   async function loadSupporters(name) {
@@ -29106,7 +29147,8 @@ let CS77_FILTER_LOW_REP = 20;
     refreshSupporterAvatars(gen, supporters);
   }
 
-  function openSupportersOverlay() {
+  function openSupportersOverlay(opts) {
+    const fromHistory = Boolean(opts && opts.fromHistory);
     const wallet = profileState.wallet;
     const name = walletHiveName(wallet && wallet.name);
     if (!name) return;
@@ -29117,6 +29159,11 @@ let CS77_FILTER_LOW_REP = 20;
     ov.hidden = false;
     focusDialog(ov, focusFrom);
     paintSupportersDialog([], "loading");
+    writePanelHistory(
+      supportersHist,
+      { supportersPanel: true, supportersAccount: name },
+      fromHistory
+    );
     loadSupporters(name);
   }
 
@@ -47300,7 +47347,7 @@ let CS77_FILTER_LOW_REP = 20;
           closeClaimTokensOverlay();
           closeRcOverlay();
           closeRecurrentTransfersOverlay();
-          closeSupportersOverlay();
+          closeSupportersOverlay({ skipHistory: true });
         }
       }
     }
@@ -47313,7 +47360,7 @@ let CS77_FILTER_LOW_REP = 20;
       closeClaimTokensOverlay();
       closeRcOverlay();
       closeRecurrentTransfersOverlay();
-      closeSupportersOverlay();
+      closeSupportersOverlay({ skipHistory: true });
       closeDialogHistoryForSection();
       closeProposalOverlay();
       closeProxyOverlay();
