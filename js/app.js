@@ -26739,7 +26739,7 @@ let CS77_FILTER_LOW_REP = 20;
     recover_account: "account recovered",
     change_recovery_account: "change recovery account",
     changed_recovery_account: "recovery account changed",
-    recurrent_transfer: "recurrent transfer",
+    recurrent_transfer: "recurrent transfer created",
     fill_recurrent_transfer: "recurrent transfer",
     failed_recurrent_transfer: "recurrent transfer failed",
   };
@@ -27007,9 +27007,10 @@ let CS77_FILTER_LOW_REP = 20;
       push(payload.excess_collateral);
     } else if (type === "fill_recurrent_transfer" || type === "failed_recurrent_transfer") {
       push(payload.amount);
-    } else if (type === "recurrent_transfer") {
-      if (!walletRecurrentTransferCancelled(payload)) push(payload.amount);
     }
+    // A setup and an update are the same recurrent_transfer. This row does not
+    // send, so the amount stays in the detail and the side amount is omitted.
+    // The fill row is the payment.
     return parts.filter(Boolean).join(" · ");
   }
 
@@ -28545,6 +28546,8 @@ let CS77_FILTER_LOW_REP = 20;
     const bits = [];
     const pairId = walletRecurrentTransferPairId(payload);
     if (type === "recurrent_transfer" && !walletRecurrentTransferCancelled(payload)) {
+      const amount = chainAssetToLower(payload.amount);
+      if (amount) bits.push(amount);
       const recur = formatRecurrenceHours(payload.recurrence);
       if (recur) bits.push(recur);
       const n = Number(payload.executions);
