@@ -754,7 +754,19 @@ let CS77_FILTER_LOW_REP = 20;
     pending: false,
     target: "",
     amount: "",
+    // Signed-in wallet when the open page is not that account. The profile
+    // wallet on screen must not supply hive power that is not yours.
+    funds: null,
+    fundsLoading: false,
+    fundsError: false,
+    // Outgoing delegations for that same case. The wallet panel keeps
+    // delegationView for the account on screen.
+    off: null,
   };
+  let delegateFundsGen = 0;
+  let delegateFundsWait = null;
+  let delegateOffGen = 0;
+  let delegateOffPromise = null;
   let publishEdit = null;
   let publishStash = null;
   let publishDraftTimer = 0;
@@ -21557,13 +21569,15 @@ let CS77_FILTER_LOW_REP = 20;
     return `<button type="button" class="profile-more-item profile-qr-menu" role="menuitem">QR code</button>`;
   }
 
-  // Send and Support monthly sit under QR code on every profile except the
-  // signed-in account. The display font uppercases these labels.
+  // Send, Support monthly, and Delegate sit under QR code on every profile
+  // except the signed-in account. Delegate opens the delegate dialog with
+  // Delegate to set to that account. The display font uppercases these labels.
   function profilePayMenuHtml(author) {
     const name = HiveMd.escapeHtml(author);
     return (
       `<button type="button" class="profile-more-item profile-send-menu" role="menuitem" data-author="${name}">Send</button>` +
-      `<button type="button" class="profile-more-item profile-support-menu" role="menuitem" data-author="${name}">Support monthly</button>`
+      `<button type="button" class="profile-more-item profile-support-menu" role="menuitem" data-author="${name}">Support monthly</button>` +
+      `<button type="button" class="profile-more-item profile-delegate-menu" role="menuitem" data-author="${name}">Delegate</button>`
     );
   }
 
@@ -29382,9 +29396,31 @@ let CS77_FILTER_LOW_REP = 20;
     return Math.max(0, (Number(wallet.availableVests) || 0) - powering);
   }
 
+  // The wallet page reads the signed-in account already on screen. A Delegate
+  // item on another profile or a subspace must not use that page's wallet.
+  function delegateOnOwnWallet() {
+    const user = observer();
+    const open = profileState.wallet;
+    return Boolean(user && open && open.name === user);
+  }
+
+  function delegateBalanceWallet() {
+    const user = observer();
+    if (!user) return null;
+    if (delegateOnOwnWallet()) return profileState.wallet;
+    if (delegateState.funds && delegateState.funds.name === user) return delegateState.funds;
+    return null;
+  }
+
+  function delegateListSource() {
+    if (delegateOnOwnWallet()) return delegationView;
+    return delegateState.off;
+  }
+
   function outgoingHpVests(name) {
     const user = walletHiveName(name);
-    const rows = delegationView.outgoingHp || [];
+    const lists = delegateListSource();
+    const rows = (lists && lists.outgoingHp) || [];
     for (let i = 0; i < rows.length; i++) {
       if (rows[i].delegatee === user) return Number(rows[i].vests) || 0;
     }
@@ -29393,7 +29429,8 @@ let CS77_FILTER_LOW_REP = 20;
 
   function outgoingRcAmount(name) {
     const user = walletHiveName(name);
-    const rows = delegationView.outgoingRc || [];
+    const lists = delegateListSource();
+    const rows = (lists && lists.outgoingRc) || [];
     for (let i = 0; i < rows.length; i++) {
       if (rows[i].to === user) return rcToBig(rows[i].rc);
     }
@@ -29674,7 +29711,10 @@ let CS77_FILTER_LOW_REP = 20;
       delegationView.loading = false;
       delegationView.loaded = true;
       if (delegationView.open) paintDelegationPanel();
-      if (delegateState.mode === "delegate") updateDelegateHint();
+      if (delegateState.mode === "delegate") {
+        updateDelegateHint();
+        paintDelegatePlaceholderIfEmpty();
+      }
     })().finally(function () {
       if (delegationView.loadGen === gen) delegationLoadPromise = null;
     });
@@ -32962,6 +33002,17 @@ let CS77_FILTER_LOW_REP = 20;
     el.classList.toggle("is-error", Boolean(isError) && Boolean(msg));
   }
 
+  function resetDelegateFunds() {
+    delegateFundsGen += 1;
+    delegateFundsWait = null;
+    delegateOffGen += 1;
+    delegateOffPromise = null;
+    delegateState.funds = null;
+    delegateState.fundsLoading = false;
+    delegateState.fundsError = false;
+    delegateState.off = null;
+  }
+
   function closeDelegateOverlay() {
     if (ownerSignSession && ownerSignSession.source === "wallet") {
       const ov = $("#delegateOverlay");
@@ -32973,6 +33024,7 @@ let CS77_FILTER_LOW_REP = 20;
     delegateState.pending = false;
     delegateState.target = "";
     delegateState.amount = "";
+    resetDelegateFunds();
     const submit = $("#delegateSubmit");
     if (submit) {
       submit.disabled = false;
@@ -33001,15 +33053,16 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function delegateHpCapVests(target) {
-    const wallet = profileState.wallet;
+    const wallet = delegateBalanceWallet();
     if (!wallet) return 0;
     const current = target ? outgoingHpVests(target) : 0;
     return walletDelegableVests(wallet) + current;
   }
 
   function delegateRcMax(target) {
+    const lists = delegateListSource();
     const extra = HiveApi.rcDelegable
-      ? HiveApi.rcDelegable(delegationView.rcAccount, Math.floor(Date.now() / 1000))
+      ? HiveApi.rcDelegable(lists && lists.rcAccount, Math.floor(Date.now() / 1000))
       : 0n;
     const current = target ? outgoingRcAmount(target) : 0n;
     const more = typeof extra === "bigint" ? extra : rcToBig(extra);
@@ -33019,10 +33072,25 @@ let CS77_FILTER_LOW_REP = 20;
   function updateDelegateHint() {
     const hint = $("#delegateHint");
     if (!hint || delegateState.mode !== "delegate") return;
-    const wallet = profileState.wallet;
+    const wallet = delegateBalanceWallet();
+    const lists = delegateListSource();
     const target = walletHiveName($("#delegateUser") && $("#delegateUser").value);
+    const listsReady = Boolean(lists && lists.loaded);
+    if (!wallet || !listsReady) {
+      if (!delegateOnOwnWallet() && observer()) {
+        const loading = delegateState.fundsLoading || Boolean(delegateState.off && delegateState.off.loading);
+        hint.textContent = loading
+          ? "Checking balance…"
+          : delegateState.fundsError
+            ? "Could not load your balance."
+            : "";
+        return;
+      }
+      hint.textContent = "";
+      return;
+    }
     if (delegateState.asset === "rc") {
-      if (!delegationView.loaded || !delegationView.rcAccount || delegationView.outgoingRc == null) {
+      if (!lists.rcAccount || lists.outgoingRc == null) {
         hint.textContent = "";
         return;
       }
@@ -33044,7 +33112,7 @@ let CS77_FILTER_LOW_REP = 20;
       hint.innerHTML = text;
       return;
     }
-    if (!wallet || !delegationView.loaded || delegationView.outgoingHp == null) {
+    if (lists.outgoingHp == null) {
       hint.textContent = "";
       return;
     }
@@ -33077,7 +33145,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (!(rc > 0n)) return false;
       text = setDelegateRcAmount(rc, true);
     } else {
-      const wallet = profileState.wallet;
+      const wallet = delegateBalanceWallet();
       if (!wallet || !wallet.props) return false;
       const hive = roundAsset(HiveApi.vestsToHive(outgoingHpVests(target), wallet.props), 3);
       if (!(hive >= 0.001)) return false;
@@ -33122,6 +33190,10 @@ let CS77_FILTER_LOW_REP = 20;
     }
     setDelegateStatus("");
     updateDelegateHint();
+    const typed = $("#delegateAmount");
+    if (delegateState.mode === "delegate" && typed && !String(typed.value || "").trim()) {
+      applyDelegatedAmountPlaceholder();
+    }
   }
 
   function delegateDialogBusy(on) {
@@ -33140,30 +33212,177 @@ let CS77_FILTER_LOW_REP = 20;
     if (scan) scan.disabled = on;
   }
 
+  function paintDelegatePlaceholderIfEmpty() {
+    const amount = $("#delegateAmount");
+    if (!amount) return;
+    const typed = String(amount.value || "").trim();
+    if (typed && typed !== "0" && typed !== "0.000") return;
+    applyDelegatedAmountPlaceholder();
+  }
+
+  // Balances for a delegation that is not sitting on the signed-in wallet page.
+  function prepareDelegateFunds(user) {
+    const gen = ++delegateFundsGen;
+    delegateFundsWait = null;
+    if (!user || delegateOnOwnWallet()) {
+      delegateState.funds = null;
+      delegateState.fundsLoading = false;
+      delegateState.fundsError = false;
+      return;
+    }
+    if (accountStateFresh(user)) {
+      const wallet = HiveApi.walletFromAccount(accountState.account, accountState.props);
+      if (wallet && wallet.name === user) {
+        delegateState.funds = wallet;
+        delegateState.fundsLoading = false;
+        delegateState.fundsError = false;
+        if (delegateState.mode === "delegate") {
+          updateDelegateHint();
+          paintDelegatePlaceholderIfEmpty();
+        }
+        return;
+      }
+    }
+    delegateState.funds = null;
+    delegateState.fundsLoading = true;
+    delegateState.fundsError = false;
+    if (delegateState.mode === "delegate") updateDelegateHint();
+    delegateFundsWait = HiveApi.getWallet(user).then(
+      function (wallet) {
+        if (gen !== delegateFundsGen) return delegateBalanceWallet();
+        delegateState.fundsLoading = false;
+        const ov = $("#delegateOverlay");
+        if (!ov || ov.hidden || observer() !== user) return null;
+        if (wallet && wallet.name === user) {
+          delegateState.funds = wallet;
+          delegateState.fundsError = false;
+        } else {
+          delegateState.fundsError = true;
+        }
+        if (delegateState.mode === "delegate") {
+          updateDelegateHint();
+          paintDelegatePlaceholderIfEmpty();
+        }
+        return delegateBalanceWallet();
+      },
+      function () {
+        if (gen !== delegateFundsGen) return null;
+        delegateState.fundsLoading = false;
+        delegateState.fundsError = true;
+        const ov = $("#delegateOverlay");
+        if (ov && !ov.hidden && observer() === user && delegateState.mode === "delegate") updateDelegateHint();
+        return null;
+      }
+    );
+  }
+
+  function loadDelegateOffLists(name) {
+    const user = walletHiveName(name);
+    if (!user) return Promise.resolve(false);
+    const current = delegateState.off;
+    if (delegateOffPromise && current && current.loading && current.account === user) {
+      return delegateOffPromise;
+    }
+    const gen = ++delegateOffGen;
+    delegateState.off = {
+      account: user,
+      loading: true,
+      loaded: false,
+      hasError: false,
+      outgoingHp: null,
+      outgoingRc: null,
+      hpTruncated: false,
+      rcTruncated: false,
+      rcAccount: null,
+      errors: {},
+    };
+    if (delegateState.mode === "delegate") updateDelegateHint();
+    delegateOffPromise = (async function () {
+      const [hpOut, rcOut, rcAccount] = await Promise.allSettled([
+        HiveApi.getOutgoingVestingDelegations(user),
+        HiveApi.getOutgoingRcDelegations(user),
+        HiveApi.findRcAccount(user),
+      ]);
+      if (gen !== delegateOffGen || !delegateState.off || delegateState.off.account !== user) return false;
+      const off = delegateState.off;
+      const errors = {};
+      if (hpOut.status === "fulfilled") {
+        off.outgoingHp = (hpOut.value && hpOut.value.rows) || [];
+        off.hpTruncated = Boolean(hpOut.value && hpOut.value.truncated);
+      } else {
+        off.outgoingHp = null;
+        errors.outgoingHp = "Outgoing hive power could not be loaded.";
+      }
+      if (rcOut.status === "fulfilled") {
+        off.outgoingRc = (rcOut.value && rcOut.value.rows) || [];
+        off.rcTruncated = Boolean(rcOut.value && rcOut.value.truncated);
+      } else {
+        off.outgoingRc = null;
+        errors.outgoingRc = "Outgoing resource credits could not be loaded.";
+      }
+      if (rcAccount.status === "fulfilled" && rcAccount.value) off.rcAccount = rcAccount.value;
+      else off.rcAccount = null;
+      off.errors = errors;
+      off.hasError = Boolean(errors.outgoingHp || errors.outgoingRc);
+      off.loading = false;
+      off.loaded = true;
+      if (delegateState.mode === "delegate") {
+        updateDelegateHint();
+        paintDelegatePlaceholderIfEmpty();
+      }
+      return !off.hasError;
+    })().finally(function () {
+      if (delegateOffGen === gen) delegateOffPromise = null;
+    });
+    return delegateOffPromise;
+  }
+
+  async function ensureDelegateWallet(user) {
+    const open = delegateBalanceWallet();
+    if (open && open.name === user) return open;
+    if (delegateOnOwnWallet()) return null;
+    if (!delegateState.fundsLoading) prepareDelegateFunds(user);
+    if (delegateFundsWait) {
+      try {
+        await delegateFundsWait;
+      } catch (err) {
+        /* prepareDelegateFunds records the failure */
+      }
+    }
+    if (delegateState.mode !== "delegate" || observer() !== user) return null;
+    const wallet = delegateBalanceWallet();
+    return wallet && wallet.name === user ? wallet : null;
+  }
+
   function openDelegateDialog(prefill) {
-    if (!isOwnAuthor(profileState.author)) return;
     const user = observer();
-    if (!user) {
+    const target = prefill ? walletHiveName(prefill.account) : "";
+    const own = Boolean(user && delegateOnOwnWallet());
+    // A guest can open the dialog when a recipient is already known. Confirm
+    // asks them to log in. The wallet-page button still needs that wallet.
+    if (!user && !target) {
       openLogin();
       return;
     }
+    if (prefill && !target) return;
+    if (!target && !own) return;
     if (ownerSignOpen() || delegateState.pending) return;
-    const target = prefill ? walletHiveName(prefill.account) : "";
-    if (prefill && (!target || target === user)) return;
+    if (target && user && target === user) return;
+    const menuOpen = Boolean(prefill && prefill.menu);
     const kind = prefill && prefill.asset === "rc" ? "rc" : "hp";
     delegateState.mode = "delegate";
     delegateState.pending = false;
     delegateState.target = target;
-    delegateState.amount = prefill ? "0" : "";
+    delegateState.amount = prefill && !menuOpen ? "0" : "";
     const title = $("#delegateTitle");
     if (title) title.textContent = "Delegate";
     showDelegateForm(true);
-    setDelegateAsset(kind);
     const userInput = $("#delegateUser");
     if (userInput) userInput.value = target;
+    setDelegateAsset(kind);
     const amountInput = $("#delegateAmount");
-    if (amountInput) amountInput.value = prefill ? "0" : "";
-    if (prefill) applyDelegatedAmountPlaceholder();
+    if (amountInput) amountInput.value = prefill && !menuOpen ? "0" : "";
+    if (prefill && !menuOpen) applyDelegatedAmountPlaceholder();
     updateDelegateHint();
     const submit = $("#delegateSubmit");
     if (submit) {
@@ -33175,10 +33394,10 @@ let CS77_FILTER_LOW_REP = 20;
     const focusFrom = document.activeElement;
     const ov = $("#delegateOverlay");
     if (ov) ov.hidden = false;
-    const focusEl = prefill ? amountInput : userInput;
+    const focusEl = target ? amountInput : userInput;
     if (focusEl && !isMobileViewport()) {
       focusEl.focus();
-      if (prefill && amountInput && typeof amountInput.setSelectionRange === "function") {
+      if (prefill && !menuOpen && amountInput && typeof amountInput.setSelectionRange === "function") {
         const end = amountInput.value.length;
         try {
           amountInput.setSelectionRange(end, end);
@@ -33188,10 +33407,28 @@ let CS77_FILTER_LOW_REP = 20;
       }
     }
     if (ov) focusDialog(ov, focusFrom);
-    if (!delegationView.loaded || delegationView.hasError) loadDelegationLists(user);
+    if (!user) return;
+    prepareDelegateFunds(user);
+    if (own) {
+      if (!delegationView.loaded || delegationView.hasError || delegationView.account !== user) {
+        loadDelegationLists(user);
+      }
+    } else {
+      loadDelegateOffLists(user);
+    }
   }
 
   async function ensureDelegationLoaded(name) {
+    if (!delegateOnOwnWallet()) {
+      const off = delegateState.off;
+      if (!off || off.account !== name || !off.loaded || off.hasError || off.loading) {
+        await loadDelegateOffLists(name);
+      }
+      const ready = delegateState.off;
+      return Boolean(
+        delegateBalanceWallet() && ready && ready.account === name && ready.loaded
+      );
+    }
     if (
       delegationView.account !== name ||
       !delegationView.loaded ||
@@ -33262,7 +33499,8 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function applyHpDelegation(wallet, delegatee, prevVests, nextVests) {
-    if (!wallet || wallet !== profileState.wallet) return;
+    if (!wallet || wallet.name !== observer()) return;
+    const ownPage = wallet === profileState.wallet;
     const prev = Number(prevVests) || 0;
     const next = Number(nextVests) || 0;
     const delta = next - prev;
@@ -33274,6 +33512,9 @@ let CS77_FILTER_LOW_REP = 20;
     const vestsStr = formatChainAmount(wallet.delegatedVests, "VESTS", 6);
     const accounts = walletAccounts(wallet);
     for (let i = 0; i < accounts.length; i++) accounts[i].delegated_vesting_shares = vestsStr;
+    // Another profile's wallet table stays as it is. accountState still
+    // follows the signed-in account through walletAccounts.
+    if (!ownPage) return;
     paintWalletBalanceAmounts(wallet);
     if (accountState.user === wallet.name) syncOwnProfileBanner();
     const name = walletHiveName(delegatee);
@@ -33291,6 +33532,7 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function applyRcDelegation(delegatee, prevRc, nextRc) {
+    if (!delegateOnOwnWallet()) return;
     const prev = rcToBig(prevRc);
     const next = rcToBig(nextRc);
     const delta = next - prev;
@@ -33328,16 +33570,21 @@ let CS77_FILTER_LOW_REP = 20;
   async function fillDelegateMax() {
     if (delegateState.mode !== "delegate" || delegateState.pending) return;
     const user = observer();
-    const wallet = profileState.wallet;
-    if (!user || !wallet || !isOwnAuthor(wallet.name)) return;
+    if (!user) {
+      openLogin();
+      return;
+    }
+    const wallet = await ensureDelegateWallet(user);
+    if (!wallet || delegateState.mode !== "delegate") return;
     setDelegateStatus("");
     const ready = await ensureDelegationLoaded(user);
     if (!ready || delegateState.mode !== "delegate") return;
+    const lists = delegateListSource();
     const target = walletHiveName($("#delegateUser") && $("#delegateUser").value);
     const input = $("#delegateAmount");
-    if (!input) return;
+    if (!input || !lists) return;
     if (delegateState.asset === "rc") {
-      if (delegationView.outgoingRc == null || !delegationView.rcAccount) {
+      if (lists.outgoingRc == null || !lists.rcAccount) {
         setDelegateStatus("Resource credits could not be loaded.", true);
         return;
       }
@@ -33345,7 +33592,7 @@ let CS77_FILTER_LOW_REP = 20;
       updateDelegateHint();
       return;
     } else {
-      if (delegationView.outgoingHp == null) {
+      if (lists.outgoingHp == null) {
         setDelegateStatus("Hive power delegations could not be loaded.", true);
         return;
       }
@@ -33358,9 +33605,25 @@ let CS77_FILTER_LOW_REP = 20;
   async function submitDelegate() {
     if (delegateState.pending || ownerSignOpen()) return;
     const user = observer();
-    const wallet = profileState.wallet;
-    if (!user || !wallet || !isOwnAuthor(wallet.name) || wallet.name !== user) return;
+    if (!user) {
+      openLogin();
+      return;
+    }
     if (delegateState.mode !== "delegate") return;
+    let wallet = delegateBalanceWallet();
+    if (!wallet || wallet.name !== user) {
+      delegateDialogBusy(true);
+      setDelegateStatus("Checking balance…", false);
+      wallet = await ensureDelegateWallet(user);
+      if (delegateState.mode !== "delegate" || observer() !== user) return;
+      if (!wallet) {
+        delegateDialogBusy(false);
+        setDelegateStatus("Could not load your balance.", true);
+        return;
+      }
+      delegateDialogBusy(false);
+      updateDelegateHint();
+    }
     const target = walletHiveName($("#delegateUser") && $("#delegateUser").value);
     if (!target) {
       setDelegateStatus("Enter a hive username.", true);
@@ -33386,6 +33649,7 @@ let CS77_FILTER_LOW_REP = 20;
       return;
     }
     const asset = delegateState.asset;
+    const lists = delegateListSource();
     let operations;
     let removing = false;
     let prevVests = 0;
@@ -33394,12 +33658,12 @@ let CS77_FILTER_LOW_REP = 20;
     let nextRc = 0n;
     let detail = "";
     if (asset === "hp") {
-      if (delegationView.outgoingHp == null) {
+      if (!lists || lists.outgoingHp == null) {
         delegateDialogBusy(false);
         setDelegateStatus("Outgoing hive power could not be loaded.", true);
         return;
       }
-      if (delegationView.hpTruncated && outgoingHpVests(target) <= 0) {
+      if (lists.hpTruncated && outgoingHpVests(target) <= 0) {
         delegateDialogBusy(false);
         setDelegateStatus("Not all outgoing delegations were loaded, so this account cannot be updated yet.", true);
         return;
@@ -33455,12 +33719,12 @@ let CS77_FILTER_LOW_REP = 20;
         operations = [hpDelegateOp(user, target, nextVests)];
       }
     } else {
-      if (delegationView.outgoingRc == null || !delegationView.rcAccount) {
+      if (!lists || lists.outgoingRc == null || !lists.rcAccount) {
         delegateDialogBusy(false);
         setDelegateStatus("Resource credits could not be loaded.", true);
         return;
       }
-      if (delegationView.rcTruncated && outgoingRcAmount(target) <= 0n) {
+      if (lists.rcTruncated && outgoingRcAmount(target) <= 0n) {
         delegateDialogBusy(false);
         setDelegateStatus("Not all outgoing delegations were loaded, so this account cannot be updated yet.", true);
         return;
@@ -33516,7 +33780,13 @@ let CS77_FILTER_LOW_REP = 20;
       setDelegateStatus((err && err.message) || "Could not look up that account.", true);
       return;
     }
-    if (delegateState.mode !== "delegate" || observer() !== user || !isOwnAuthor(profileState.author)) {
+    const delegateDialog = $("#delegateOverlay");
+    if (
+      delegateState.mode !== "delegate" ||
+      observer() !== user ||
+      !delegateDialog ||
+      delegateDialog.hidden
+    ) {
       delegateDialogBusy(false);
       return;
     }
@@ -33545,7 +33815,7 @@ let CS77_FILTER_LOW_REP = 20;
       closeDelegateOverlay();
       if (asset === "hp") {
         resourceGen += 1;
-        applyHpDelegation(profileState.wallet, target, prevVests, nextVests);
+        applyHpDelegation(wallet, target, prevVests, nextVests);
       } else {
         applyRcDelegation(target, prevRc, nextRc);
       }
@@ -34720,8 +34990,9 @@ let CS77_FILTER_LOW_REP = 20;
     const edit = communityCanEdit(info)
       ? `<a class="profile-more-item" role="menuitem" href="${HiveMd.escapeHtml(communityHref(id, "edit"))}">Edit</a>`
       : "";
-    // Send goes to the subspace owner account, not an admin. The owner's own
-    // session hides it, the same way a profile hides Send on itself.
+    // Send, Support monthly, and Delegate go to the subspace owner account,
+    // not an admin. The owner's own session hides them, the same way a profile
+    // hides those items on itself.
     const pay = owner && !isOwnAuthor(owner) ? profilePayMenuHtml(owner) : "";
     return `
       <div class="profile-more">
@@ -48977,6 +49248,14 @@ let CS77_FILTER_LOW_REP = 20;
           const author = profileSupportItem.getAttribute("data-author") || "";
           closeProfileMore();
           openSendOverlay("hive", { to: author, recurrent: true });
+          return;
+        }
+        const profileDelegateItem = profileMoreEl.closest(".profile-delegate-menu");
+        if (profileDelegateItem) {
+          e.preventDefault();
+          const author = profileDelegateItem.getAttribute("data-author") || "";
+          closeProfileMore();
+          openDelegateDialog({ account: author, menu: true });
           return;
         }
         const profileMuteBtn = profileMoreEl.closest(".profile-mute-btn");
