@@ -1257,15 +1257,20 @@
     "@@000000037": "VESTS",
   };
 
-  function walletHistoryMask() {
+  function historyOpMask(ids) {
+    const list = ids && ids.length ? ids : WALLET_HISTORY_OP_IDS;
     let low = 0n;
     let high = 0n;
-    for (let i = 0; i < WALLET_HISTORY_OP_IDS.length; i++) {
-      const id = WALLET_HISTORY_OP_IDS[i];
+    for (let i = 0; i < list.length; i++) {
+      const id = list[i];
       if (id < 64) low |= 1n << BigInt(id);
       else high |= 1n << BigInt(id - 64);
     }
     return { low: low, high: high };
+  }
+
+  function walletHistoryMask() {
+    return historyOpMask(WALLET_HISTORY_OP_IDS);
   }
 
   function legacyAsset(val) {
@@ -1346,12 +1351,12 @@
     return out;
   }
 
-  async function getWalletHistory(account, start, limit) {
+  async function getAccountHistory(account, start, limit, opIds) {
     const name = accountName(account);
     if (!name) return [];
     const from = start == null ? -1 : start;
     const lim = Math.min(Math.max(limit || 100, 1), 1000);
-    const mask = walletHistoryMask();
+    const mask = historyOpMask(opIds);
     const result = await hiveRpc("account_history_api.get_account_history", {
       account: name,
       start: from,
@@ -1360,6 +1365,10 @@
       operation_filter_high: mask.high,
     });
     return historyRows(result);
+  }
+
+  async function getWalletHistory(account, start, limit) {
+    return getAccountHistory(account, start, limit, WALLET_HISTORY_OP_IDS);
   }
 
   async function getSavingsWithdrawFrom(account) {
@@ -2341,6 +2350,7 @@
     getStakeApr,
     getCommentRevisions,
     getWalletHistory,
+    getAccountHistory,
     getSavingsWithdrawFrom,
     getConversionRequests,
     getCollateralizedConversionRequests,

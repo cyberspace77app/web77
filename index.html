@@ -31,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.23.25">
+  <link rel="stylesheet" href="/css/style.css?v=0.23.34">
 </head>
 <body>
   <div class="bg-hex bg-hex-bl" aria-hidden="true"></div>
@@ -505,6 +505,29 @@
       <div class="overlay-actions">
         <button type="button" class="btn-primary" id="zapPayYes">Yes</button>
         <button type="button" class="btn-ghost" id="zapPayNo">No</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="recurrentOverlay" hidden>
+    <div class="panel overlay-card dialog-card" role="dialog" aria-modal="true" aria-labelledby="recurrentTitle">
+      <h2 id="recurrentTitle">Recurrent transfers</h2>
+      <p class="dialog-hint" id="recurrentStatus" role="status"></p>
+      <div id="recurrentTable"></div>
+      <div class="overlay-actions">
+        <button type="button" class="btn-ghost" id="recurrentClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="supportersOverlay" hidden>
+    <div class="panel overlay-card dialog-card" role="dialog" aria-modal="true" aria-labelledby="supportersTitle">
+      <h2 id="supportersTitle">Supporters</h2>
+      <p class="dialog-hint">Received recurrent transfers from the last 30 days.</p>
+      <p class="dialog-hint" id="supportersStatus" role="status"></p>
+      <div id="supportersTable"></div>
+      <div class="overlay-actions">
+        <button type="button" class="btn-ghost" id="supportersClose">Close</button>
       </div>
     </div>
   </div>
@@ -1150,11 +1173,11 @@
     <span id="errorText"></span>
   </div>
 
-  <script src="/js/api.js?v=0.23.1"></script>
+  <script src="/js/api.js?v=0.23.2"></script>
   <script src="/js/md.js?v=0.23.16"></script>
   <script src="/js/auth.js?v=0.23.9"></script>
   <script src="/js/chain-queue.js?v=0.23.1"></script>
   <script src="/js/blacklist.js?v=0.23.0"></script>
-  <script src="/js/app.js?v=0.23.47"></script>
+  <script src="/js/app.js?v=0.23.56"></script>
 </body>
 </html>

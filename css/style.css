@@ -5426,6 +5426,38 @@ button.wallet-rc-link:focus-visible {
   outline-offset: 2px;
 }
 
+button.wallet-tool-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--gray);
+  cursor: pointer;
+  text-align: left;
+}
+
+button.wallet-tool-link:hover,
+button.wallet-tool-link:focus-visible {
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
+}
+
+button.wallet-tool-link:focus-visible {
+  outline: 1px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+p.wallet-subs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.35rem;
+}
+
+p.wallet-subs .wallet-tool-link {
+  white-space: nowrap;
+}
+
 .wallet-tools-line {
   display: flex;
   flex-wrap: wrap;
@@ -5729,8 +5761,7 @@ a.wallet-tools-keys {
 }
 
 .wallet-powerdown-note,
-.wallet-hbd-unstake-note,
-.wallet-subscription-note {
+.wallet-hbd-unstake-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5738,21 +5769,13 @@ a.wallet-tools-keys {
 }
 
 .wallet-powerdown-cancel,
-.wallet-hbd-unstake-cancel,
-.wallet-subscription-cancel {
+.wallet-hbd-unstake-cancel {
   flex: 0 0 auto;
-}
-
-.wallet-subscription-cancel {
-  padding-left: 0.65rem;
-  padding-right: 0.65rem;
-  letter-spacing: 0;
 }
 
 .wallet-powerdown,
 .wallet-hbd-unstake,
-.wallet-conversion,
-.wallet-subscription {
+.wallet-conversion {
   display: inline-block;
   position: relative;
   max-width: 100%;
@@ -5761,8 +5784,7 @@ a.wallet-tools-keys {
 
 .wallet-powerdown:focus-visible,
 .wallet-hbd-unstake:focus-visible,
-.wallet-conversion:focus-visible,
-.wallet-subscription:focus-visible {
+.wallet-conversion:focus-visible {
   outline: 1px solid var(--gray);
   outline-offset: 3px;
   border-radius: 2px;
@@ -5770,8 +5792,7 @@ a.wallet-tools-keys {
 
 .wallet-powerdown .session-stat-tip,
 .wallet-hbd-unstake .session-stat-tip,
-.wallet-conversion .session-stat-tip,
-.wallet-subscription .session-stat-tip {
+.wallet-conversion .session-stat-tip {
   left: 0;
   right: auto;
   z-index: 8;
@@ -5805,21 +5826,9 @@ a.wallet-tools-keys {
 .wallet-hbd-unstake:focus-visible .session-stat-tip,
 .wallet-conversion:hover .session-stat-tip,
 .wallet-conversion:focus .session-stat-tip,
-.wallet-conversion:focus-visible .session-stat-tip,
-.wallet-subscription:hover .session-stat-tip,
-.wallet-subscription:focus .session-stat-tip,
-.wallet-subscription:focus-visible .session-stat-tip,
-.wallet-subscription:focus-within .session-stat-tip {
+.wallet-conversion:focus-visible .session-stat-tip {
   opacity: 1;
   visibility: visible;
-}
-
-.wallet-subscription .session-stat-tip {
-  overflow-wrap: anywhere;
-}
-
-.wallet-subscription .wallet-powerdown-line {
-  grid-template-columns: 6.4rem minmax(0, 1fr);
 }
 
 .wallet-section:has(.wallet-powerdown:hover),
@@ -5830,11 +5839,7 @@ a.wallet-tools-keys {
 .wallet-section:has(.wallet-hbd-unstake:focus-visible),
 .wallet-section:has(.wallet-conversion:hover),
 .wallet-section:has(.wallet-conversion:focus),
-.wallet-section:has(.wallet-conversion:focus-visible),
-.wallet-section:has(.wallet-subscription:hover),
-.wallet-section:has(.wallet-subscription:focus),
-.wallet-section:has(.wallet-subscription:focus-visible),
-.wallet-section:has(.wallet-subscription:focus-within) {
+.wallet-section:has(.wallet-conversion:focus-visible) {
   position: relative;
   z-index: 8;
 }
@@ -6907,6 +6912,162 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
 #rcOverlay .rc-cost-table td:last-child,
 #rcOverlay .rc-cost-table th:last-child {
   padding-right: 0;
+}
+
+#recurrentStatus:empty,
+#supportersStatus:empty {
+  display: none;
+}
+
+#recurrentOverlay .overlay-card,
+#supportersOverlay .overlay-card {
+  width: min(44rem, 100%);
+  margin-bottom: 0;
+  max-height: calc(100dvh - 3rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#recurrentOverlay .recurrent-table-wrap,
+#supportersOverlay .recurrent-table-wrap {
+  overflow-x: auto;
+}
+
+#recurrentOverlay .recurrent-table,
+#supportersOverlay .supporter-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+#recurrentOverlay .recurrent-table th,
+#supportersOverlay .supporter-table th {
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--gray);
+  text-align: left;
+  text-transform: capitalize;
+  padding: 0 0.75rem 0.45rem 0;
+}
+
+#recurrentOverlay .recurrent-table td,
+#supportersOverlay .supporter-table td {
+  padding: 0.48rem 0.75rem 0.48rem 0;
+  border-top: 1px solid var(--border);
+  vertical-align: baseline;
+  color: var(--gray);
+}
+
+#recurrentOverlay .recurrent-table td.recurrent-num,
+#recurrentOverlay .recurrent-table td.recurrent-unit,
+#supportersOverlay .supporter-table td.recurrent-num,
+#supportersOverlay .supporter-table td.recurrent-unit {
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#recurrentOverlay .recurrent-table td:last-child,
+#recurrentOverlay .recurrent-table th:last-child,
+#supportersOverlay .supporter-table td:last-child,
+#supportersOverlay .supporter-table th:last-child {
+  padding-right: 0;
+}
+
+#supportersOverlay .supporter-table {
+  margin-bottom: 0.7rem;
+}
+
+#supportersOverlay .supporter-totals {
+  margin: 0 0 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--gray);
+}
+
+#supportersOverlay .supporter-totals .recurrent-num,
+#supportersOverlay .supporter-totals .recurrent-unit {
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
+  font-variant-numeric: tabular-nums;
+}
+
+#supportersOverlay .supporter-account {
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+#supportersOverlay .author-link:focus-visible,
+#supportersOverlay .author-link:focus-visible .author-name {
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
+}
+
+#supportersOverlay .author-link:focus-visible {
+  outline: 1px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+/* A 375px card cannot hold an unwrapped @name plus the other four columns.
+   The account name shrinks. Amount, unit, schedule, and duration stay whole. */
+@media (max-width: 720px) {
+  #supportersOverlay .overlay-card {
+    padding: 1.15rem 0.75rem 1rem;
+  }
+
+  #supportersOverlay .supporter-table th,
+  #supportersOverlay .supporter-table td {
+    padding-right: 0.45rem;
+  }
+
+  #supportersOverlay .supporter-table th:not(:first-child),
+  #supportersOverlay .supporter-table td:not(:first-child) {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  #supportersOverlay .supporter-account {
+    width: 100%;
+    max-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  #supportersOverlay .supporter-account .author-link {
+    display: flex;
+    max-width: 100%;
+    min-width: 0;
+    flex-shrink: 1;
+    gap: 0.35rem;
+  }
+
+  #supportersOverlay .supporter-account .author-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+}
+
+#recurrentOverlay .recurrent-actions {
+  position: relative;
+  white-space: nowrap;
+  text-align: right;
+}
+
+#recurrentOverlay .wallet-subscription-edit {
+  margin-right: 0.35rem;
+}
+
+#recurrentOverlay .wallet-subscription-cancel {
+  padding-left: 0.55rem;
+  padding-right: 0.55rem;
+  letter-spacing: 0;
 }
 
 #createAccountOverlay .subspace-key-line {

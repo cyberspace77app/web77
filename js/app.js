@@ -6521,6 +6521,8 @@ let CS77_FILTER_LOW_REP = 20;
           closeCreateAccountOverlay();
           closeClaimTokensOverlay();
           closeRcOverlay();
+          closeRecurrentTransfersOverlay();
+          closeSupportersOverlay();
         }
       }
     }
@@ -6532,6 +6534,8 @@ let CS77_FILTER_LOW_REP = 20;
       closeCreateAccountOverlay();
       closeClaimTokensOverlay();
       closeRcOverlay();
+      closeRecurrentTransfersOverlay();
+      closeSupportersOverlay();
       closeDialogHistoryForSection();
       closeProposalOverlay();
       closeProxyOverlay();
@@ -8545,6 +8549,16 @@ let CS77_FILTER_LOW_REP = 20;
     const walletOv = $("#walletOverlay");
     if (walletOv && !walletOv.hidden) {
       closeWalletOverlay();
+      return;
+    }
+    const supportersOv = $("#supportersOverlay");
+    if (supportersOv && !supportersOv.hidden) {
+      closeSupportersOverlay();
+      return;
+    }
+    const recurrentOv = $("#recurrentOverlay");
+    if (recurrentOv && !recurrentOv.hidden) {
+      closeRecurrentTransfersOverlay();
       return;
     }
     if (nodeOverlayOpen()) {
@@ -26687,9 +26701,9 @@ let CS77_FILTER_LOW_REP = 20;
     recover_account: "account recovered",
     change_recovery_account: "change recovery account",
     changed_recovery_account: "recovery account changed",
-    recurrent_transfer: "subscription",
+    recurrent_transfer: "recurrent transfer",
     fill_recurrent_transfer: "recurrent transfer",
-    failed_recurrent_transfer: "subscription failed",
+    failed_recurrent_transfer: "recurrent transfer failed",
   };
 
   const WALLET_ORDER_FIELDS = {
@@ -26900,8 +26914,8 @@ let CS77_FILTER_LOW_REP = 20;
       const unit = walletSavingsUnit(source && source.amount);
       return unit ? "cancel unstake " + unit : WALLET_TX_TYPES[type];
     }
-    if (type === "recurrent_transfer" && walletRecurrentTransferCancelled(payload)) return "cancel subscription";
-    if (type === "failed_recurrent_transfer" && walletRecurrentTransferRemoved(payload)) return "subscription removed";
+    if (type === "recurrent_transfer" && walletRecurrentTransferCancelled(payload)) return "cancel recurrent transfer";
+    if (type === "failed_recurrent_transfer" && walletRecurrentTransferRemoved(payload)) return "recurrent transfer removed";
     return WALLET_TX_TYPES[type] || "";
   }
 
@@ -28627,65 +28641,407 @@ let CS77_FILTER_LOW_REP = 20;
     wallet.subscriptionSchedules = schedules;
   }
 
-  function recurrentTransferNextText(trigger) {
-    const ms = parseCreatedTs(trigger);
-    if (!Number.isFinite(ms)) return "";
-    if (ms < Date.UTC(2016, 0, 1) || ms >= Date.UTC(2030, 0, 1)) return "";
-    if (ms <= Date.now()) return "due now";
-    return formatCreatedUtc(trigger);
+  function recurrentRemainingLabel(n) {
+    const v = Math.floor(Number(n) || 0);
+    return v === 1 ? "1 left" : v + " left";
   }
 
-  function recurrentTransferTipRows(row) {
-    const rows = [
-      ["amount", formatHiveAsset(roundAsset(row.amount, 3), row.symbol.toLowerCase())],
-      ["repeats", formatRecurrenceHours(row.recurrence) || String(row.recurrence) + " hours"],
-      ["remaining", formatPaymentCount(row.remaining)],
-    ];
-    const next = recurrentTransferNextText(row.trigger);
-    if (next) rows.push(["next", next]);
-    if (row.memo) rows.push(["memo", row.memo]);
-    if (row.failures > 0) rows.push(["missed", formatPaymentCount(row.failures)]);
-    if (row.pairId > 0) rows.push(["pair", String(row.pairId)]);
-    return rows;
-  }
-
-  function walletRecurrentTransferNote(row, own, index) {
-    const tipId = "walletRecurrentTransferTip-" + index;
-    const text = "Recurrent transfer to " + walletAccountHtml(row.to) + ".";
-    const body =
-      '<span class="wallet-subscription" tabindex="0" aria-describedby="' +
-      tipId +
-      '">' +
-      text +
-      walletScheduleTip(recurrentTransferTipRows(row), tipId) +
-      "</span>";
-    const cancel = own
-      ? '<button type="button" class="btn-ghost btn-compact wallet-subscription-cancel" data-sub-to="' +
-        HiveMd.escapeHtml(row.to) +
-        '" data-sub-pair="' +
-        row.pairId +
-        '" aria-label="Cancel subscription">×</button>'
-      : "";
+  function recurrentTransferTableHtml(rows, own) {
+    const body = rows
+      .map(function (row) {
+        const schedule = formatRecurrenceHours(row.recurrence) || String(row.recurrence) + " hours";
+        const unit = row.symbol === "HBD" ? "hbd" : "hive";
+        const who = HiveMd.escapeHtml(row.to);
+        const actions = own
+          ? '<td class="recurrent-actions">' +
+            '<button type="button" class="btn-ghost btn-compact wallet-subscription-edit" data-sub-to="' +
+            who +
+            '" data-sub-pair="' +
+            row.pairId +
+            '" aria-label="Edit recurrent transfer to @' +
+            who +
+            '">Edit</button>' +
+            '<button type="button" class="btn-ghost btn-compact wallet-subscription-cancel" data-sub-to="' +
+            who +
+            '" data-sub-pair="' +
+            row.pairId +
+            '" aria-label="Cancel subscription">×</button>' +
+            "</td>"
+          : "";
+        return (
+          "<tr>" +
+          "<td>" +
+          walletAccountHtml(row.to) +
+          "</td>" +
+          '<td class="recurrent-num">' +
+          HiveMd.escapeHtml(formatAssetNumber(roundAsset(row.amount, 3))) +
+          "</td>" +
+          '<td class="recurrent-unit">' +
+          unit +
+          "</td>" +
+          "<td>" +
+          HiveMd.escapeHtml(schedule) +
+          "</td>" +
+          '<td class="recurrent-num">' +
+          HiveMd.escapeHtml(recurrentRemainingLabel(row.remaining)) +
+          "</td>" +
+          actions +
+          "</tr>"
+        );
+      })
+      .join("");
+    const actionHead = own ? '<th class="recurrent-actions"><span class="sr-only">actions</span></th>' : "";
     return (
-      '<p class="wallet-note wallet-subscription-note" data-sub-to="' +
-      HiveMd.escapeHtml(row.to) +
-      '" data-sub-pair="' +
-      row.pairId +
-      '">' +
+      '<div class="recurrent-table-wrap"><table class="recurrent-table"><thead><tr>' +
+      "<th>to</th><th>amount</th><th>unit</th><th>schedule</th><th>duration</th>" +
+      actionHead +
+      "</tr></thead><tbody>" +
       body +
-      cancel +
-      "</p>"
+      "</tbody></table></div>"
     );
   }
 
-  function walletRecurrentTransferNotes(wallet, own) {
+  function paintRecurrentTransferDialog(wallet, status) {
+    const ov = $("#recurrentOverlay");
+    if (!ov || ov.hidden) return;
+    const host = $("#recurrentTable");
+    const note = $("#recurrentStatus");
     const rows = wallet && Array.isArray(wallet.subscriptions) ? wallet.subscriptions : [];
-    if (!rows.length) return "";
-    return rows
-      .map(function (row, index) {
-        return walletRecurrentTransferNote(row, own, index);
+    if (!rows.length) {
+      if (host) host.replaceChildren();
+      if (note) {
+        note.textContent =
+          status === "loading"
+            ? "Loading recurrent transfers\u2026"
+            : status === "error"
+              ? "Could not load recurrent transfers."
+              : "No recurrent transfers.";
+      }
+      return;
+    }
+    if (note) note.textContent = status === "error" ? "Could not load recurrent transfers." : "";
+    if (host) host.innerHTML = recurrentTransferTableHtml(rows, isOwnAuthor(wallet && wallet.name));
+  }
+
+  function closeRecurrentTransfersOverlay() {
+    walletSubscriptionGen += 1;
+    hideDialog($("#recurrentOverlay"));
+    const host = $("#recurrentTable");
+    if (host) host.replaceChildren();
+    const note = $("#recurrentStatus");
+    if (note) note.textContent = "";
+  }
+
+  function openRecurrentTransfersOverlay() {
+    const wallet = profileState.wallet;
+    if (!wallet || !wallet.name) return;
+    const ov = $("#recurrentOverlay");
+    if (!ov) return;
+    closeSupportersOverlay();
+    const focusFrom = document.activeElement;
+    ov.hidden = false;
+    focusDialog(ov, focusFrom);
+    paintRecurrentTransferDialog(wallet, wallet.subscriptionsLoaded ? "" : "loading");
+    loadRecurrentTransfers(wallet);
+  }
+
+  // A monthly transfer is 720 hours. The list is the payments from that span.
+  const SUPPORTER_WINDOW_MS = 720 * 60 * 60 * 1000;
+  const SUPPORTER_HISTORY_PAGE = 1000;
+  const SUPPORTER_HISTORY_MAX_PAGES = 20;
+  let supporterGen = 0;
+
+  function supporterScheduleHours(times) {
+    if (!times || times.length < 2) return null;
+    const gaps = [];
+    for (let i = 1; i < times.length; i++) {
+      const hours = (times[i] - times[i - 1]) / 3600000;
+      if (!(hours >= 20)) continue;
+      gaps.push(hours);
+    }
+    if (!gaps.length) return null;
+    gaps.sort(function (a, b) {
+      return a - b;
+    });
+    let hours = Math.round(gaps[Math.floor((gaps.length - 1) / 2)]);
+    if (hours < 24) hours = 24;
+    if (hours > 65535) hours = 65535;
+    return hours;
+  }
+
+  function supporterRowsFromFills(fills) {
+    const groups = new Map();
+    for (let i = 0; i < fills.length; i++) {
+      const body = fills[i].body;
+      const from = walletHiveName(body && body.from);
+      const asset = savingsAsset(body && body.amount);
+      if (!from || !asset || !(asset.amount > 0)) continue;
+      if (asset.symbol !== "HIVE" && asset.symbol !== "HBD") continue;
+      const pairId = walletRecurrentTransferPairId(body);
+      const key = from + "\n" + pairId;
+      let group = groups.get(key);
+      if (!group) {
+        group = { from: from, pairId: pairId, times: [], latestWhen: -1, latest: null, asset: asset };
+        groups.set(key, group);
+      }
+      group.times.push(fills[i].when);
+      if (fills[i].when >= group.latestWhen) {
+        group.latestWhen = fills[i].when;
+        group.latest = body;
+        group.asset = asset;
+      }
+    }
+    const rows = [];
+    groups.forEach(function (group) {
+      group.times.sort(function (a, b) {
+        return a - b;
+      });
+      const remaining = Number(group.latest && group.latest.remaining_executions);
+      rows.push({
+        from: group.from,
+        pairId: group.pairId,
+        amount: group.asset.amount,
+        symbol: group.asset.symbol,
+        remaining: Number.isInteger(remaining) && remaining >= 0 ? remaining : 0,
+        recurrence: supporterScheduleHours(group.times),
+      });
+    });
+    rows.sort(function (a, b) {
+      if (a.from !== b.from) return a.from < b.from ? -1 : 1;
+      return a.pairId - b.pairId;
+    });
+    return rows;
+  }
+
+  function supporterAccountHtml(name) {
+    const user = walletHiveName(name);
+    if (!user) return "";
+    const href = HiveMd.escapeHtml(profileHref(user));
+    return (
+      '<a class="author-link" href="' +
+      href +
+      '">' +
+      avatarImgHtml(user, "small", "avatar") +
+      '<span class="author-name">@' +
+      HiveMd.escapeHtml(user) +
+      "</span></a>"
+    );
+  }
+
+  function supporterTableHtml(rows) {
+    const body = rows
+      .map(function (row) {
+        const schedule = row.recurrence == null ? "" : formatRecurrenceHours(row.recurrence) || "";
+        const unit = row.symbol === "HBD" ? "hbd" : "hive";
+        return (
+          "<tr>" +
+          '<td class="supporter-account">' +
+          supporterAccountHtml(row.from) +
+          "</td>" +
+          '<td class="recurrent-num">' +
+          HiveMd.escapeHtml(formatAssetNumber(roundAsset(row.amount, 3))) +
+          "</td>" +
+          '<td class="recurrent-unit">' +
+          unit +
+          "</td>" +
+          "<td>" +
+          HiveMd.escapeHtml(schedule) +
+          "</td>" +
+          '<td class="recurrent-num">' +
+          HiveMd.escapeHtml(recurrentRemainingLabel(row.remaining)) +
+          "</td></tr>"
+        );
       })
       .join("");
+    return (
+      '<div class="recurrent-table-wrap"><table class="supporter-table"><thead><tr>' +
+      "<th>account</th><th>amount</th><th>unit</th><th>schedule</th><th>duration</th>" +
+      "</tr></thead><tbody>" +
+      body +
+      "</tbody></table></div>" +
+      supporterTotalsHtml(rows, collectedOf(rows))
+    );
+  }
+
+  function collectedOf(rows) {
+    return rows && rows.collected ? rows.collected : { hive: 0, hbd: 0 };
+  }
+
+  function supporterTotalsHtml(rows, collected) {
+    const seen = Object.create(null);
+    let count = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const from = rows[i].from;
+      if (!from || seen[from]) continue;
+      seen[from] = true;
+      count += 1;
+    }
+    const hive = roundAsset(collected && collected.hive, 3);
+    const hbd = roundAsset(collected && collected.hbd, 3);
+    const label = count === 1 ? "supporter" : "supporters";
+    return (
+      '<p class="supporter-totals"><span class="recurrent-num">' +
+      count +
+      "</span> " +
+      label +
+      ' · <span class="recurrent-num">' +
+      HiveMd.escapeHtml(formatAssetNumber(hive)) +
+      '</span> <span class="recurrent-unit">hive</span>' +
+      ' · <span class="recurrent-num">' +
+      HiveMd.escapeHtml(formatAssetNumber(hbd)) +
+      '</span> <span class="recurrent-unit">hbd</span></p>'
+    );
+  }
+
+  function supporterCollected(fills) {
+    let hive = 0;
+    let hbd = 0;
+    for (let i = 0; i < fills.length; i++) {
+      const asset = savingsAsset(fills[i].body && fills[i].body.amount);
+      if (!asset || !(asset.amount > 0)) continue;
+      if (asset.symbol === "HIVE") hive += asset.amount;
+      else if (asset.symbol === "HBD") hbd += asset.amount;
+    }
+    return { hive: hive, hbd: hbd };
+  }
+
+  function paintSupportersDialog(rows, status) {
+    const ov = $("#supportersOverlay");
+    if (!ov || ov.hidden) return;
+    const host = $("#supportersTable");
+    const note = $("#supportersStatus");
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length) {
+      if (host) host.replaceChildren();
+      if (note) {
+        note.textContent =
+          status === "loading"
+            ? "Loading supporters\u2026"
+            : status === "error"
+              ? "Could not load supporters."
+              : "No supporters in the last 30 days.";
+      }
+      return;
+    }
+    if (note) note.textContent = "";
+    if (host) host.innerHTML = supporterTableHtml(list);
+  }
+
+  function closeSupportersOverlay() {
+    supporterGen += 1;
+    hideDialog($("#supportersOverlay"));
+    const host = $("#supportersTable");
+    if (host) host.replaceChildren();
+    const note = $("#supportersStatus");
+    if (note) note.textContent = "";
+  }
+
+  async function loadSupporters(name) {
+    const gen = ++supporterGen;
+    const cutoff = Date.now() - SUPPORTER_WINDOW_MS;
+    const fills = [];
+    let start = -1;
+    try {
+      for (let page = 0; page < SUPPORTER_HISTORY_MAX_PAGES; page++) {
+        if (gen !== supporterGen) return;
+        const rows = await HiveApi.getAccountHistory(name, start, SUPPORTER_HISTORY_PAGE, [83]);
+        if (gen !== supporterGen) return;
+        if (!rows.length) break;
+        let crossed = false;
+        for (let i = 0; i < rows.length; i++) {
+          const rec = rows[i][1] || {};
+          const when = parseCreatedTs(rec.timestamp);
+          if (!Number.isFinite(when) || when < cutoff) {
+            crossed = true;
+            continue;
+          }
+          const op = rec.op;
+          if (!Array.isArray(op) || op[0] !== "fill_recurrent_transfer") continue;
+          const body = op[1] || {};
+          if (!walletSameAccount(body.to, name) || walletSameAccount(body.from, name)) continue;
+          fills.push({ body: body, when: when });
+        }
+        if (crossed || rows.length < SUPPORTER_HISTORY_PAGE) break;
+        const oldest = Number(rows[0][0]);
+        if (!Number.isFinite(oldest) || oldest <= 0) break;
+        start = oldest - 1;
+      }
+    } catch (err) {
+      if (gen !== supporterGen) return;
+      paintSupportersDialog([], "error");
+      return;
+    }
+    if (gen !== supporterGen) return;
+    const supporters = supporterRowsFromFills(fills);
+    supporters.collected = supporterCollected(fills);
+    const pending = [];
+    const seen = Object.create(null);
+    for (let i = 0; i < supporters.length; i++) {
+      if (supporters[i].recurrence != null || seen[supporters[i].from]) continue;
+      seen[supporters[i].from] = true;
+      pending.push(supporters[i].from);
+    }
+    let cursor = 0;
+    async function lookupOne() {
+      while (cursor < pending.length) {
+        const from = pending[cursor++];
+        if (gen !== supporterGen) return;
+        let raw = null;
+        try {
+          raw = await HiveApi.findRecurrentTransfers(from);
+        } catch (err) {
+          raw = null;
+        }
+        if (gen !== supporterGen || !raw) continue;
+        const matched = [];
+        const list = Array.isArray(raw) ? raw : [];
+        for (let i = 0; i < list.length; i++) {
+          const row = parseRecurrentTransfer(list[i]);
+          if (row && walletSameAccount(row.to, name)) matched.push(row);
+        }
+        for (let i = 0; i < supporters.length; i++) {
+          if (supporters[i].from !== from || supporters[i].recurrence != null) continue;
+          for (let j = 0; j < matched.length; j++) {
+            if (matched[j].pairId !== supporters[i].pairId) continue;
+            supporters[i].recurrence = matched[j].recurrence;
+            break;
+          }
+        }
+      }
+    }
+    const workers = [];
+    const workerCount = Math.min(4, pending.length);
+    for (let i = 0; i < workerCount; i++) workers.push(lookupOne());
+    try {
+      await Promise.all(workers);
+    } catch (err) {
+      /* a missed schedule leaves that cell empty */
+    }
+    if (gen !== supporterGen) return;
+    const names = supporters.map(function (row) {
+      return row.from;
+    });
+    try {
+      await prepareAvatars(names);
+    } catch (err) {
+      /* the row still shows the fallback picture */
+    }
+    if (gen !== supporterGen) return;
+    paintSupportersDialog(supporters, "");
+  }
+
+  function openSupportersOverlay() {
+    const wallet = profileState.wallet;
+    const name = walletHiveName(wallet && wallet.name);
+    if (!name) return;
+    const ov = $("#supportersOverlay");
+    if (!ov) return;
+    closeRecurrentTransfersOverlay();
+    const focusFrom = document.activeElement;
+    ov.hidden = false;
+    focusDialog(ov, focusFrom);
+    paintSupportersDialog([], "loading");
+    loadSupporters(name);
   }
 
   function findRecurrentTransfer(wallet, to, pairId) {
@@ -28720,16 +29076,17 @@ let CS77_FILTER_LOW_REP = 20;
       .then(function (raw) {
         if (gen !== walletSubscriptionGen || profileState.wallet !== wallet) return;
         if (!profileRouteStill(name, "wallet")) return;
+        const ov = $("#recurrentOverlay");
+        if (!ov || ov.hidden) return;
         applyRecurrentTransferRows(wallet, raw);
-        paintWalletBalanceNotes(wallet);
+        paintRecurrentTransferDialog(wallet);
         paintWalletHistory();
       })
       .catch(function () {
         if (gen !== walletSubscriptionGen || profileState.wallet !== wallet) return;
-        if (!wallet.subscriptionsLoaded) {
-          wallet.subscriptions = [];
-          wallet.subscriptionsLoaded = true;
-        }
+        const ov = $("#recurrentOverlay");
+        if (!ov || ov.hidden) return;
+        paintRecurrentTransferDialog(wallet, "error");
       });
   }
 
@@ -29295,8 +29652,11 @@ let CS77_FILTER_LOW_REP = 20;
             ${walletPowerDownNote(w, own)}
             ${walletHbdUnstakeNotes(w, own)}
             ${walletConversionNotes(w)}
-            ${walletRecurrentTransferNotes(w, own)}
           </div>
+          <p class="wallet-note wallet-subs">
+            <button type="button" class="wallet-tool-link wallet-recurrent-link">Recurrent transfers</button>
+            <button type="button" class="wallet-tool-link wallet-supporters-link">Supporters</button>
+          </p>
         </section>
         ${own ? walletToolsHtml(w) : ""}
         <section class="wallet-section">
@@ -29509,7 +29869,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     const text = formatRecurrenceHours(row.recurrence);
     if (text) wallet.subscriptionSchedules[recurrentTransferKey(row.to, row.pairId)] = text;
-    paintWalletBalanceNotes(wallet);
+    paintRecurrentTransferDialog(wallet);
   }
 
   function paintWalletBalanceNotes(wallet) {
@@ -29519,8 +29879,7 @@ let CS77_FILTER_LOW_REP = 20;
     box.innerHTML =
       walletPowerDownNote(wallet, own) +
       walletHbdUnstakeNotes(wallet, own) +
-      walletConversionNotes(wallet) +
-      walletRecurrentTransferNotes(wallet, own);
+      walletConversionNotes(wallet);
   }
 
   // convert pays hive later, at the median price. collateralized_convert pays
@@ -29841,12 +30200,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (rows[i].to !== row.to || rows[i].pairId !== row.pairId) next.push(rows[i]);
     }
     wallet.subscriptions = next;
-    const notes = view.querySelectorAll(".wallet-subscription-note");
-    for (let i = 0; i < notes.length; i++) {
-      if (notes[i].getAttribute("data-sub-to") !== row.to) continue;
-      if (Number(notes[i].getAttribute("data-sub-pair")) !== row.pairId) continue;
-      notes[i].remove();
-    }
+    paintRecurrentTransferDialog(wallet);
   }
 
   function fillWalletMax() {
@@ -30536,8 +30890,8 @@ let CS77_FILTER_LOW_REP = 20;
 
   // Chain rows win. A transfer created in this session is included until the
   // chain lists that pair. Hidden cancels stay out. Several transfers to one
-  // account are allowed; the monthly one is the one Support monthly edits,
-  // and otherwise the lowest pair id.
+  // account are allowed. Support monthly edits the monthly one, or the lowest
+  // pair id. The wallet Edit button passes that row's pair id instead.
   function recurrentCandidates(chainRaw, user, to) {
     const hidden = hiddenSubscriptions[user];
     const byKey = Object.create(null);
@@ -30582,6 +30936,35 @@ let CS77_FILTER_LOW_REP = 20;
       }
     }
     return monthly || lowest;
+  }
+
+  function recurrentByPair(rows, pairId) {
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].pairId === pairId) return rows[i];
+    }
+    return null;
+  }
+
+  function recurrentVisibleCount(user, to) {
+    const own = profileState.wallet && profileState.wallet.name === user ? profileState.wallet : null;
+    const subs = own && Array.isArray(own.subscriptions) ? own.subscriptions : [];
+    let n = 0;
+    for (let i = 0; i < subs.length; i++) {
+      if (subs[i] && subs[i].to === to && subs[i].remaining > 0) n += 1;
+    }
+    return n;
+  }
+
+  // A wallet-list row can be edited directly. It has to be the open transfer
+  // for the account already written into To.
+  function recurrentEditRow(row, toName) {
+    const pair = Number(row && row.pairId);
+    if (!row || !toName || walletHiveName(row.to) !== toName) return null;
+    if (!(row.remaining > 0) || !(row.amount > 0)) return null;
+    if (!Number.isInteger(pair) || pair < 0 || pair > 255) return null;
+    const recurrence = Number(row.recurrence);
+    if (!Number.isInteger(recurrence) || recurrence < RECURRENT_MIN_HOURS) return null;
+    return row;
   }
 
   function sendScheduleNameForHours(hours) {
@@ -30633,7 +31016,9 @@ let CS77_FILTER_LOW_REP = 20;
     return currentSendTo() === toName;
   }
 
-  function loadExistingRecurrent(user, toName) {
+  function loadExistingRecurrent(user, toName, preferPair) {
+    const pin =
+      Number.isInteger(preferPair) && preferPair >= 0 && preferPair <= 255 ? preferPair : null;
     const gen = ++sendExistingGen;
     sendState.existingLoading = true;
     paintSendMode();
@@ -30642,10 +31027,11 @@ let CS77_FILTER_LOW_REP = 20;
       function (raw) {
         if (!sendLookupCurrent(gen, user, toName)) return null;
         const rows = recurrentCandidates(raw, user, toName);
-        const picked = pickRecurrentForRecipient(rows);
+        const picked = pin == null ? pickRecurrentForRecipient(rows) : recurrentByPair(rows, pin);
         sendState.existingLoading = false;
         if (!picked) {
-          if (sendState.existing && sendState.existing.to === toName) {
+          const shown = sendState.existing;
+          if (shown && shown.to === toName && (pin == null || shown.pairId === pin)) {
             forgetSendExisting();
             resetRecurrentForm();
           } else {
@@ -30669,6 +31055,12 @@ let CS77_FILTER_LOW_REP = 20;
       function () {
         if (!sendLookupCurrent(gen, user, toName)) return null;
         sendState.existingLoading = false;
+        const kept = sendExistingFor(toName);
+        if (pin != null && kept && kept.pairId === pin) {
+          paintSendMode();
+          paintSendScheduleHint();
+          return kept;
+        }
         sendState.existing = null;
         sendState.existingCount = 0;
         paintSendMode();
@@ -30828,6 +31220,15 @@ let CS77_FILTER_LOW_REP = 20;
     paintSendMode();
   }
 
+  function openRecurrentTransferEditor(row) {
+    if (!row) return;
+    openSendOverlay(row.symbol === "HBD" ? "hbd" : "hive", {
+      to: row.to,
+      recurrent: true,
+      transfer: row,
+    });
+  }
+
   function openSendOverlay(asset, options) {
     const user = observer();
     const toName = walletHiveName(options && options.to);
@@ -30869,8 +31270,10 @@ let CS77_FILTER_LOW_REP = 20;
     }
     setSendAsset(asset);
     if (sendState.recurrent) {
+      const pinned = recurrentEditRow(options && options.transfer, toName);
       resetSendSchedule();
-      if (user && toName && toName !== user) loadExistingRecurrent(user, toName);
+      if (pinned) applyLoadedRecurrent(pinned, recurrentVisibleCount(user, toName));
+      if (user && toName && toName !== user) loadExistingRecurrent(user, toName, pinned ? pinned.pairId : null);
     } else paintSendMode();
     const focusFrom = document.activeElement;
     const ov = $("#sendOverlay");
@@ -33991,7 +34394,6 @@ let CS77_FILTER_LOW_REP = 20;
     profileState.walletTx = blankWalletTx();
     profileSectionHtml(walletPageHtml(wallet, isOwnAuthor(name)));
     releaseProfileSectionHold();
-    loadRecurrentTransfers(wallet);
     const historyPromise = loadMoreWalletHistory();
     if (!wallet.stakeApr) {
       const loaded = await ratesPromise;
@@ -45488,8 +45890,6 @@ let CS77_FILTER_LOW_REP = 20;
       delegationView.loading = false;
       loadDelegationLists(name);
     }
-    if (profileState.wallet.subscriptionsLoaded) paintWalletBalanceNotes(profileState.wallet);
-    else loadRecurrentTransfers(profileState.wallet);
     if (!profileState.wallet.stakeApr) {
       const wallet = profileState.wallet;
       HiveApi.getStakeApr()
@@ -46823,6 +47223,8 @@ let CS77_FILTER_LOW_REP = 20;
           closeCreateAccountOverlay();
           closeClaimTokensOverlay();
           closeRcOverlay();
+          closeRecurrentTransfersOverlay();
+          closeSupportersOverlay();
         }
       }
     }
@@ -46834,6 +47236,8 @@ let CS77_FILTER_LOW_REP = 20;
       closeCreateAccountOverlay();
       closeClaimTokensOverlay();
       closeRcOverlay();
+      closeRecurrentTransfersOverlay();
+      closeSupportersOverlay();
       closeDialogHistoryForSection();
       closeProposalOverlay();
       closeProxyOverlay();
@@ -48694,17 +49098,6 @@ let CS77_FILTER_LOW_REP = 20;
         openWalletOverlay("cancel-hbd-unstake", cancelHbdBtn.getAttribute("data-request-id"));
         return;
       }
-      const cancelSubBtn = e.target.closest(".wallet-subscription-cancel");
-      if (cancelSubBtn && inInteractiveSurface(cancelSubBtn)) {
-        e.preventDefault();
-        const row = findRecurrentTransfer(
-          profileState.wallet,
-          cancelSubBtn.getAttribute("data-sub-to"),
-          cancelSubBtn.getAttribute("data-sub-pair")
-        );
-        if (row) openWalletOverlay("cancel-subscription", 0, row);
-        return;
-      }
       const sendBtn = e.target.closest(".wallet-send-btn");
       if (sendBtn && inInteractiveSurface(sendBtn)) {
         e.preventDefault();
@@ -48721,6 +49114,18 @@ let CS77_FILTER_LOW_REP = 20;
       if (createAccountBtn && inInteractiveSurface(createAccountBtn)) {
         e.preventDefault();
         openCreateAccountOverlay();
+        return;
+      }
+      const recurrentLink = e.target.closest(".wallet-recurrent-link");
+      if (recurrentLink && inInteractiveSurface(recurrentLink)) {
+        e.preventDefault();
+        openRecurrentTransfersOverlay();
+        return;
+      }
+      const supportersLink = e.target.closest(".wallet-supporters-link");
+      if (supportersLink && inInteractiveSurface(supportersLink)) {
+        e.preventDefault();
+        openSupportersOverlay();
         return;
       }
       const rcLink = e.target.closest(".wallet-rc-link");
@@ -49700,6 +50105,54 @@ let CS77_FILTER_LOW_REP = 20;
         const active = document.activeElement;
         if (active && rcOverlay.contains(active)) return;
         closeRcOverlay();
+      });
+    }
+
+    const recurrentOverlay = $("#recurrentOverlay");
+    if (recurrentOverlay) {
+      const recurrentClose = $("#recurrentClose");
+      if (recurrentClose) recurrentClose.addEventListener("click", closeRecurrentTransfersOverlay);
+      recurrentOverlay.addEventListener("click", (e) => {
+        const editSubBtn = e.target.closest(".wallet-subscription-edit");
+        if (editSubBtn && recurrentOverlay.contains(editSubBtn)) {
+          e.preventDefault();
+          if (!isOwnAuthor(profileState.author)) return;
+          const row = findRecurrentTransfer(
+            profileState.wallet,
+            editSubBtn.getAttribute("data-sub-to"),
+            editSubBtn.getAttribute("data-sub-pair")
+          );
+          if (row) openRecurrentTransferEditor(row);
+          return;
+        }
+        const cancelSubBtn = e.target.closest(".wallet-subscription-cancel");
+        if (cancelSubBtn && recurrentOverlay.contains(cancelSubBtn)) {
+          e.preventDefault();
+          if (!isOwnAuthor(profileState.author)) return;
+          const row = findRecurrentTransfer(
+            profileState.wallet,
+            cancelSubBtn.getAttribute("data-sub-to"),
+            cancelSubBtn.getAttribute("data-sub-pair")
+          );
+          if (row) openWalletOverlay("cancel-subscription", 0, row);
+          return;
+        }
+        if (e.target !== recurrentOverlay) return;
+        const active = document.activeElement;
+        if (active && recurrentOverlay.contains(active)) return;
+        closeRecurrentTransfersOverlay();
+      });
+    }
+
+    const supportersOverlay = $("#supportersOverlay");
+    if (supportersOverlay) {
+      const supportersClose = $("#supportersClose");
+      if (supportersClose) supportersClose.addEventListener("click", closeSupportersOverlay);
+      supportersOverlay.addEventListener("click", (e) => {
+        if (e.target !== supportersOverlay) return;
+        const active = document.activeElement;
+        if (active && supportersOverlay.contains(active)) return;
+        closeSupportersOverlay();
       });
     }
 
