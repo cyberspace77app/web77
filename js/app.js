@@ -28834,7 +28834,11 @@ let CS77_FILTER_LOW_REP = 20;
         const schedule = row.recurrence == null ? "" : formatRecurrenceHours(row.recurrence) || "";
         const unit = row.symbol === "HBD" ? "hbd" : "hive";
         return (
-          "<tr>" +
+          '<tr data-from="' +
+          HiveMd.escapeHtml(row.from) +
+          '" data-pair="' +
+          row.pairId +
+          '">' +
           '<td class="supporter-account">' +
           supporterAccountHtml(row.from) +
           "</td>" +
@@ -28844,7 +28848,7 @@ let CS77_FILTER_LOW_REP = 20;
           '<td class="recurrent-unit">' +
           unit +
           "</td>" +
-          "<td>" +
+          '<td class="supporter-schedule">' +
           HiveMd.escapeHtml(schedule) +
           "</td>" +
           '<td class="recurrent-num">' +
@@ -28927,8 +28931,129 @@ let CS77_FILTER_LOW_REP = 20;
     if (host) host.innerHTML = supporterTableHtml(list);
   }
 
+  let supporterScheduleToken = 0;
+  let supporterSchedulePump = null;
+
+  function stopSupporterSchedules() {
+    supporterScheduleToken += 1;
+    supporterSchedulePump = null;
+  }
+
+  function paintSupporterSchedule(row) {
+    const text = row.recurrence == null ? "" : formatRecurrenceHours(row.recurrence) || "";
+    const pair = String(row.pairId);
+    const trs = document.querySelectorAll("#supportersTable tbody tr");
+    for (let i = 0; i < trs.length; i++) {
+      if (trs[i].getAttribute("data-from") !== row.from) continue;
+      if (trs[i].getAttribute("data-pair") !== pair) continue;
+      const cell = trs[i].querySelector(".supporter-schedule");
+      if (cell) cell.textContent = text;
+    }
+  }
+
+  // Only the rows in the dialog's scrollport need a chain lookup. A second
+  // payment in the window already named the schedule from the gap.
+  function visibleSupporterScheduleNames(rows) {
+    const card = document.querySelector("#supportersOverlay .overlay-card");
+    const ov = $("#supportersOverlay");
+    if (!card || !ov || ov.hidden) return [];
+    const view = card.getBoundingClientRect();
+    const margin = 160;
+    const trs = card.querySelectorAll("#supportersTable tbody tr");
+    const names = [];
+    const seen = Object.create(null);
+    for (let i = 0; i < trs.length; i++) {
+      const rect = trs[i].getBoundingClientRect();
+      if (rect.bottom < view.top - margin || rect.top > view.bottom + margin) continue;
+      const from = trs[i].getAttribute("data-from");
+      if (!from || seen[from]) continue;
+      seen[from] = true;
+      for (let j = 0; j < rows.length; j++) {
+        if (rows[j].from !== from || rows[j].recurrence != null || rows[j].scheduleChecked) continue;
+        names.push(from);
+        break;
+      }
+    }
+    return names;
+  }
+
+  async function lookupSupporterSchedule(from, rows, account, gen) {
+    let raw = null;
+    try {
+      raw = await HiveApi.findRecurrentTransfers(from);
+    } catch (err) {
+      raw = null;
+    }
+    if (gen !== supporterGen) return;
+    const matched = [];
+    const list = Array.isArray(raw) ? raw : [];
+    for (let i = 0; i < list.length; i++) {
+      const row = parseRecurrentTransfer(list[i]);
+      if (row && walletSameAccount(row.to, account)) matched.push(row);
+    }
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].from !== from || rows[i].recurrence != null) continue;
+      rows[i].scheduleChecked = true;
+      for (let j = 0; j < matched.length; j++) {
+        if (matched[j].pairId !== rows[i].pairId) continue;
+        rows[i].recurrence = matched[j].recurrence;
+        break;
+      }
+      paintSupporterSchedule(rows[i]);
+    }
+  }
+
+  function beginSupporterSchedules(rows, account, gen) {
+    const token = ++supporterScheduleToken;
+    const queued = Object.create(null);
+    let active = 0;
+    function pump() {
+      if (token !== supporterScheduleToken || gen !== supporterGen) return;
+      const names = visibleSupporterScheduleNames(rows);
+      for (let i = 0; i < names.length; i++) {
+        const from = names[i];
+        if (queued[from]) continue;
+        if (active >= 4) break;
+        queued[from] = true;
+        active += 1;
+        lookupSupporterSchedule(from, rows, account, gen).then(
+          function () {
+            active -= 1;
+            pump();
+          },
+          function () {
+            active -= 1;
+            pump();
+          }
+        );
+      }
+    }
+    supporterSchedulePump = pump;
+    pump();
+  }
+
+  function refreshSupporterAvatars(gen, rows) {
+    const names = [];
+    for (let i = 0; i < rows.length; i++) names.push(rows[i].from);
+    prepareAvatars(names).then(
+      function () {
+        if (gen !== supporterGen) return;
+        const trs = document.querySelectorAll("#supportersTable tbody tr");
+        for (let i = 0; i < trs.length; i++) {
+          const from = trs[i].getAttribute("data-from");
+          const img = trs[i].querySelector("img.avatar");
+          if (!from || !img || !window.Avatars || !Avatars.has(from)) continue;
+          const next = Avatars.src(from, "small");
+          if (next && img.getAttribute("src") !== next) img.src = next;
+        }
+      },
+      function () {}
+    );
+  }
+
   function closeSupportersOverlay() {
     supporterGen += 1;
+    stopSupporterSchedules();
     hideDialog($("#supportersOverlay"));
     const host = $("#supportersTable");
     if (host) host.replaceChildren();
@@ -28938,6 +29063,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   async function loadSupporters(name) {
     const gen = ++supporterGen;
+    stopSupporterSchedules();
     const cutoff = Date.now() - SUPPORTER_WINDOW_MS;
     const fills = [];
     let start = -1;
@@ -28974,60 +29100,10 @@ let CS77_FILTER_LOW_REP = 20;
     if (gen !== supporterGen) return;
     const supporters = supporterRowsFromFills(fills);
     supporters.collected = supporterCollected(fills);
-    const pending = [];
-    const seen = Object.create(null);
-    for (let i = 0; i < supporters.length; i++) {
-      if (supporters[i].recurrence != null || seen[supporters[i].from]) continue;
-      seen[supporters[i].from] = true;
-      pending.push(supporters[i].from);
-    }
-    let cursor = 0;
-    async function lookupOne() {
-      while (cursor < pending.length) {
-        const from = pending[cursor++];
-        if (gen !== supporterGen) return;
-        let raw = null;
-        try {
-          raw = await HiveApi.findRecurrentTransfers(from);
-        } catch (err) {
-          raw = null;
-        }
-        if (gen !== supporterGen || !raw) continue;
-        const matched = [];
-        const list = Array.isArray(raw) ? raw : [];
-        for (let i = 0; i < list.length; i++) {
-          const row = parseRecurrentTransfer(list[i]);
-          if (row && walletSameAccount(row.to, name)) matched.push(row);
-        }
-        for (let i = 0; i < supporters.length; i++) {
-          if (supporters[i].from !== from || supporters[i].recurrence != null) continue;
-          for (let j = 0; j < matched.length; j++) {
-            if (matched[j].pairId !== supporters[i].pairId) continue;
-            supporters[i].recurrence = matched[j].recurrence;
-            break;
-          }
-        }
-      }
-    }
-    const workers = [];
-    const workerCount = Math.min(4, pending.length);
-    for (let i = 0; i < workerCount; i++) workers.push(lookupOne());
-    try {
-      await Promise.all(workers);
-    } catch (err) {
-      /* a missed schedule leaves that cell empty */
-    }
-    if (gen !== supporterGen) return;
-    const names = supporters.map(function (row) {
-      return row.from;
-    });
-    try {
-      await prepareAvatars(names);
-    } catch (err) {
-      /* the row still shows the fallback picture */
-    }
-    if (gen !== supporterGen) return;
     paintSupportersDialog(supporters, "");
+    if (!supporters.length || gen !== supporterGen) return;
+    beginSupporterSchedules(supporters, name, gen);
+    refreshSupporterAvatars(gen, supporters);
   }
 
   function openSupportersOverlay() {
@@ -50148,6 +50224,12 @@ let CS77_FILTER_LOW_REP = 20;
     if (supportersOverlay) {
       const supportersClose = $("#supportersClose");
       if (supportersClose) supportersClose.addEventListener("click", closeSupportersOverlay);
+      const supportersCard = supportersOverlay.querySelector(".overlay-card");
+      if (supportersCard) {
+        supportersCard.addEventListener("scroll", function () {
+          if (supporterSchedulePump) supporterSchedulePump();
+        }, { passive: true });
+      }
       supportersOverlay.addEventListener("click", (e) => {
         if (e.target !== supportersOverlay) return;
         const active = document.activeElement;
