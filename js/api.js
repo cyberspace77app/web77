@@ -1355,7 +1355,11 @@
     const name = accountName(account);
     if (!name) return [];
     const from = start == null ? -1 : start;
-    const lim = Math.min(Math.max(limit || 100, 1), 1000);
+    let lim = Math.min(Math.max(limit || 100, 1), 1000);
+    // start is a 0-based index. The node rejects start < limit - 1, which
+    // is the last page of a short history such as @test77. Ask for the
+    // rows that remain, including index 0.
+    if (from >= 0) lim = Math.min(lim, from + 1);
     const mask = historyOpMask(opIds);
     const result = await hiveRpc("account_history_api.get_account_history", {
       account: name,
