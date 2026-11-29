@@ -28706,7 +28706,7 @@ let CS77_FILTER_LOW_REP = 20;
             who +
             '" data-sub-pair="' +
             row.pairId +
-            '" aria-label="Cancel recurrent transfer">×</button>' +
+            '" aria-label="Cancel recurrent transfer">-</button>' +
             "</td>"
           : "";
         return (
