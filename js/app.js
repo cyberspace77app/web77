@@ -26969,7 +26969,8 @@ let CS77_FILTER_LOW_REP = 20;
     } else if (type === "cancel_transfer_from_savings") {
       if (source) push(source.amount);
     } else if (type === "withdraw_vesting") {
-      push(payload.vesting_shares);
+      // A zero withdraw stops the power down. Nothing is paid, so the side amount stays off.
+      if (!walletZeroVests(payload.vesting_shares)) push(payload.vesting_shares);
     } else if (type === "fill_vesting_withdraw") {
       push(payload.deposited || payload.withdrawn);
     } else if (type === "claim_reward_balance") {
