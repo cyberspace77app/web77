@@ -1865,13 +1865,6 @@
     return html;
   }
 
-  function linkedImageHtml(href, url, alt, title) {
-    const img = imageHtml(url, alt, title);
-    if (!img) return "";
-    if (!isSafePostUrl(href, "href")) return img;
-    return '<a href="' + escapeHtml(href) + '">' + img + "</a>";
-  }
-
   function parseMarkdownLinkAt(s, i) {
     if (s.charAt(i) !== "[") return null;
     if (i > 0 && s.charAt(i - 1) === "!") return null;

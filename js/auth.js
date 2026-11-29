@@ -744,10 +744,6 @@
     return { name, bytes, role: roleName };
   }
 
-  async function checkedPostingKey(username, wif) {
-    return checkedRoleKey(username, wif, "posting");
-  }
-
   async function storePostingBytes(name, bytes) {
     try {
       if (clearPromise) await clearPromise.catch(() => {});
@@ -1497,10 +1493,6 @@
     }
   }
 
-  async function broadcastWithKey(username, wif, operations) {
-    return broadcastRoleSecret(username, wif, "posting", operations);
-  }
-
   async function openWif(wif) {
     const secret = String(wif || "").replace(/\s+/g, "");
     if (!secret) throw new Error("Enter a key.");
@@ -1517,10 +1509,6 @@
     return { pub, bytes };
   }
 
-  async function broadcastActiveKey(username, wif, operations) {
-    return broadcastRoleSecret(username, wif, "active", operations);
-  }
-
   // Sign with a key this page derived. The caller discards the WIF.
   async function broadcastWif(wif, operations) {
     const opened = await openWif(wif);
@@ -1528,20 +1516,6 @@
       return await broadcastKeyBytes(opened.bytes, operations);
     } finally {
       wipe(opened.bytes);
-    }
-  }
-
-  // One private key in WIF form. The password and the raw key bytes are dropped.
-  async function wifFromLogin(username, password, role) {
-    const derivedJob = deriveRoleKey(username, password, role);
-    password = "";
-    const derived = await derivedJob;
-    const lib = await loadHiveTx();
-    try {
-      const pk = lib.PrivateKey.from(derived.bytes);
-      return pk.toString();
-    } finally {
-      wipe(derived.bytes);
     }
   }
 
@@ -1630,7 +1604,6 @@
     secretKind,
     deriveRoleKey,
     publicFromSecret,
-    wifFromLogin,
     pairFromLogin,
     loginMaster,
     broadcastRoleSecret,
@@ -1639,8 +1612,6 @@
     encodeStoredMemo,
     decodeMemo,
     decodeStoredMemo,
-    broadcastWithKey,
-    broadcastActiveKey,
     broadcastWif,
     keysFromLogin,
   };

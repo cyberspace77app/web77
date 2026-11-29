@@ -303,7 +303,6 @@ let CS77_FILTER_LOW_REP = 20;
   const MAX_FAVORITE_COMMUNITIES = 40;
   const COMMUNITY_BROWSE_LIMIT = 100;
   const COMMUNITY_BROWSE_SCROLL_PX = 280;
-  const TRENDING_TAGS_MS = 5 * 60 * 1000;
   const PUBLISH_DRAFT_KEY = "cs77_publish_draft";
   const PUBLISH_DRAFT_SAVE_MS = 2000;
   // One unfinished comment or reply per account. A newer box replaces it.
@@ -518,8 +517,6 @@ let CS77_FILTER_LOW_REP = 20;
   // Spaces on /search use their own generation so typing there does not
   // cancel an in-flight user or subspace search.
   let spacePageSearchGen = 0;
-  let trendingTagNamesCache = null;
-  let trendingTagNamesAt = 0;
   // History entry id for the feed currently mounted in #view. Leaving that
   // feed parks the list under this id. Back, Forward, and the logo mount it again.
   let liveFeedNav = 0;
@@ -1532,10 +1529,6 @@ let CS77_FILTER_LOW_REP = 20;
     const n = Number(value);
     if (!Number.isFinite(n)) return "H 0.00";
     return `H ${Math.abs(n).toFixed(2)}`;
-  }
-
-  function formatPayout(post) {
-    return formatHiveAmount(payoutAmount(post));
   }
 
   function roundHbd(value) {
@@ -4086,10 +4079,6 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   const voteRefreshGen = new Map();
-
-  function waitMs(ms) {
-    return new Promise((resolve) => window.setTimeout(resolve, ms));
-  }
 
   function cachedVoteList(author, permlink) {
     const hit = votesCache.get(postKey(author, permlink));
@@ -9667,13 +9656,6 @@ let CS77_FILTER_LOW_REP = 20;
     return { type: "blog", name: "", title: "My cyberspace" };
   }
 
-  function copyPublishDest(dest) {
-    const name = dest && dest.type === "community" ? normalizeCommunityName(dest.name) : "";
-    if (!name) return blogPublishDest();
-    const label = String((dest && dest.title) || "").trim() || name;
-    return { type: "community", name: name, title: label };
-  }
-
   function cancelPublishCommunityCheck() {
     publishAccessSeq += 1;
   }
@@ -12259,10 +12241,6 @@ let CS77_FILTER_LOW_REP = 20;
     focusPublishField();
     focusDialog(ov, focusFrom);
     rememberEditHistory(post, Boolean(opts && opts.fromHistory));
-  }
-
-  function openPostEditor() {
-    openEditorForPost(currentPost);
   }
 
   function postRecordForEdit(author, permlink) {
@@ -16934,24 +16912,6 @@ let CS77_FILTER_LOW_REP = 20;
       out.push(item);
     });
     return out;
-  }
-
-  async function loadTrendingTagNames() {
-    if (trendingTagNamesCache && Date.now() - trendingTagNamesAt < TRENDING_TAGS_MS) {
-      return trendingTagNamesCache;
-    }
-    const rows = await HiveApi.getTrendingTags("", 250);
-    const names = [];
-    const seen = new Set();
-    (rows || []).forEach((row) => {
-      const name = normalizeRouteTag(row && row.name);
-      if (!name || name.length < 2 || seen.has(name) || isCommunityName(name)) return;
-      seen.add(name);
-      names.push(name);
-    });
-    trendingTagNamesCache = names;
-    trendingTagNamesAt = Date.now();
-    return names;
   }
 
   function maybeLoadMoreSearch() {
@@ -43307,10 +43267,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (route.name === "community" && route.community) return "community:" + route.community;
     if (route.name === "feed" && route.tag) return "space:" + route.tag;
     return "";
-  }
-
-  function isNestedFeedRoute(route) {
-    return Boolean(nestedFeedLayerId(route));
   }
 
   // A profile that is still fetching its account is a loading row. Parking

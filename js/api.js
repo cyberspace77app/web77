@@ -387,10 +387,6 @@
     return activeNode;
   }
 
-  function getActiveHost() {
-    return hostname(activeNode);
-  }
-
   async function getRankedPosts({ sort, tag, limit, startAuthor, startPermlink, observer }) {
     if (sort == "latest") sort="created";
     const params = {
@@ -987,22 +983,6 @@
     return n;
   }
 
-  async function getHivePower(username) {
-    const name = accountName(username);
-    if (!name) return 0;
-    const [accounts, props] = await Promise.all([
-      getAccounts([name]),
-      getDynamicGlobalProperties(),
-    ]);
-    const account = accounts[0];
-    if (!account || !props) return 0;
-    const vests =
-      parseAsset(account.vesting_shares) +
-      parseAsset(account.received_vesting_shares) -
-      parseAsset(account.delegated_vesting_shares);
-    return vestsToHive(vests, props);
-  }
-
   // process_funds inflation. 978 is 9.78% at block 0, minus 0.01% each
   // 250,000 blocks, with a 0.95% floor. HF28 mints from HIVE supply plus
   // non-treasury HBD at the median feed. PeakD still uses virtual_supply
@@ -1153,15 +1133,6 @@
     const account = accounts && accounts[0];
     if (!account || !props) return null;
     return walletFromAccount(account, props);
-  }
-
-  async function getAccountHistory(account, start, limit) {
-    const name = accountName(account);
-    if (!name) return [];
-    const from = start == null ? -1 : start;
-    const lim = Math.min(Math.max(limit || 100, 1), 1000);
-    const result = await hiveRpc("condenser_api.get_account_history", [name, from, lim]);
-    return Array.isArray(result) ? result : [];
   }
 
   // One page covers a real post. Any later page is followed and kept.
@@ -2351,11 +2322,9 @@
     estimateVoteRshares,
     rsharesToHbd,
     getAccountResources,
-    getHivePower,
     walletFromAccount,
     getWallet,
     getStakeApr,
-    getAccountHistory,
     getCommentRevisions,
     getWalletHistory,
     getSavingsWithdrawFrom,
@@ -2378,7 +2347,6 @@
     vestsToHive,
     hiveToVests,
     getActiveNode,
-    getActiveHost,
     autoSwitch: readAutoSwitch,
     setAutoSwitch,
     getPollRecord,

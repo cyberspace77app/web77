@@ -814,10 +814,6 @@
     return !!m && m[1].charAt(0) === open.mark && m[1].length >= open.len;
   }
 
-  function isAtx(text) {
-    return /^[ \t]{0,3}#{1,6}(?:[ \t]|$)/.test(text);
-  }
-
   function parseAtx(text) {
     var m = /^[ \t]{0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(text);
     if (!m) return null;
