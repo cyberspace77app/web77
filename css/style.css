@@ -5729,7 +5729,8 @@ a.wallet-tools-keys {
 }
 
 .wallet-powerdown-note,
-.wallet-hbd-unstake-note {
+.wallet-hbd-unstake-note,
+.wallet-subscription-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5737,13 +5738,21 @@ a.wallet-tools-keys {
 }
 
 .wallet-powerdown-cancel,
-.wallet-hbd-unstake-cancel {
+.wallet-hbd-unstake-cancel,
+.wallet-subscription-cancel {
   flex: 0 0 auto;
+}
+
+.wallet-subscription-cancel {
+  padding-left: 0.65rem;
+  padding-right: 0.65rem;
+  letter-spacing: 0;
 }
 
 .wallet-powerdown,
 .wallet-hbd-unstake,
-.wallet-conversion {
+.wallet-conversion,
+.wallet-subscription {
   display: inline-block;
   position: relative;
   max-width: 100%;
@@ -5752,7 +5761,8 @@ a.wallet-tools-keys {
 
 .wallet-powerdown:focus-visible,
 .wallet-hbd-unstake:focus-visible,
-.wallet-conversion:focus-visible {
+.wallet-conversion:focus-visible,
+.wallet-subscription:focus-visible {
   outline: 1px solid var(--gray);
   outline-offset: 3px;
   border-radius: 2px;
@@ -5760,7 +5770,8 @@ a.wallet-tools-keys {
 
 .wallet-powerdown .session-stat-tip,
 .wallet-hbd-unstake .session-stat-tip,
-.wallet-conversion .session-stat-tip {
+.wallet-conversion .session-stat-tip,
+.wallet-subscription .session-stat-tip {
   left: 0;
   right: auto;
   z-index: 8;
@@ -5794,9 +5805,21 @@ a.wallet-tools-keys {
 .wallet-hbd-unstake:focus-visible .session-stat-tip,
 .wallet-conversion:hover .session-stat-tip,
 .wallet-conversion:focus .session-stat-tip,
-.wallet-conversion:focus-visible .session-stat-tip {
+.wallet-conversion:focus-visible .session-stat-tip,
+.wallet-subscription:hover .session-stat-tip,
+.wallet-subscription:focus .session-stat-tip,
+.wallet-subscription:focus-visible .session-stat-tip,
+.wallet-subscription:focus-within .session-stat-tip {
   opacity: 1;
   visibility: visible;
+}
+
+.wallet-subscription .session-stat-tip {
+  overflow-wrap: anywhere;
+}
+
+.wallet-subscription .wallet-powerdown-line {
+  grid-template-columns: 6.4rem minmax(0, 1fr);
 }
 
 .wallet-section:has(.wallet-powerdown:hover),
@@ -5807,7 +5830,11 @@ a.wallet-tools-keys {
 .wallet-section:has(.wallet-hbd-unstake:focus-visible),
 .wallet-section:has(.wallet-conversion:hover),
 .wallet-section:has(.wallet-conversion:focus),
-.wallet-section:has(.wallet-conversion:focus-visible) {
+.wallet-section:has(.wallet-conversion:focus-visible),
+.wallet-section:has(.wallet-subscription:hover),
+.wallet-section:has(.wallet-subscription:focus),
+.wallet-section:has(.wallet-subscription:focus-visible),
+.wallet-section:has(.wallet-subscription:focus-within) {
   position: relative;
   z-index: 8;
 }

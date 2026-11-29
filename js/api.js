@@ -1236,6 +1236,7 @@
     40, // delegate_vesting_shares
     43, // account_update2
     48, // collateralized_convert
+    49, // recurrent_transfer
     50, // fill_convert_request
     55, // interest
     56, // fill_vesting_withdraw
@@ -1244,6 +1245,8 @@
     63, // comment_benefactor_reward
     76, // changed_recovery_account
     81, // fill_collateralized_convert_request
+    83, // fill_recurrent_transfer
+    84, // failed_recurrent_transfer
     85, // limit_order_cancelled
     88, // collateralized_convert_immediate_conversion
   ];
@@ -1378,6 +1381,17 @@
     if (!name) return [];
     const result = await hiveRpc("condenser_api.get_collateralized_conversion_requests", [name]);
     return Array.isArray(result) ? result : [];
+  }
+
+  // Outgoing only. The account field open_recurrent_transfers can lag, so the
+  // wallet asks even when that count is zero. pair_id is on this object.
+  async function findRecurrentTransfers(account) {
+    const name = accountName(account);
+    if (!name) return [];
+    const result = await hiveRpc("database_api.find_recurrent_transfers", { from: name });
+    if (result && Array.isArray(result.recurrent_transfers)) return result.recurrent_transfers;
+    if (Array.isArray(result)) return result;
+    return [];
   }
 
   // get_vesting_delegations is inclusive on the start delegatee. A full page
@@ -2330,6 +2344,7 @@
     getSavingsWithdrawFrom,
     getConversionRequests,
     getCollateralizedConversionRequests,
+    findRecurrentTransfers,
     getOutgoingVestingDelegations,
     getOutgoingRcDelegations,
     getIncomingHpDelegations,

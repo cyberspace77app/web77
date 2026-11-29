@@ -441,6 +441,32 @@ function UInt16Serializer(buffer, data) {
   buffer.writeUint16(data);
 }
 
+function UInt8Serializer(buffer, data) {
+  if (!Number.isInteger(data) || data < 0 || data > 255) {
+    throw new Error("UInt8 out of range");
+  }
+  buffer.writeUint8(data);
+}
+
+// static_variant<void_t, recurrent_transfer_pair_id>. Index 1 is the pair.
+// hive-tx 7.3.1 writes the same bytes from {type, value}. Empty means pair 0.
+function RecurrentTransferExtensionSerializer(buffer, data) {
+  let id = null;
+  let body = null;
+  if (Array.isArray(data)) {
+    id = data[0];
+    body = data[1];
+  } else if (data && typeof data === "object") {
+    id = data.type === "recurrent_transfer_pair_id" ? 1 : data.type;
+    body = data.value;
+  }
+  if (!Number.isInteger(id)) throw new Error("Expected extension");
+  buffer.writeVarint32(id);
+  if (id !== 1) throw new Error("Unknown recurrent_transfer extension");
+  if (!body || typeof body !== "object") throw new Error("Expected pair");
+  UInt8Serializer(buffer, body.pair_id);
+}
+
 function UInt32Serializer(buffer, data) {
   buffer.writeUint32(data);
 }
@@ -750,6 +776,15 @@ const operationSerializers = {
     ["owner", StringSerializer],
     ["requestid", UInt32Serializer],
     ["amount", AssetSerializer],
+  ]),
+  recurrent_transfer: operation(49, [
+    ["from", StringSerializer],
+    ["to", StringSerializer],
+    ["amount", AssetSerializer],
+    ["memo", StringSerializer],
+    ["recurrence", UInt16Serializer],
+    ["executions", UInt16Serializer],
+    ["extensions", ArraySerializer(RecurrentTransferExtensionSerializer)],
   ]),
 };
 
