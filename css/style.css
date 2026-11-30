@@ -6961,6 +6961,17 @@ html:has(#zapPayOverlay:not([hidden])) #lightningOverlay {
   color: var(--gray);
 }
 
+#recurrentOverlay .recurrent-table a.mention {
+  color: var(--gray);
+  text-shadow: none;
+}
+
+#recurrentOverlay .recurrent-table a.mention:hover,
+#recurrentOverlay .recurrent-table a.mention:focus-visible {
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
+}
+
 #recurrentOverlay .recurrent-table td.recurrent-num,
 #recurrentOverlay .recurrent-table td.recurrent-unit,
 #supportersOverlay .supporter-table td.recurrent-num,
