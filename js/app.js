@@ -4820,8 +4820,6 @@ let CS77_FILTER_LOW_REP = 20;
   function inInteractiveSurface(target) {
     const el = eventElement(target);
     if (!el) return false;
-    // The embed card is one link out. Its pills must not open vote, zap, or payout panels.
-    if (document.documentElement.classList.contains("is-embed")) return false;
     if (view && view.contains(el)) return true;
     const layer = document.getElementById("postLayer");
     return Boolean(layer && !layer.hidden && layer.contains(el));
@@ -5700,16 +5698,8 @@ let CS77_FILTER_LOW_REP = 20;
       return { name: "notfound" };
     }
 
-    if (first === "embed") {
-      if (parts.length === 3 && parts[1].charAt(0) === "@") {
-        const author = parts[1].slice(1).toLowerCase();
-        const permlink = parts[2];
-        if (/^[a-z0-9.\-]{3,16}$/.test(author) && permlink) {
-          return { name: "embed", author, permlink };
-        }
-      }
-      return { name: "notfound" };
-    }
+    // /embed/ is embed.html. The @ form would otherwise parse as a post.
+    if (first === "embed") return { name: "notfound" };
 
     // /121566 is the community page and is redirected to /subspace/121566.
     if (/^\d+$/.test(first) && parts.length <= 2) {
@@ -5745,7 +5735,6 @@ let CS77_FILTER_LOW_REP = 20;
       return r.tag ? "feed:" + r.sort + ":" + r.tag : "feed:" + r.sort;
     }
     if (r.name === "post") return "post:" + r.author + "/" + r.permlink;
-    if (r.name === "embed") return "embed:" + r.author + "/" + r.permlink;
     if (r.name === "profile") return "profile:" + r.author + ":" + (r.page || "posts");
     if (r.name === "community") return "community:" + r.community + ":" + r.page;
     if (r.name === "settings") return "settings:" + (r.page || "general");
@@ -5788,7 +5777,6 @@ let CS77_FILTER_LOW_REP = 20;
       return pathForFeedSort(rest);
     }
     if (key.indexOf("post:") === 0) return "/@" + key.slice(5);
-    if (key.indexOf("embed:") === 0) return "/embed/@" + key.slice(6);
     if (key.indexOf("profile:") === 0) {
       const rest = key.slice(8);
       const colon = rest.lastIndexOf(":");
@@ -6470,6 +6458,16 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
+  // /embed/ is embed.html, a full document. The app must not catch that click.
+  function isEmbedHref(href) {
+    try {
+      const u = new URL(href, location.href);
+      return /^\/embed(?:\/|$)/i.test(u.pathname || "");
+    } catch (err) {
+      return false;
+    }
+  }
+
   // pointerdown runs before the FAB takes focus, so this still sees the comment box.
   let publishFabCommentDown = false;
   let publishFabTouchOpen = null;
@@ -6551,7 +6549,6 @@ let CS77_FILTER_LOW_REP = 20;
     hideEmbed();
     hideEditHistory({ skipHistory: true });
     closeProfileQrDialog({ skipHistory: true });
-    stopEmbedSizeWatch();
     clearError();
     if (ownerSignSession && !ownerSignBusy) {
       const signSource = ownerSignSession.source;
@@ -6722,6 +6719,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (toComments) pendingCommentsScroll = true;
     if (!isInternalHref(href)) return;
+    if (isEmbedHref(href)) return;
     if (a.closest("#logoBrand")) {
       e.preventDefault();
       followLogoBrand();
@@ -45366,7 +45364,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (route.name === "about") return { k: "i", id: "about" };
     if (route.name === "imprint") return { k: "i", id: "imprint" };
     if (route.name === "publish") return { k: "i", id: "publish" };
-    if (route.name === "embed") return { k: "i", id: "embed:" + (route.author || "") + "/" + (route.permlink || "") };
     return { k: "i", id: route.name };
   }
 
@@ -47619,35 +47616,6 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
-  function embedOpenUrl(post) {
-    const threaded = commentOnRootHref(post);
-    const raw = threaded || postPath(post);
-    try {
-      return new URL(raw, location.href).href;
-    } catch (err) {
-      return raw;
-    }
-  }
-
-  function embedMarkHtml() {
-    return `<span class="embed-mark" aria-hidden="true"><svg class="embed-mark-logo" viewBox="0 0 128 128" width="36" height="36"><polygon points="108,64 86,102.11 42,102.11 20,64 42,25.89 86,25.89" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="miter"></polygon></svg></span>`;
-  }
-
-  function embedCommunityHtml(post) {
-    const name = communityNameOf(post);
-    if (name) {
-      const text = (post && post.community_title) || name;
-      return `<span class="community">${HiveMd.escapeHtml(text)}</span>`;
-    }
-    if (!isRootPost(post)) return "";
-    const tag =
-      normalizeRouteTag(post && post.category) || normalizeRouteTag(post && post.community);
-    if (tag && !isCommunityName(tag)) {
-      return `<span class="community">${HiveMd.escapeHtml(tag)}</span>`;
-    }
-    return "";
-  }
-
   function embedTitleText(post) {
     if (isRootPost(post)) return String((post && post.title) || "").trim() || "(untitled)";
     const own = String((post && post.title) || "").trim();
@@ -47655,205 +47623,6 @@ let CS77_FILTER_LOW_REP = 20;
     const rootTitle = String((post && post.root_title) || "").trim();
     if (rootTitle) return "RE: " + rootTitle;
     return "Comment";
-  }
-
-  function embedExcerptText(post) {
-    const root = isRootPost(post);
-    const result = HiveMd.excerpt(post, root ? 220 : 360, {
-      preserveLineBreaks: false,
-      maxLines: root ? 3 : 6,
-    });
-    const holder = document.createElement("div");
-    holder.innerHTML = result.html || "";
-    return (holder.textContent || "").replace(/\s+/g, " ").trim();
-  }
-
-  function embedImageHtml(post) {
-    if (!showNsfwContent() && postHasNsfw(post)) return "";
-    const img = HiveMd.extractImage(post);
-    if (!img) return "";
-    return `<img class="card-thumb" src="${HiveMd.escapeHtml(cardThumbSrc(img))}" alt="" data-img-error="remove">`;
-  }
-
-  function embedImgurHtml(post) {
-    if (!showNsfwContent() && postHasNsfw(post)) return "";
-    const html = HiveMd.previewVideo(post);
-    if (!html || html.indexOf("imgur-embed") === -1) return "";
-    return html;
-  }
-
-  function embedSpeakSrc(src) {
-    const next = String(src || "").replace(/([?&])autoplay=[^&]*/gi, "$1autoplay=0");
-    if (/[?&]autoplay=0(?:&|$)/.test(next)) return next;
-    return next + (next.indexOf("?") === -1 ? "?" : "&") + "autoplay=0";
-  }
-
-  function embedSpeakHtml(post) {
-    if (!showNsfwContent() && postHasNsfw(post)) return "";
-    const html = HiveMd.previewVideo(post);
-    if (!html || feedPlayerKind(html) !== "3speak") return "";
-    const paused = String(html).replace(/\bsrc="([^"]*)"/i, function (_full, src) {
-      return 'src="' + embedSpeakSrc(src) + '"';
-    });
-    return `<div class="card-video embed-speak">${paused}</div>`;
-  }
-
-  // A pasted .mp4, .webm, or a self-hosted <video> stays on the card. No data-player,
-  // so the feed autoplay watcher leaves it paused until the viewer hits play.
-  function embedFileVideoHtml(post) {
-    if (!showNsfwContent() && postHasNsfw(post)) return "";
-    const html = HiveMd.previewVideo(post);
-    if (!html || feedPlayerKind(html) !== "file") return "";
-    return `<div class="card-video embed-file">${html}</div>`;
-  }
-
-  function embedMetaHtml(post) {
-    const name = String(post.author || "").replace(/^@/, "");
-    const rep = Math.floor(HiveMd.displayReputation(post.author_reputation));
-    const avatar = avatarImgHtml(name, "small");
-    const community = embedCommunityHtml(post);
-    return `<div class="card-meta"><span class="embed-meta"><span class="author-link">${avatar}<span class="author-name">@${HiveMd.escapeHtml(name)}</span></span><span class="meta-sep">·</span>${reputationHtml(rep)}${community}${metaTimeHtml(post.created, "")}</span>${embedMarkHtml()}</div>`;
-  }
-
-  // Same pills as a feed card. Spans, not buttons: the card is one link to the post.
-  function embedStatsHtml(post) {
-    rememberPayout(post);
-    const viewState = voteView(post);
-    const showDown = downvotePillWanted(post, viewState.downCount);
-    const downHidden = showDown ? "" : " hidden";
-    const upVoted = viewState.sign === 1 ? " is-voted" : "";
-    const downVoted = viewState.sign === -1 ? " is-voted" : "";
-    const comments = Number(post.children) || 0;
-    const author = String(post.author || "")
-      .replace(/^@/, "")
-      .trim()
-      .toLowerCase();
-    const permlink = String(post.permlink || "").trim();
-    const zapped =
-      author && permlink && zappedContent.has(zapContentKey(author, permlink)) ? " is-zapped" : "";
-    const bits = [
-      `<span class="vote-wrap vote-pills"><span class="vote-pair"><span class="vote-btn stat-pill${upVoted}">▲</span><span class="vote-count-btn stat-pill"><span class="vote-n">${viewState.upCount}</span></span></span><span class="vote-count-btn stat-pill${downVoted}" data-vote-dir="down"${downHidden}><span class="downvote-n">${downvoteCountLabel(viewState.downCount)}</span></span></span>`,
-      `<span class="zap-stat-btn stat-pill${zapped}">${zapMarkSvg()}</span>`,
-      `<span class="comment-n comment-count-link"><span class="sr-only">${HiveMd.escapeHtml(accessCount(comments, "comment", "comments", ""))}</span><span aria-hidden="true">C ${comments}</span></span>`,
-    ];
-    if (isRootPost(post)) {
-      const reblogs = reblogView(post);
-      const mine = reblogs.mine ? " is-reblogged" : "";
-      bits.push(
-        `<span class="reblog-wrap"><span class="reblog-btn stat-pill${mine}">${reblogIconHtml()}<span class="reblog-n">${reblogs.count}</span></span></span>`
-      );
-    }
-    const figures = payoutFigures(post);
-    const mode = figures.burned ? " is-burned" : figures.declined ? " is-declined" : "";
-    bits.push(
-      `<span class="payout stat-pill${mode}"><span class="payout-value">${payoutTotalHtml(figures)}</span></span>`
-    );
-    return `<div class="card-stats embed-stats">${bits.join("")}</div>`;
-  }
-
-  function embedCardHtml(post) {
-    const href = HiveMd.escapeHtml(embedOpenUrl(post));
-    const author = HiveMd.escapeHtml(post.author || "");
-    const permlink = HiveMd.escapeHtml(post.permlink || "");
-    const excerpt = embedExcerptText(post);
-    const excerptHtml = excerpt
-      ? `<p class="card-excerpt">${HiveMd.escapeHtml(excerpt)}</p>`
-      : "";
-    const speak = embedSpeakHtml(post);
-    const file = speak ? "" : embedFileVideoHtml(post);
-    const imgur = speak || file ? "" : embedImgurHtml(post);
-    const media = speak || file || imgur || embedImageHtml(post);
-    const inner = `${embedMetaHtml(post)}<h2>${HiveMd.escapeHtml(embedTitleText(post))}</h2>${excerptHtml}${media}${embedStatsHtml(post)}`;
-    if (!speak && !file && !imgur) {
-      return `<a class="post-card embed-card" href="${href}" target="_blank" rel="noopener noreferrer" data-author="${author}" data-permlink="${permlink}">${inner}</a>`;
-    }
-    const label = HiveMd.escapeHtml(embedTitleText(post));
-    return `<article class="post-card embed-card" data-author="${author}" data-permlink="${permlink}"><a class="embed-hit" href="${href}" target="_blank" rel="noopener noreferrer" aria-label="${label}"></a>${inner}</article>`;
-  }
-
-  function embedMessageHtml(author, permlink, message) {
-    const href = HiveMd.escapeHtml(contentPageUrl(author, permlink));
-    return `<a class="post-card embed-card" href="${href}" target="_blank" rel="noopener noreferrer"><div class="card-meta">${embedMarkHtml()}</div><p class="embed-status">${HiveMd.escapeHtml(message)}</p></a>`;
-  }
-
-  let embedGen = 0;
-  let embedSizeObserver = null;
-  let embedSizeLast = 0;
-
-  function stopEmbedSizeWatch() {
-    if (embedSizeObserver) embedSizeObserver.disconnect();
-    embedSizeObserver = null;
-    embedSizeLast = 0;
-  }
-
-  // The host iframe sizes itself from this height. Measure the card column,
-  // not the viewport, or a stretch layout would lock the frame to its start size.
-  function postEmbedSize() {
-    if (!document.documentElement.classList.contains("is-embed") || window.parent === window) return;
-    const app = document.querySelector(".app");
-    if (!app) return;
-    const height = Math.ceil(app.getBoundingClientRect().height);
-    if (height < 1 || height === embedSizeLast) return;
-    embedSizeLast = height;
-    window.parent.postMessage({ type: "cs77-embed-size", height: height }, "*");
-  }
-
-  function watchEmbedSize() {
-    if (!document.documentElement.classList.contains("is-embed")) return;
-    const app = document.querySelector(".app");
-    if (app && typeof ResizeObserver === "function") {
-      if (!embedSizeObserver) {
-        embedSizeObserver = new ResizeObserver(function () {
-          postEmbedSize();
-        });
-      }
-      embedSizeObserver.observe(app);
-    }
-    postEmbedSize();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(postEmbedSize);
-  }
-
-  async function renderEmbed(author, permlink) {
-    const gen = ++embedGen;
-    const name = String(author || "")
-      .replace(/^@/, "")
-      .toLowerCase();
-    const link = String(permlink || "");
-    setPageMeta("CyberSpace77");
-    view.innerHTML = embedMessageHtml(name, link, "Loading…");
-    watchEmbedSize();
-    let post = null;
-    let failed = false;
-    try {
-      post = await HiveApi.getPost(name, link);
-    } catch (err) {
-      failed = true;
-    }
-    if (gen !== embedGen) return;
-    const here = parseRoute();
-    if (here.name !== "embed" || here.author !== name || here.permlink !== link) return;
-    if (failed) {
-      setPageMeta("CyberSpace77");
-      view.innerHTML = embedMessageHtml(name, link, "Could not load this post.");
-      watchEmbedSize();
-      return;
-    }
-    if (!post || !post.author || !post.permlink || isBlacklistedPost(post)) {
-      setPageMeta("Not found — CyberSpace77");
-      view.innerHTML = embedMessageHtml(
-        name,
-        link,
-        post && isBlacklistedPost(post) ? "This post is not available." : "This post could not be found."
-      );
-      watchEmbedSize();
-      return;
-    }
-    setPageMeta(embedTitleText(post) + " — CyberSpace77");
-    await prepareAvatars([post.author]);
-    if (gen !== embedGen) return;
-    view.innerHTML = embedCardHtml(post);
-    stampAvatars(view);
-    watchEmbedSize();
   }
 
   function isDaoRoute(route) {
@@ -48003,7 +47772,6 @@ let CS77_FILTER_LOW_REP = 20;
     hideEmbed();
     hideEditHistory({ skipHistory: true });
     closeProfileQrDialog({ skipHistory: true });
-    stopEmbedSizeWatch();
     clearError();
     if (ownerSignSession && !ownerSignBusy) {
       const signSource = ownerSignSession.source;
@@ -48037,7 +47805,6 @@ let CS77_FILTER_LOW_REP = 20;
     }
     quietSmartHeader();
     const r = parseRoute();
-    document.documentElement.classList.toggle("is-embed", r.name === "embed");
     // Account-menu comments, replies, and wallet collapse the banner on mobile.
     // Profile-nav tabs keep that collapse. A direct link to one's account, and
     // account-menu Profile, show the banner again.
@@ -48368,15 +48135,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (r.name === "imprint") {
       liveFeedNav = 0;
       renderImprint();
-      currentViewKey = key;
-      showRouteFocus();
-      return;
-    }
-    if (r.name === "embed") {
-      liveFeedNav = 0;
-      currentViewKey = key;
-      await renderEmbed(r.author, r.permlink);
-      if (!routeStill(key)) return;
       currentViewKey = key;
       showRouteFocus();
       return;

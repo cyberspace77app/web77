@@ -26,6 +26,13 @@ CRAWLER_UA = re.compile(
 )
 
 
+def is_embed_path(path):
+    raw = path or "/"
+    if len(raw) > 1:
+        raw = raw.rstrip("/")
+    return raw == "/embed" or raw.startswith("/embed/")
+
+
 def strip_prefix(raw_path):
     path = raw_path or "/"
     if not PREFIX:
@@ -100,6 +107,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return super().do_GET()
         if self.is_crawler() and self.serve_crawler(stripped or "/", qs):
             return
+        if is_embed_path(stripped):
+            self.path = "/embed.html" + (("?" + qs) if qs else "")
+            return super().do_GET()
         self.path = "/index.html" + (("?" + qs) if qs else "")
         return super().do_GET()
 

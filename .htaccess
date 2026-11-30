@@ -24,6 +24,9 @@
   RewriteCond %{HTTP_USER_AGENT} "(facebookexternalhit|Twitterbot|TelegramBot|WhatsApp|Discordbot|Slackbot|Slack-ImgProxy|LinkedInBot|Pinterest|redditbot|Embedly|Iframely|vkShare|MicrosoftPreview|BingPreview|Viber|Tumblr|Snapchat|Mastodon|Akkoma|Pleroma|Misskey|Bluesky|bitlybot|kakaotalk-scrap|FlipboardProxy|GoogleMessages|Quora Link Preview|Yahoo Link Preview|outbrain|rogerbot)" [NC]
   RewriteRule ^ /crawler.php [QSA,L]
 
+  # Embedded posts /embed/@author/permlink
+  RewriteRule ^embed(?:/|$) /embed.html [QSA,L]
+
   RewriteRule ^ /index.html [QSA,L]
 </IfModule>
 

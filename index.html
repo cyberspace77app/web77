@@ -3,23 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-ohBL+qkKaIKGuSxMWMg48ix7aveBagfHqtQJb9bTdkQ='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-+z9j6IHz8LKwK6gOleUDNov7iw7yXBWjM/LJQS3i2do='">
   <script>
     /**
-     * Head script. Marks an embed frame and applies the root font size
-     * before the body paints. --font-size in css/style.css is the constant.
+     * Head script. Applies the root font size before the body paints.
+     * --font-size in css/style.css is the constant.
      */
     (function () {
       "use strict";
-
-      var path = location.pathname || "/";
-      try {
-        path = decodeURIComponent(path);
-      } catch (e) {}
-      var head = (path.split("/").filter(Boolean)[0] || "").toLowerCase();
-      if (head === "embed") {
-        document.documentElement.classList.add("is-embed");
-      }
 
       var KEY = "cs77_font_size";
       var MIN_PX = 16;
@@ -1227,6 +1218,6 @@
   <script src="/js/auth.js?v=0.23.9"></script>
   <script src="/js/chain-queue.js?v=0.23.1"></script>
   <script src="/js/blacklist.js?v=0.23.0"></script>
-  <script src="/js/app.js?v=0.23.67"></script>
+  <script src="/js/app.js?v=0.23.70"></script>
 </body>
 </html>
