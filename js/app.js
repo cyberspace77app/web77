@@ -5133,6 +5133,7 @@ let CS77_FILTER_LOW_REP = 20;
       .trim()
       .toLowerCase();
     if (!page || page === "general") return "general";
+    if (page === "appearance") return "appearance";
     if (page === "profile") return "profile";
     if (page === "keys") return "keys";
     if (page === "apps") return "apps";
@@ -5142,6 +5143,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   function pathForSettings(page) {
     const p = normalizeSettingsPage(page) || "general";
+    if (p === "appearance") return "/settings/appearance";
     if (p === "profile") return "/settings/profile";
     if (p === "keys") return "/settings/keys";
     if (p === "apps") return "/settings/apps";
@@ -39115,8 +39117,12 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function settingsShellHtml(tab) {
-    const page = tab === "profile" || tab === "keys" || tab === "apps" || tab === "nodes" ? tab : "general";
+    const page =
+      tab === "appearance" || tab === "profile" || tab === "keys" || tab === "apps" || tab === "nodes"
+        ? tab
+        : "general";
     const generalHref = HiveMd.escapeHtml(appHref(pathForSettings("general")));
+    const appearanceHref = HiveMd.escapeHtml(appHref(pathForSettings("appearance")));
     const profileHref = HiveMd.escapeHtml(appHref(pathForSettings("profile")));
     const keysHref = HiveMd.escapeHtml(appHref(pathForSettings("keys")));
     const appsHref = HiveMd.escapeHtml(appHref(pathForSettings("apps")));
@@ -39126,6 +39132,7 @@ let CS77_FILTER_LOW_REP = 20;
         <h2 class="page-title">Settings</h2>
         <nav class="feed-nav subpage-nav" aria-label="Settings">
           <a href="${generalHref}"${navCurrent(page === "general")}>General</a>
+          <a href="${appearanceHref}"${navCurrent(page === "appearance")}>Appearance</a>
           <a href="${profileHref}"${navCurrent(page === "profile")}>Profile</a>
           <a href="${keysHref}"${navCurrent(page === "keys")}>Keys</a>
           <a href="${appsHref}"${navCurrent(page === "apps")}>Connected apps</a>
@@ -39203,6 +39210,59 @@ let CS77_FILTER_LOW_REP = 20;
         </div>
       </form>
     `;
+  }
+
+  // Root type size. cs77FontSize in the index.html head script owns the
+  // --font-size constant, the 16–20 stops, and the cs77_font_size key.
+  function settingsAppearanceHtml() {
+    const api = window.cs77FontSize;
+    const min = api ? api.min : 16;
+    const max = api ? api.max : 20;
+    const px = api ? api.read() : 17;
+    const p = (px - min) / (max - min);
+    return `
+      <form class="settings-form" id="settingsAppearanceForm" autocomplete="off">
+        <div class="settings-field">
+          <label class="settings-label" for="settingsFontSize">Font size</label>
+          <div class="settings-font-size" data-size="${px}">
+            <span class="settings-font-line" style="--p: ${p}">
+              <input id="settingsFontSize" class="settings-font-slider" type="range" min="${min}" max="${max}" step="1" value="${px}">
+            </span>
+            <span class="settings-font-marks" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+          </div>
+        </div>
+        <p class="settings-note">Saved in this browser.</p>
+      </form>
+    `;
+  }
+
+  function paintSettingsFontSize(px) {
+    const api = window.cs77FontSize;
+    const line = document.querySelector(".settings-font-line");
+    const input = document.getElementById("settingsFontSize");
+    if (!line || !input) return;
+    const min = api ? api.min : 16;
+    const max = api ? api.max : 20;
+    const n = Number(px);
+    const span = max - min;
+    line.style.setProperty("--p", String(span ? (n - min) / span : 0));
+    const wrap = line.closest(".settings-font-size");
+    if (wrap) wrap.setAttribute("data-size", String(n));
+    if (Number(input.value) !== n) input.value = String(n);
+  }
+
+  function bindSettingsAppearance() {
+    const form = $("#settingsAppearanceForm");
+    const input = $("#settingsFontSize");
+    const api = window.cs77FontSize;
+    if (!form || !input || !api) return;
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+    });
+    paintSettingsFontSize(api.read());
+    input.addEventListener("input", () => {
+      paintSettingsFontSize(api.store(input.value));
+    });
   }
 
   let localDataClearing = false;
@@ -44992,7 +45052,10 @@ let CS77_FILTER_LOW_REP = 20;
     wipeSettingsRecoverRequest();
     wipeSettingsRecoverConfirm();
     wipeSettingsApps();
-    const tab = page === "profile" || page === "keys" || page === "apps" || page === "nodes" ? page : "general";
+    const tab =
+      page === "appearance" || page === "profile" || page === "keys" || page === "apps" || page === "nodes"
+        ? page
+        : "general";
     let storedRows = null;
     let storedFailed = false;
     if (tab === "keys") {
@@ -45012,6 +45075,12 @@ let CS77_FILTER_LOW_REP = 20;
       const panel = $("#settingsPanel");
       if (panel) panel.innerHTML = settingsGeneralHtml();
       bindSettingsGeneral();
+      return;
+    }
+    if (tab === "appearance") {
+      const panel = $("#settingsPanel");
+      if (panel) panel.innerHTML = settingsAppearanceHtml();
+      bindSettingsAppearance();
       return;
     }
     if (tab === "nodes") {
@@ -49217,6 +49286,13 @@ let CS77_FILTER_LOW_REP = 20;
 
   function boot() {
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    if (window.cs77FontSize) window.cs77FontSize.apply(window.cs77FontSize.read());
+    window.addEventListener("storage", (e) => {
+      const api = window.cs77FontSize;
+      if (!e || !api || e.key !== api.key) return;
+      const next = e.newValue == null || e.newValue === "" ? api.defaultPx : e.newValue;
+      paintSettingsFontSize(api.apply(next));
+    });
     watchDialogInert();
     bindRootLinks();
     bindLogoSpin();
