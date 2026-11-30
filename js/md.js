@@ -1616,7 +1616,7 @@
       escapeHtml(src) +
       '" title="' +
       escapeHtml(title) +
-      '" scrolling="no" loading="lazy" sandbox="' +
+      '" scrolling="no" sandbox="' +
       HOSTED_EMBED_SANDBOX +
       '" allow="' +
       allow +
