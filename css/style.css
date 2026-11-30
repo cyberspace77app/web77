@@ -8077,6 +8077,11 @@ body:has(#supportersOverlay:not([hidden])) {
   box-shadow: var(--glow-red), 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
+/* Publish in shows eight rows. Each row is 1.1rem of padding plus the 24px avatar. */
+#publishDestMenu {
+  max-height: calc(8 * (1.1rem + 24px) + 0.7rem + 2px);
+}
+
 .publish-dest-empty {
   padding: 0.7rem 0.8rem;
   font-family: var(--font-mono);
