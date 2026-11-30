@@ -9410,12 +9410,13 @@ body:has(#supportersOverlay:not([hidden])) {
 
   .profile-banner {
     /* Cancel .app's 16px side padding so the background is full-bleed.
-       The same 16px keeps the name on the page column. */
+       The extra 16px matches the post-card side padding, so the name
+       lines up with the text inside a card. */
     width: auto;
     margin-left: -16px;
     margin-right: -16px;
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: 32px;
+    padding-right: 32px;
   }
 
   /* Account-menu comments, replies, and wallet. Cold loads keep the banner.
