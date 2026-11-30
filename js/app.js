@@ -12134,6 +12134,7 @@ let CS77_FILTER_LOW_REP = 20;
 
       // Wait for the post to actually exist on the blockchain
       let postExists = false;
+      let chainPost = null;
       let retries = 0;
       const maxRetries = 120; // ~120 seconds with 1 second intervals
 
@@ -12141,6 +12142,7 @@ let CS77_FILTER_LOW_REP = 20;
         try {
           const post = await HiveApi.getContent(user, permlink);
           if (post && post.author) {
+            chainPost = post;
             postExists = true;
             break;
           }
@@ -12183,6 +12185,21 @@ let CS77_FILTER_LOW_REP = 20;
         scrollWindowInstant(0);
         requestAnimationFrame(() => scrollWindowInstant(0));
       } else {
+        // Parked Posts, Reblogs, and the subspace Latest list read this on
+        // the way back. The list still on screen is updated before we leave.
+        const createdPost = publishedReplayPost(chainPost, {
+          author: user,
+          permlink: permlink,
+          title: title,
+          body: body,
+          jsonMetadata: jsonMetadata,
+          parentPermlink: parentPermlink,
+          dest: publishDest,
+          commentOptions: commentOptions,
+        });
+        rememberContent(createdPost);
+        noteReplay(user, permlink, { createdPost: createdPost });
+        replayCreatedPosts(view);
         clearStoredPublishDraft();
         resetPublishForm();
         hidePublishOverlay({ persist: false });
@@ -34036,6 +34053,7 @@ let CS77_FILTER_LOW_REP = 20;
         if (!profileRouteStill(author, tab) || !feedStill(gen) || !list.isConnected) return false;
         if (!failed) clearError();
         paintFeedCards(list, profileCardHtml);
+        replayCreatedPosts(view);
         if (!feedState.items.length && feedState.done) {
           status.hidden = true;
           list.innerHTML = `
@@ -38883,6 +38901,7 @@ let CS77_FILTER_LOW_REP = 20;
         if (!communityRouteStill(name, tab) || !feedStill(gen) || !list.isConnected) return false;
         if (!failed) clearError();
         paintFeedCards(list, cardHtml);
+        replayCreatedPosts(view);
         if (!feedState.items.length && feedState.done) {
           feedStatus.hidden = true;
           list.innerHTML = `
@@ -45675,9 +45694,14 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   // Broadcasts Hive accepted. Back and Forward apply these onto a parked
-  // view when it is shown. Optimistic clicks and failed broadcasts stay out.
+  // view when it is shown. A published post is stored as createdPost so a
+  // list from before the broadcast can show it. Optimistic clicks and failed
+  // broadcasts stay out.
   const replayQueue = new Map();
   const REPLAY_MAX = 40;
+  // One profile banner can be mounted, reloaded, and parked. Count a new
+  // post once on each banner element.
+  const replayPostCounts = new WeakMap();
 
   function noteReplay(author, permlink, patch) {
     const name = String(author || "").replace(/^@/, "");
@@ -45694,8 +45718,9 @@ let CS77_FILTER_LOW_REP = 20;
     replayQueue.set(key, prev);
     while (replayQueue.size > REPLAY_MAX) {
       let victim = "";
+      // A delete or a published post has to survive until its list is shown.
       replayQueue.forEach((rec, id) => {
-        if (!victim && !rec.deleted) victim = id;
+        if (!victim && !rec.deleted && !rec.createdPost) victim = id;
       });
       if (!victim) victim = replayQueue.keys().next().value;
       replayQueue.delete(victim);
@@ -45903,8 +45928,219 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
+  function publishedReplayPost(chain, fields) {
+    const src = chain && typeof chain === "object" ? chain : {};
+    const input = fields || {};
+    const author = String(input.author || src.author || "").replace(/^@/, "");
+    const permlink = String(input.permlink || src.permlink || "");
+    const dest = input.dest;
+    const community =
+      dest && dest.type === "community" ? normalizeCommunityName(dest.name) : "";
+    const parentPermlink = String(input.parentPermlink || src.parent_permlink || "");
+    const post = {
+      author: author,
+      permlink: permlink,
+      title: input.title != null ? input.title : src.title || "",
+      body: input.body != null ? input.body : src.body || "",
+      parent_author: "",
+      parent_permlink: parentPermlink,
+      category: community || String(src.category || parentPermlink || ""),
+      json_metadata: input.jsonMetadata != null ? input.jsonMetadata : src.json_metadata,
+      created: src.created || new Date().toISOString().slice(0, 19),
+      author_reputation:
+        src.author_reputation != null && src.author_reputation !== ""
+          ? src.author_reputation
+          : accountReputation(author),
+      children: 0,
+      depth: 0,
+      reblogs: 0,
+      active_votes: [],
+      net_rshares: Number(src.net_rshares) || 0,
+      pending_payout_value: src.pending_payout_value || "0.000 HBD",
+      total_payout_value: src.total_payout_value || "0.000 HBD",
+      curator_payout_value: src.curator_payout_value || "0.000 HBD",
+      author_payout_value: src.author_payout_value || "0.000 HBD",
+      max_accepted_payout: src.max_accepted_payout,
+      percent_hbd: src.percent_hbd,
+      beneficiaries: Array.isArray(src.beneficiaries) ? src.beneficiaries : [],
+      cashout_time: src.cashout_time || "",
+      payout: 0,
+      stats: { total_votes: 0 },
+    };
+    if (community) {
+      post.community = community;
+      const title = dest && dest.title ? String(dest.title) : "";
+      if (title && title !== community && title !== "My cyberspace") post.community_title = title;
+    }
+    const options = input.commentOptions;
+    if (options) {
+      if (options.max_accepted_payout != null) post.max_accepted_payout = options.max_accepted_payout;
+      if (options.percent_hbd != null) post.percent_hbd = options.percent_hbd;
+      const ext = options.extensions;
+      if (Array.isArray(ext)) {
+        for (let i = 0; i < ext.length; i++) {
+          const row = ext[i];
+          const body = Array.isArray(row) ? row[1] : null;
+          if (body && Array.isArray(body.beneficiaries)) post.beneficiaries = body.beneficiaries;
+        }
+      }
+    }
+    return post;
+  }
+
+  // A later edit is stored on the same record. The card uses that text.
+  function replayCreatedPost(rec) {
+    const base = rec && rec.createdPost;
+    if (!base || !base.author || !base.permlink) return null;
+    const post = Object.assign({}, base);
+    if (rec.title != null) post.title = rec.title;
+    if (rec.body != null) post.body = rec.body;
+    if (rec.jsonMetadata != null) post.json_metadata = rec.jsonMetadata;
+    if (rec.children != null) post.children = rec.children;
+    return post;
+  }
+
+  function feedAcceptsCreatedPost(post) {
+    if (!post || !isRootPost(post) || !keepHydratedPost(post)) return false;
+    const author = normalizeLoginUser(post.author);
+    if (!author) return false;
+    if (feedState.kind === "profile") {
+      if (normalizeLoginUser(feedState.scope) !== author) return false;
+      return feedState.sort === "posts" || feedState.sort === "blog";
+    }
+    if (feedState.kind === "community" && feedState.sort === "latest") {
+      const where = communityNameOf(post);
+      return Boolean(where) && where === normalizeCommunityName(feedState.scope);
+    }
+    return false;
+  }
+
+  function createdPostInsertAt(post) {
+    const items = feedState.items || [];
+    if (feedState.kind !== "profile" || feedState.sort !== "posts" || !items.length) return 0;
+    const pinned = String(knownProfilePinnedPermlink(feedState.scope) || "").toLowerCase();
+    if (pinned && String(post.permlink || "").toLowerCase() === pinned) return 0;
+    const first = items[0];
+    if (profilePinMatches(first)) return 1;
+    if (!pinned || !first) return 0;
+    const owner = normalizeLoginUser(feedState.scope);
+    const shown = cardDisplayPost(first) || first;
+    const shownHit =
+      normalizeLoginUser(shown && shown.author) === owner &&
+      String(shown.permlink || "").toLowerCase() === pinned;
+    const shellHit =
+      normalizeLoginUser(first.author) === owner &&
+      String(first.permlink || "").toLowerCase() === pinned;
+    return shownHit || shellHit ? 1 : 0;
+  }
+
+  function feedCardIn(list, author, permlink) {
+    if (!list) return null;
+    const cards = list.querySelectorAll("article.post-card");
+    for (let i = 0; i < cards.length; i++) {
+      if (
+        samePostId(
+          {
+            author: cards[i].getAttribute("data-author"),
+            permlink: cards[i].getAttribute("data-permlink"),
+          },
+          author,
+          permlink
+        )
+      ) {
+        return cards[i];
+      }
+    }
+    return null;
+  }
+
+  function bumpReplayPostCount(root, post) {
+    if (!root || feedState.kind !== "profile" || !post) return;
+    const el = root.querySelector(".profile-post-count");
+    if (!el) return;
+    const key = snapKey(post.author, post.permlink);
+    let seen = replayPostCounts.get(el);
+    if (!seen) {
+      seen = new Set();
+      replayPostCounts.set(el, seen);
+    }
+    if (seen.has(key)) return;
+    const match = String(el.textContent || "").match(/^(\d+)/);
+    if (!match) return;
+    seen.add(key);
+    el.textContent = String(Number(match[1]) + 1) + " posts";
+  }
+
+  function replayItemIndex(author, permlink) {
+    const items = feedState.items || [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item) continue;
+      if (samePostId(item, author, permlink)) return i;
+      if (item.original_entry && samePostId(item.original_entry, author, permlink)) return i;
+    }
+    return -1;
+  }
+
+  function replayInsertCreated(root, list, rec) {
+    const post = replayCreatedPost(rec);
+    if (!post || !feedAcceptsCreatedPost(post)) return;
+    const inItems = Boolean(replayFeedItem(post.author, post.permlink));
+    const hadCard = Boolean(feedCardIn(list, post.author, post.permlink));
+    // The chain list can already contain the post. A card without a row, or a
+    // row without a card, still needs the missing half. Never add a second one.
+    if (inItems && hadCard) return;
+    let at = replayItemIndex(post.author, post.permlink);
+    if (!inItems) {
+      if (!Array.isArray(feedState.items)) feedState.items = [];
+      if (!(feedState.seen instanceof Set)) feedState.seen = new Set();
+      at = createdPostInsertAt(post);
+      feedState.seen.add(post.author + "/" + post.permlink);
+      feedState.items.splice(at, 0, post);
+      rememberCardContent(post);
+      rememberContent(post);
+      if (hadCard) return;
+    }
+    if (at < 0) at = 0;
+    const html = feedState.kind === "profile" ? profileCardHtml(post) : cardHtml(post);
+    const empty = list.querySelector(":scope > .empty-state");
+    if (empty) empty.remove();
+    const cards = [];
+    for (let i = 0; i < list.children.length; i++) {
+      if (list.children[i].classList.contains("feed-item")) cards.push(list.children[i]);
+    }
+    if (at <= 0 || !cards.length) list.insertAdjacentHTML("afterbegin", html);
+    else cards[Math.min(at, cards.length) - 1].insertAdjacentHTML("afterend", html);
+    const card = feedCardIn(list, post.author, post.permlink);
+    const wrap = card && (card.closest(".feed-item") || card);
+    if (wrap) {
+      mountFeedPolls(wrap);
+      stampAvatars(wrap);
+      prepareAvatars([post.author]).then(
+        () => {
+          if (wrap.isConnected) stampAvatars(wrap);
+        },
+        () => {}
+      );
+    }
+    queueFeedVideoSync();
+    if (!inItems) bumpReplayPostCount(root, post);
+  }
+
+  // #feedList only. A post snapshot also runs replaySaved and must not gain a card.
+  function replayCreatedPosts(root) {
+    if (!root || typeof root.querySelector !== "function" || !replayQueue.size) return;
+    const list = root.querySelector("#feedList");
+    if (!list || !list.isConnected) return;
+    replayQueue.forEach((rec) => {
+      if (!rec || rec.deleted || !rec.createdPost) return;
+      replayInsertCreated(root, list, rec);
+    });
+  }
+
   function replaySaved(root) {
     if (!root || !replayQueue.size) return;
+    replayCreatedPosts(root);
     replayQueue.forEach((rec) => {
       if (rec.deleted) {
         replayDropItems(rec.author, rec.permlink);
