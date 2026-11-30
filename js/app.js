@@ -304,6 +304,8 @@ let CS77_FILTER_LOW_REP = 20;
   const COMMUNITY_BROWSE_LIMIT = 100;
   const COMMUNITY_BROWSE_SCROLL_PX = 280;
   const PUBLISH_DRAFT_KEY = "cs77_publish_draft";
+  // Last Publish in subspace for this account. My cyberspace removes it.
+  const PUBLISH_COMMUNITY_KEY = "cs77_publish_community";
   const PUBLISH_DRAFT_SAVE_MS = 2000;
   // One unfinished comment or reply per account. A newer box replaces it.
   const COMMENT_DRAFT_KEY = "cs77_comment_draft";
@@ -337,6 +339,9 @@ let CS77_FILTER_LOW_REP = 20;
   let pendingCommentsScroll = false;
   let pendingPublish = false;
   let publishDest = { type: "blog", name: "", title: "My cyberspace" };
+  // Set when this visit picks Publish in. A blog publish clears the saved
+  // subspace only then, so posting from a logged-out composer does not.
+  let publishDestChosen = false;
   let publishDestNote = "";
   let publishAccessSeq = 0;
   // Load of the selected subspace account's required beneficiary.
@@ -9737,6 +9742,62 @@ let CS77_FILTER_LOW_REP = 20;
     return { type: "blog", name: "", title: "My cyberspace" };
   }
 
+  function readLastPublishCommunity() {
+    if (!validLoginUser(observer())) return null;
+    const raw = readScopedItem(PUBLISH_COMMUNITY_KEY);
+    if (!raw) return null;
+    let name = "";
+    let title = "";
+    if (raw.charAt(0) === "{") {
+      try {
+        const data = JSON.parse(raw);
+        if (data && typeof data === "object") {
+          name = data.name;
+          title = data.title;
+        }
+      } catch {
+        name = "";
+      }
+    } else {
+      name = raw;
+    }
+    const id = normalizeCommunityName(name);
+    if (!id) return null;
+    return { name: id, title: String(title || "").trim() || id };
+  }
+
+  function writeLastPublishCommunity(name, title) {
+    if (!validLoginUser(observer())) return;
+    const id = normalizeCommunityName(name);
+    if (!id) {
+      removeScopedItem(PUBLISH_COMMUNITY_KEY);
+      return;
+    }
+    writeScopedItem(
+      PUBLISH_COMMUNITY_KEY,
+      JSON.stringify({ name: id, title: String(title || "").trim() || id })
+    );
+  }
+
+  // A community is remembered when it is chosen or when a new post uses it.
+  // My cyberspace is remembered only when the user picks it in Publish in.
+  function persistLastPublishCommunity() {
+    if (publishEdit || !validLoginUser(observer())) return;
+    if (publishDest.type === "community" && normalizeCommunityName(publishDest.name)) {
+      writeLastPublishCommunity(publishDest.name, publishDest.title);
+      return;
+    }
+    if (publishDestChosen) writeLastPublishCommunity("", "");
+  }
+
+  function applyLastPublishCommunity() {
+    if (publishEdit) return false;
+    const saved = readLastPublishCommunity();
+    if (!saved) return false;
+    publishDest = { type: "community", name: saved.name, title: saved.title };
+    return true;
+  }
+
   function cancelPublishCommunityCheck() {
     publishAccessSeq += 1;
   }
@@ -9765,6 +9826,7 @@ let CS77_FILTER_LOW_REP = 20;
     schedulePublishDraftSave();
     setPublishStatus("");
     setPublishDestNote(message);
+    if (publishDestChosen) persistLastPublishCommunity();
   }
 
   // Topic posts are open. Journal and council posts need a member role or higher.
@@ -9802,6 +9864,7 @@ let CS77_FILTER_LOW_REP = 20;
         schedulePublishDraftSave();
         setPublishDestNote("");
         setPublishStatus("");
+        if (publishDestChosen) persistLastPublishCommunity();
         return true;
       })
       .catch(() => {
@@ -9938,6 +10001,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   function selectPublishDest(type, name, title) {
     if (publishEdit) return;
+    publishDestChosen = true;
     closeDestMenu();
     const id = type === "community" ? normalizeCommunityName(name) : "";
     if (!id) {
@@ -9949,12 +10013,14 @@ let CS77_FILTER_LOW_REP = 20;
       setPublishStatus("");
       setPublishDestNote("");
       requestPublishCommunityBeneficiary("");
+      persistLastPublishCommunity();
       return;
     }
     const pendingTitle = String(title || "").trim() || id;
     publishDest = { type: "community", name: id, title: pendingTitle };
     paintPublishDest();
     renderDestMenu();
+    persistLastPublishCommunity();
     ensurePublishCommunity(id, pendingTitle);
     requestPublishCommunityBeneficiary(id, { force: true });
   }
@@ -11862,6 +11928,7 @@ let CS77_FILTER_LOW_REP = 20;
     publishStash = null;
     publishDestRequest = null;
     publishPinnedCommunity = null;
+    publishDestChosen = false;
     publishDest = blogPublishDest();
     setPublishDestNote("");
     publishTags = [];
@@ -11956,11 +12023,18 @@ let CS77_FILTER_LOW_REP = 20;
       publishStash = null;
       if (stash) applyPublishForm(stash);
     }
+    const restoringDraft = !alreadyOpen && Boolean(readStoredPublishDraft());
     if (!alreadyOpen) {
       hydratePublishDraftFromStorage();
       collapsePublishAdvanced();
     }
     const fromCommunityWrite = applyPublishDestRequest();
+    const fromLastCommunity =
+      !alreadyOpen &&
+      !fromCommunityWrite &&
+      !restoringDraft &&
+      !publishEdit &&
+      applyLastPublishCommunity();
     paintPublishDest();
     ov.hidden = false;
     HiveMd.whenMarkdownReady();
@@ -11977,7 +12051,7 @@ let CS77_FILTER_LOW_REP = 20;
     focusPublishField();
     focusDialog(ov, focusFrom);
     syncPublishCommunityAccess();
-    if (fromCommunityWrite && publishDest.type === "community") {
+    if ((fromCommunityWrite || fromLastCommunity) && publishDest.type === "community") {
       requestPublishCommunityBeneficiary(publishDest.name, { force: true });
     }
   }
@@ -12200,6 +12274,7 @@ let CS77_FILTER_LOW_REP = 20;
         rememberContent(createdPost);
         noteReplay(user, permlink, { createdPost: createdPost });
         replayCreatedPosts(view);
+        persistLastPublishCommunity();
         clearStoredPublishDraft();
         resetPublishForm();
         hidePublishOverlay({ persist: false });
