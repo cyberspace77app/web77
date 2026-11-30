@@ -9139,6 +9139,18 @@ body:has(#supportersOverlay:not([hidden])) {
     gap: 0.55rem;
   }
 
+  /* Side inset matches the page gutter and does not grow with the root font size.
+     Vertical padding stays in rem. The supporters sheet sets its own padding. */
+  .panel {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
   .header-right {
     justify-content: flex-end;
   }
@@ -9222,8 +9234,8 @@ body:has(#supportersOverlay:not([hidden])) {
   }
 
   .session-dropdown {
-    left: 1.1rem;
-    right: 1.1rem;
+    left: 16px;
+    right: 16px;
     width: auto;
     max-width: none;
     padding-top: 0.4rem;
@@ -9245,6 +9257,11 @@ body:has(#supportersOverlay:not([hidden])) {
   .post-card {
     padding: 1.25rem 16px 1.15rem;
     gap: 0.7rem;
+  }
+
+  .post-card.is-muted {
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
   .card-meta {
@@ -9392,13 +9409,13 @@ body:has(#supportersOverlay:not([hidden])) {
   }
 
   .profile-banner {
-    /* Cancel .app's 1.1rem side padding so the background is full-bleed.
-       The extra 1.1rem of padding keeps the text at the same inset. */
+    /* Cancel .app's 16px side padding so the background is full-bleed.
+       The same 16px keeps the name on the page column. */
     width: auto;
-    margin-left: -1.1rem;
-    margin-right: -1.1rem;
-    padding-left: 2.2rem;
-    padding-right: 2.2rem;
+    margin-left: -16px;
+    margin-right: -16px;
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
   /* Account-menu comments, replies, and wallet. Cold loads keep the banner.
@@ -10124,8 +10141,8 @@ min-height: 0;
 
 @media (max-width: 720px) {
   .welcome-flyer {
-    padding-left: 1.15rem;
-    padding-right: 1.15rem;
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
   .welcome-lead {
