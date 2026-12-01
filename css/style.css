@@ -1210,12 +1210,6 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   z-index: 60;
 }
 
-.article-stats .vote-slider-panel,
-.article-stats .downvote-slider-panel {
-  left: auto;
-  right: 0;
-}
-
 .vote-weight {
   display: inline-flex;
   align-items: center;

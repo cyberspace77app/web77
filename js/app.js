@@ -2285,10 +2285,6 @@ let CS77_FILTER_LOW_REP = 20;
     return `<span class="vote-counts" data-vote-author="${author}" data-vote-permlink="${permlink}" data-vote-sign="${sign || 0}"><span class="vote-count vote-hit" data-vote-author="${author}" data-vote-permlink="${permlink}" data-vote-dir="up">▲ <span class="vote-n">${upCount}</span></span><span class="vote-count downvote-count vote-hit downvote-n" data-vote-author="${author}" data-vote-permlink="${permlink}" data-vote-dir="down"${downHidden}>${downvoteCountLabel(downCount)}</span></span>`;
   }
 
-  function voteSliderHtml(kind, author, permlink, pct, downPct) {
-    return `<span class="vote-slider-panel" hidden data-vote-kind="${kind}"><label class="vote-weight"><span class="vote-slider-slot"><span class="vote-weight-caption">weight</span><span class="vote-slider-line" style="--vote-pct: ${pct}%; --p: ${Number(pct) / 100}"><input class="vote-slider" type="range" min="0" max="100" step="1" value="${pct}" aria-label="Vote weight"></span></span><span class="vote-weight-value">${pct}%</span></label></span><span class="downvote-slider-panel" hidden data-vote-kind="${kind}"><div class="vote-weight downvote-weight"><span class="vote-slider-slot"><span class="vote-weight-caption">weight</span><span class="vote-slider-line" style="--vote-pct: ${downPct}%; --p: ${Number(downPct) / 100}"><input class="vote-slider downvote-slider" type="range" min="0" max="100" step="1" value="${downPct}" aria-label="Downvote weight"></span></span><span class="vote-weight-value">${downPct}%</span><button type="button" class="downvote-confirm" data-vote-author="${author}" data-vote-permlink="${permlink}" data-vote-kind="${kind}">Downvote</button></div></span>`;
-  }
-
   function voteControlHtml(post, variant) {
     rememberPayout(post);
     const viewState = voteView(post);
@@ -2302,8 +2298,6 @@ let CS77_FILTER_LOW_REP = 20;
       return plainVoteHtml(author, permlink, upCount, downCount, showDown, viewState.sign);
     }
     const kind = voteKindFromPost(post);
-    const pct = upvoteStartPercent(kind);
-    const downPct = readStoredDownvoteWeight(kind);
     const pending = user && viewState.pending ? "disabled" : "";
     const pill = variant === "pills" ? "stat-pill" : "";
     const upClasses = ["vote-btn", pill, viewState.sign === 1 ? "is-voted" : "", user && viewState.pending ? "is-pending" : ""]
@@ -2313,7 +2307,6 @@ let CS77_FILTER_LOW_REP = 20;
     const upName = HiveMd.escapeHtml(accessAction(viewState.sign === 1 ? "Remove upvote" : "Upvote", voteTarget));
     const upCountName = HiveMd.escapeHtml(accessCount(upCount, "upvote", "upvotes", voteTarget));
     const downCountName = HiveMd.escapeHtml(accessCount(downCount, "downvote", "downvotes", voteTarget));
-    const sliders = user ? voteSliderHtml(kind, author, permlink, pct, downPct) : "";
     const upBtn = `<button type="button" class="${upClasses}" data-vote-author="${author}" data-vote-permlink="${permlink}" data-vote-key="${author}/${permlink}" data-vote-kind="${kind}" data-vote-dir="up" aria-pressed="${viewState.sign === 1 ? "true" : "false"}" aria-label="${upName}" ${pending}>▲</button>`;
     const downHidden = showDown ? "" : " hidden";
     const downVoted = viewState.sign === -1 ? " is-voted" : "";
@@ -2321,10 +2314,10 @@ let CS77_FILTER_LOW_REP = 20;
     const signAttr = ` data-vote-sign="${viewState.sign || 0}"`;
     const pendingAttr = user && viewState.pending ? ` data-vote-pending="1"` : "";
     if (variant === "pills") {
-      return `<span class="vote-wrap vote-pills" data-vote-kind="${kind}" data-vote-author="${author}" data-vote-permlink="${permlink}"${signAttr}${pendingAttr}><span class="vote-pair">${upBtn}<button type="button" class="vote-count-btn stat-pill vote-hit" data-vote-author="${author}" data-vote-permlink="${permlink}" data-vote-dir="up" aria-label="${upCountName}"><span class="vote-n">${upCount}</span></button></span>${downPill}${sliders}</span>`;
+      return `<span class="vote-wrap vote-pills" data-vote-kind="${kind}" data-vote-author="${author}" data-vote-permlink="${permlink}"${signAttr}${pendingAttr}><span class="vote-pair">${upBtn}<button type="button" class="vote-count-btn stat-pill vote-hit" data-vote-author="${author}" data-vote-permlink="${permlink}" data-vote-dir="up" aria-label="${upCountName}"><span class="vote-n">${upCount}</span></button></span>${downPill}</span>`;
     }
     const upCountHtml = `▲ <span class="vote-n vote-hit" data-vote-author="${author}" data-vote-permlink="${permlink}" data-vote-dir="up">${upCount}</span>`;
-    return `<span class="vote-wrap" data-vote-kind="${kind}" data-vote-author="${author}" data-vote-permlink="${permlink}"${signAttr}${pendingAttr}>${upBtn.replace("▲", upCountHtml)}${downPill}${sliders}</span>`;
+    return `<span class="vote-wrap" data-vote-kind="${kind}" data-vote-author="${author}" data-vote-permlink="${permlink}"${signAttr}${pendingAttr}>${upBtn.replace("▲", upCountHtml)}${downPill}</span>`;
   }
 
   function zapStatHtml(post, kind) {
@@ -2580,7 +2573,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     const wrap = downvoteWrapFor(author, permlink);
     const pill = wrap && wrap.querySelector('.vote-count-btn[data-vote-dir="down"]');
-    if (!wrap || !pill || !wrap.querySelector(".downvote-slider-panel")) return;
+    if (!wrap || !pill) return;
     downvotePreview.add(postKey(author, permlink));
     syncDownvotePills(author, permlink, state.downCount);
     showDownvoteSlider(pill);
@@ -2731,19 +2724,52 @@ let CS77_FILTER_LOW_REP = 20;
   let openSlider = null;
   // Set for the keyboard upvote so the panel docks when it would sit off screen.
   let feedKeyDockSlider = false;
+  // One pair for every card. The open slider is position:fixed on the body.
+  let voteSliderPair = null;
 
   function sliderModeForBtn(btn) {
-    return btn && btn.classList.contains("downvote-btn") ? "down" : "up";
+    if (!btn) return "up";
+    if (btn.getAttribute("data-vote-dir") === "down" || btn.classList.contains("downvote-btn")) return "down";
+    return "up";
   }
 
   function sliderPanelFor(btn) {
-    const wrap = btn && btn.closest(".vote-wrap");
-    if (!wrap) return null;
-    const mode = sliderModeForBtn(btn);
-    if (openSlider && openSlider.wrap === wrap && openSlider.mode === mode) {
-      return openSlider.panel;
+    if (!btn || !openSlider || !openSlider.panel || openSlider.panel.hidden) return null;
+    if (openSlider.btn !== btn || openSlider.mode !== sliderModeForBtn(btn)) return null;
+    return openSlider.panel;
+  }
+
+  function voteSliderMarkup(down) {
+    const shell = down ? "div" : "label";
+    const weightClass = down ? "vote-weight downvote-weight" : "vote-weight";
+    const panelClass = down ? "downvote-slider-panel" : "vote-slider-panel";
+    const label = down ? "Downvote weight" : "Vote weight";
+    const confirm = down ? '<button type="button" class="downvote-confirm">Downvote</button>' : "";
+    return (
+      `<div class="${panelClass}" hidden>` +
+      `<${shell} class="${weightClass}">` +
+      '<span class="vote-slider-slot"><span class="vote-weight-caption">weight</span>' +
+      '<span class="vote-slider-line">' +
+      `<input class="vote-slider" type="range" min="0" max="100" step="1" value="100" aria-label="${label}">` +
+      "</span></span>" +
+      '<span class="vote-weight-value">100%</span>' +
+      confirm +
+      `</${shell}></div>`
+    );
+  }
+
+  function ensureVoteSliders() {
+    if (voteSliderPair && voteSliderPair.up.isConnected && voteSliderPair.down.isConnected) {
+      return voteSliderPair;
     }
-    return wrap.querySelector(mode === "down" ? ".downvote-slider-panel" : ".vote-slider-panel");
+    const holder = document.createElement("div");
+    holder.innerHTML = voteSliderMarkup(false) + voteSliderMarkup(true);
+    const up = holder.firstElementChild;
+    const down = up && up.nextElementSibling;
+    document.body.appendChild(up);
+    document.body.appendChild(down);
+    voteSliderPair = { up: up, down: down };
+    return voteSliderPair;
   }
 
   function paintVoteSlider(slider, valueEl) {
@@ -2773,15 +2799,15 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function beginTouchVoteSnap(slider, pointerId) {
+    const before = slider.value;
     slider.step = String(VOTE_TOUCH_STEP);
     slider.dataset.touchStep = "1";
     touchVoteSlider = slider;
     touchVotePointerId = pointerId;
+    // Setting step lets the browser snap before this reads the value.
     const snapped = snapVotePercent(slider.value);
-    if (String(snapped) !== slider.value) {
-      slider.value = String(snapped);
-      slider.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    if (String(snapped) !== slider.value) slider.value = String(snapped);
+    if (slider.value !== before) slider.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   function endTouchVoteSnap(slider) {
@@ -2964,7 +2990,6 @@ let CS77_FILTER_LOW_REP = 20;
       votePopup.restore(panel);
       panel.hidden = true;
       clearVoteSliderPos(panel);
-      if (wrap && panel.parentNode !== wrap) wrap.appendChild(panel);
       if (wrap) wrap.classList.remove("is-open");
       openSlider = null;
     }
@@ -4020,31 +4045,37 @@ let CS77_FILTER_LOW_REP = 20;
   function showVotePanel(btn, mode) {
     const dockWhenHidden = feedKeyDockSlider;
     feedKeyDockSlider = false;
-    hideReblogConfirm();
-    hideVoteVoters();
     hideVoteSlider();
-    const wrap = btn.closest(".vote-wrap");
-    const panel =
-      wrap &&
-      wrap.querySelector(mode === "down" ? ".downvote-slider-panel" : ".vote-slider-panel");
-    if (!wrap || !panel) return;
+    const wrap = btn && btn.closest(".vote-wrap");
+    if (!wrap) return;
+    const down = mode === "down";
+    const panels = ensureVoteSliders();
+    const panel = down ? panels.down : panels.up;
+    const kind = voteKindFromEl(wrap);
+    const author = btn.getAttribute("data-vote-author") || wrap.getAttribute("data-vote-author") || "";
+    const permlink = btn.getAttribute("data-vote-permlink") || wrap.getAttribute("data-vote-permlink") || "";
+    panel.setAttribute("data-vote-kind", kind);
     const slider = panel.querySelector(".vote-slider");
     const valueEl = panel.querySelector(".vote-weight-value");
-    const pct =
-      mode === "down"
-        ? readStoredDownvoteWeight(voteKindFromEl(wrap))
-        : upvoteStartPercent(voteKindFromEl(wrap));
+    const pct = down ? readStoredDownvoteWeight(kind) : upvoteStartPercent(kind);
     if (slider) {
       slider.value = String(pct);
       paintVoteSlider(slider, valueEl);
     }
+    if (down) {
+      const confirmBtn = panel.querySelector(".downvote-confirm");
+      if (confirmBtn) {
+        confirmBtn.setAttribute("data-vote-author", author);
+        confirmBtn.setAttribute("data-vote-permlink", permlink);
+        confirmBtn.setAttribute("data-vote-kind", kind);
+      }
+    }
     wrap.classList.add("is-open");
-    if (mode === "up") {
+    if (!down) {
       releaseVoteColor(btn);
       btn.classList.add("is-confirming");
     }
-    openSlider = { wrap, btn, panel, mode, dockWhenHidden };
-    document.body.appendChild(panel);
+    openSlider = { wrap: wrap, btn: btn, panel: panel, mode: down ? "down" : "up", dockWhenHidden: dockWhenHidden };
     panel.hidden = false;
     placeVoteSlider(btn, panel);
     votePopup.focus(panel);
@@ -4093,27 +4124,24 @@ let CS77_FILTER_LOW_REP = 20;
     showVotePanel(btn, "down");
   }
 
+  function readOpenSliderPercent(mode) {
+    if (!openSlider || openSlider.mode !== mode || !openSlider.panel || openSlider.panel.hidden) return null;
+    const slider = openSlider.panel.querySelector(".vote-slider");
+    if (!slider) return null;
+    return Math.max(0, Math.min(100, Number(slider.value) || 0));
+  }
+
   function currentVotePercent(btn) {
-    const panel = sliderPanelFor(btn);
-    if (panel && !panel.hidden) {
-      const slider = panel.querySelector(".vote-slider");
-      if (slider) return Math.max(0, Math.min(100, Number(slider.value) || 0));
+    if (openSlider && openSlider.btn === btn) {
+      const live = readOpenSliderPercent("up");
+      if (live != null) return live;
     }
     return upvoteStartPercent(voteKindFromEl(btn));
   }
 
   function currentDownvotePercent(el) {
-    let panel = null;
-    if (openSlider && openSlider.mode === "down" && !openSlider.panel.hidden) {
-      panel = openSlider.panel;
-    } else if (el) {
-      const wrap = el.closest(".vote-wrap");
-      panel = wrap && wrap.querySelector(".downvote-slider-panel");
-    }
-    if (panel && !panel.hidden) {
-      const slider = panel.querySelector(".vote-slider");
-      if (slider) return Math.max(0, Math.min(100, Number(slider.value) || 0));
-    }
+    const live = readOpenSliderPercent("down");
+    if (live != null) return live;
     return readStoredDownvoteWeight(voteKindFromEl(el));
   }
 
