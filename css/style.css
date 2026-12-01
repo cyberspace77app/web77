@@ -2306,14 +2306,6 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   margin: 0 0 0.35rem;
 }
 
-.post-content {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
 .card-meta {
   position: relative;
   z-index: 1;
@@ -4458,7 +4450,8 @@ a.tag:hover {
   flex: 0 0 auto;
 }
 
-.profile-more-btn {
+.profile-more-btn,
+.dao-more-btn {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -4498,7 +4491,9 @@ a.tag:hover {
 }
 
 .profile-more-btn:hover,
-.profile-more.is-open .profile-more-btn {
+.profile-more.is-open .profile-more-btn,
+.dao-more-btn:hover,
+.dao-more.is-open .dao-more-btn {
   color: var(--yellow);
   text-shadow: var(--glow-yellow);
 }
@@ -4595,6 +4590,7 @@ a.tag:hover {
 }
 
 .profile-more-btn:focus-visible,
+.dao-more-btn:focus-visible,
 .profile-bitcoin-btn:focus-visible,
 .profile-qr-btn:focus-visible,
 .profile-zap-btn:focus-visible {
@@ -4648,7 +4644,8 @@ a.tag:hover {
 }
 
 .profile-more-menu,
-.content-more-menu {
+.content-more-menu,
+.dao-more-menu {
   position: absolute;
   top: calc(100% + 0.35rem);
   left: 0;
@@ -4671,7 +4668,8 @@ a.tag:hover {
 
 .profile-more-item,
 .content-more-item,
-.wallet-more-item {
+.wallet-more-item,
+.dao-more-item {
   appearance: none;
   display: block;
   width: 100%;
@@ -4696,7 +4694,9 @@ a.tag:hover {
 .content-more-item:hover,
 .content-more-item:focus-visible,
 .wallet-more-item:hover,
-.wallet-more-item:focus-visible {
+.wallet-more-item:focus-visible,
+.dao-more-item:hover,
+.dao-more-item:focus-visible {
   color: var(--yellow);
   background: var(--red-faint);
   text-shadow: var(--glow-yellow);
@@ -4718,78 +4718,6 @@ a.tag:hover {
 
 .dao-more.is-open {
   z-index: 9;
-}
-
-.dao-more-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  min-height: 2.15rem;
-  padding: 0.45rem 0.35rem;
-  border: none;
-  background: transparent;
-  color: var(--gray);
-  font-family: var(--font-mono);
-  font-size: 0.77rem;
-  cursor: pointer;
-  touch-action: manipulation;
-  user-select: none;
-}
-
-.dao-more-btn:hover,
-.dao-more.is-open .dao-more-btn {
-  color: var(--yellow);
-  text-shadow: var(--glow-yellow);
-}
-
-.dao-more-btn:focus-visible {
-  outline: 1px solid var(--yellow);
-  outline-offset: 2px;
-}
-
-.dao-more-menu {
-  position: absolute;
-  top: calc(100% + 0.35rem);
-  left: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  min-width: min(12.5rem, calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
-  background: var(--bg-panel);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border-hot);
-  border-radius: var(--radius);
-  box-shadow: var(--glow-red), 0 12px 32px var(--bg-shadow);
-}
-
-.dao-more-item {
-  appearance: none;
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0.75rem 1.05rem;
-  border: none;
-  background: transparent;
-  font-family: var(--font-display);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  text-align: left;
-  text-decoration: none;
-  color: var(--gray);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.dao-more-item:hover,
-.dao-more-item:focus-visible {
-  color: var(--yellow);
-  background: var(--red-faint);
-  text-shadow: var(--glow-yellow);
 }
 
 @media (max-width: 720px) {
@@ -8038,10 +7966,6 @@ body:has(#supportersOverlay:not([hidden])) {
   color: var(--gray-dim);
 }
 
-.publish-login-wrap {
-  margin-top: 1.25rem;
-}
-
 .publish-dest {
   margin-bottom: 1rem;
 }
@@ -10426,27 +10350,6 @@ min-height: 0;
   box-shadow: 0 0 6px var(--yellow);
 }
 
-.settings-check {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-}
-
-.settings-form .settings-check input[type="checkbox"] {
-  width: 1.05rem;
-  height: 1.05rem;
-  min-width: 1.05rem;
-  padding: 0;
-  margin: 0;
-  accent-color: var(--red);
-  flex: 0 0 auto;
-}
-
-.settings-check .settings-label {
-  margin: 0;
-  cursor: pointer;
-}
-
 .community-panel h2.settings-section-title {
   font-family: var(--font-display);
   font-size: 0.8rem;
@@ -12184,7 +12087,6 @@ body.is-dao #view {
 .dao-page .search-form,
 .dao-page .tags-status,
 .dao-stats,
-.dao-choices,
 .dao-facts,
 .dao-actions,
 .dao-rank,
@@ -12267,7 +12169,6 @@ body.is-dao #view {
 }
 
 .dao-stats,
-.dao-choices,
 .dao-facts {
   display: grid;
   gap: 0.7rem;
@@ -12315,17 +12216,12 @@ body.is-dao #view {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.dao-choices {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .dao-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.85rem 1.2rem;
 }
 
-.dao-stat,
-.dao-choice {
+.dao-stat {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 0.75rem 0.85rem;
@@ -12346,7 +12242,6 @@ a.dao-stat-treasury:focus-visible {
 }
 
 .dao-stat-label,
-.dao-choice small,
 .dao-facts dt {
   display: block;
   font-family: var(--font-display);
@@ -12375,25 +12270,6 @@ a.dao-stat-treasury:focus-visible {
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--gray-dim);
-}
-
-.dao-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  color: var(--yellow);
-  font-family: var(--font-serif);
-  font-size: 1.55rem;
-  line-height: 1.15;
-}
-
-.dao-choice:hover {
-  border-color: var(--border-hot);
-  text-shadow: none;
-}
-
-.dao-choice small {
-  color: var(--gray);
 }
 
 .dao-actions {
@@ -12991,7 +12867,6 @@ span.witness-vote.is-voted::before {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .dao-choices,
   .dao-facts {
     grid-template-columns: 1fr;
   }
