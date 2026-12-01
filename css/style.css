@@ -1835,6 +1835,10 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   outline-offset: 2px;
 }
 
+.vote-voters-panel:focus {
+  outline: none;
+}
+
 .vote-voters-panel {
   min-width: 12.5rem;
   max-width: 18rem;

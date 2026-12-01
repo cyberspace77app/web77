@@ -3129,7 +3129,9 @@ let CS77_FILTER_LOW_REP = 20;
     if (!sheet) {
       panel.setAttribute("role", "tooltip");
       panel.removeAttribute("aria-modal");
-      panel.removeAttribute("aria-label");
+      const active = document.activeElement;
+      const focused = active === panel || Boolean(active && panel.contains(active));
+      if (!focused) panel.removeAttribute("aria-label");
       return;
     }
     panel.setAttribute("role", "dialog");
@@ -3233,6 +3235,7 @@ let CS77_FILTER_LOW_REP = 20;
     openVoters = null;
     const panel = votersPanelNode || document.getElementById("voteVotersPanel");
     if (panel) {
+      votersPopup.restore(panel);
       panel.hidden = true;
       panel.innerHTML = "";
       panel.classList.remove("is-down", "viewport-sheet");
@@ -3456,6 +3459,7 @@ let CS77_FILTER_LOW_REP = 20;
       panel.hidden = false;
       placeVoteVoters(el, panel);
       rememberVotersHistory(fromHistory);
+      focusVotersFromKey(panel, opts);
       return;
     }
     const gen = ++votersGen;
@@ -3469,6 +3473,7 @@ let CS77_FILTER_LOW_REP = 20;
     document.body.appendChild(panel);
     placeVoteVoters(el, panel);
     rememberVotersHistory(fromHistory);
+    focusVotersFromKey(panel, opts);
     loadActiveVotes(author, permlink)
       .then((votes) => {
         if (!openVoters || openVoters.gen !== gen) return;
@@ -3803,6 +3808,15 @@ let CS77_FILTER_LOW_REP = 20;
   const sessionPopup = makePopupFocus();
   const votePopup = makePopupFocus();
   const payoutPopup = makePopupFocus();
+  const votersPopup = makePopupFocus();
+
+  function focusVotersFromKey(panel, opts) {
+    if (!opts || !opts.fromKey || !panel || panel.hidden) return;
+    const caption = panel.querySelector(".vote-voters-caption");
+    const name = caption && caption.textContent ? caption.textContent.trim() : "";
+    if (name) panel.setAttribute("aria-label", name);
+    votersPopup.focus(panel);
+  }
 
   function focusReblogConfirm(panel) {
     reblogPopup.focus(panel);
@@ -4689,13 +4703,13 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
-  function onVoteCountClick(btn) {
+  function onVoteCountClick(btn, fromKey) {
     const panel = votersPanelNode;
     if (openVoters && openVoters.el === btn && panel && !panel.hidden) {
       hideVoteVoters();
       return;
     }
-    showVoteVoters(btn, true);
+    showVoteVoters(btn, true, { fromKey: Boolean(fromKey) });
   }
 
   async function onDownvoteClick(btn) {
@@ -48297,7 +48311,9 @@ let CS77_FILTER_LOW_REP = 20;
       if (
         t &&
         t.closest &&
-        t.closest("input, textarea, select, [contenteditable], .vote-slider-panel, .downvote-slider-panel")
+        t.closest(
+          "input, textarea, select, [contenteditable], .vote-slider-panel, .downvote-slider-panel, .vote-voters-panel, .payout-panel"
+        )
       ) {
         return;
       }
@@ -49366,7 +49382,7 @@ let CS77_FILTER_LOW_REP = 20;
         if (countBtn && inInteractiveSurface(countBtn)) {
           e.preventDefault();
           e.stopPropagation();
-          onVoteCountClick(countBtn);
+          onVoteCountClick(countBtn, e.detail === 0);
           return;
         }
         const btn = e.target.closest(".vote-btn");
@@ -49412,6 +49428,13 @@ let CS77_FILTER_LOW_REP = 20;
       if (openPayout) {
         hidePayoutPanel();
         return;
+      }
+      if (openVoters && votersPanelNode && !votersPanelNode.hidden) {
+        const active = document.activeElement;
+        if (active && (active === votersPanelNode || votersPanelNode.contains(active))) {
+          hideVoteVoters();
+          return;
+        }
       }
       if (openReblog) {
         hideReblogConfirm();
