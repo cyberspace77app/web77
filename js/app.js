@@ -4081,13 +4081,34 @@ let CS77_FILTER_LOW_REP = 20;
     votePopup.focus(panel);
   }
 
+  // Page Up and Page Down land on a 10% mark. 36 goes to 40 or 30, and 40 goes to 50 or 30.
+  function votePagePercent(current, dir) {
+    const n = Math.max(0, Math.min(100, Math.round(Number(current) || 0)));
+    if (dir > 0) return Math.min(100, Math.ceil((n + 1) / 10) * 10);
+    return Math.max(0, Math.floor((n - 1) / 10) * 10);
+  }
+
   function nudgeOpenVoteSlider(e) {
     if (!openSlider || !openSlider.panel || openSlider.panel.hidden) return false;
-    if (document.activeElement !== openSlider.panel) return false;
     const slider = openSlider.panel.querySelector(".vote-slider");
     if (!slider) return false;
-    const dir = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 1;
-    const next = Math.max(0, Math.min(100, (Number(slider.value) || 0) + dir));
+    const onPanel = document.activeElement === openSlider.panel;
+    const hit = e.target && e.target.closest && e.target.closest(".vote-slider");
+    const onSlider = Boolean(hit && openSlider.panel.contains(hit));
+    if (!onPanel && !onSlider) return false;
+    const pageKey =
+      e.key === "PageUp" || e.key === "PageDown" || e.key === "Home" || e.key === "End";
+    if (pageKey && (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)) return false;
+    const current = Number(slider.value) || 0;
+    let next = null;
+    if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = 100;
+    else if (e.key === "PageUp") next = votePagePercent(current, 1);
+    else if (e.key === "PageDown") next = votePagePercent(current, -1);
+    else if (onPanel && (e.key === "ArrowLeft" || e.key === "ArrowDown")) next = current - 1;
+    else if (onPanel && (e.key === "ArrowRight" || e.key === "ArrowUp")) next = current + 1;
+    else return false;
+    next = Math.max(0, Math.min(100, next));
     e.preventDefault();
     e.stopPropagation();
     if (String(next) !== String(slider.value)) {
@@ -48273,7 +48294,11 @@ let CS77_FILTER_LOW_REP = 20;
         return;
       }
       const t = e.target;
-      if (t && t.closest && t.closest("input, textarea, select, [contenteditable]")) {
+      if (
+        t &&
+        t.closest &&
+        t.closest("input, textarea, select, [contenteditable], .vote-slider-panel, .downvote-slider-panel")
+      ) {
         return;
       }
     }
@@ -49367,7 +49392,11 @@ let CS77_FILTER_LOW_REP = 20;
         e.key === "ArrowLeft" ||
         e.key === "ArrowRight" ||
         e.key === "ArrowUp" ||
-        e.key === "ArrowDown"
+        e.key === "ArrowDown" ||
+        e.key === "PageUp" ||
+        e.key === "PageDown" ||
+        e.key === "Home" ||
+        e.key === "End"
       ) {
         if (nudgeOpenVoteSlider(e)) return;
       }
