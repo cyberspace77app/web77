@@ -1640,9 +1640,11 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   color: var(--text);
 }
 
-.payout-panel-row a:hover {
+.payout-panel-row a:hover,
+.payout-panel-row a:focus-visible {
   color: var(--yellow);
   text-shadow: var(--glow-yellow);
+  outline: none;
 }
 
 .payout-panel-pct {
@@ -1893,15 +1895,19 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   text-shadow: none;
 }
 
-.vote-voter:hover {
+.vote-voter:hover,
+.vote-voter:focus-visible {
   color: var(--yellow);
   text-shadow: var(--glow-yellow);
   background: var(--red-faint);
+  outline: none;
 }
 
-.vote-voters-panel.is-down .vote-voter:hover {
+.vote-voters-panel.is-down .vote-voter:hover,
+.vote-voters-panel.is-down .vote-voter:focus-visible {
   color: var(--red-bright);
   text-shadow: var(--glow-red);
+  outline: none;
 }
 
 .vote-voter-name {

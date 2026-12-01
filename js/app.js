@@ -5427,7 +5427,47 @@ let CS77_FILTER_LOW_REP = 20;
     observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
     document.addEventListener("keydown", trapDialogTab);
     document.addEventListener("keydown", trapMoreMenuTab);
+    document.addEventListener("keydown", trapStatPanelTab);
     syncDialogInert();
+  }
+
+  function focusTabStop(el) {
+    if (!el) return;
+    try {
+      el.focus({ preventScroll: true, focusVisible: true });
+    } catch (err) {
+      try {
+        el.focus({ preventScroll: true });
+      } catch (err2) {
+        /* not focusable */
+      }
+    }
+  }
+
+  // These panels are moved to the end of the body. Tab from the last control
+  // would leave the page. Keep Tab inside the open panel.
+  function trapStatPanelTab(e) {
+    if (e.key !== "Tab" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (topOpenDialog()) return;
+    const active = document.activeElement;
+    if (!active || !active.closest) return;
+    const panel = active.closest(
+      ".vote-voters-panel, .payout-panel, .vote-slider-panel, .downvote-slider-panel"
+    );
+    if (!panel || panel.hidden || !isDisplayed(panel)) return;
+    const items = dialogTabbables(panel);
+    if (!items.length) {
+      e.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const onShell = active === panel;
+    const backward = e.shiftKey && (onShell || active === first);
+    const forward = !e.shiftKey && (onShell || active === last);
+    if (!backward && !forward) return;
+    e.preventDefault();
+    focusTabStop(backward ? last : first);
   }
 
   function holds(layer, node) {
@@ -49430,11 +49470,8 @@ let CS77_FILTER_LOW_REP = 20;
         return;
       }
       if (openVoters && votersPanelNode && !votersPanelNode.hidden) {
-        const active = document.activeElement;
-        if (active && (active === votersPanelNode || votersPanelNode.contains(active))) {
-          hideVoteVoters();
-          return;
-        }
+        hideVoteVoters();
+        return;
       }
       if (openReblog) {
         hideReblogConfirm();
