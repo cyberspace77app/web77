@@ -38,8 +38,6 @@
   --yellow-glow: rgb(from var(--yellow) r g b / var(--alpha-glow));
   --on-yellow: #140f04;
 
-  --orange: #ff6b00;
-
   --gray: #d7d7d7;
   --gray-sheen: rgb(from var(--gray) r g b / var(--alpha-soft));
   --text: var(--gray);
