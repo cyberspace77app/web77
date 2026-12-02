@@ -2006,6 +2006,14 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
+  color: var(--text);
+}
+
+a.zap-tip-name:hover,
+a.zap-tip-name:focus-visible {
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
+  outline: none;
 }
 
 .zap-tip-amount {

@@ -24323,6 +24323,14 @@ let CS77_FILTER_LOW_REP = 20;
     return Boolean(lightningReceiveChoice(name, lightningAddressFromWallet(rec.wallet)).address);
   }
 
+  function zapTipNameHtml(who) {
+    const name = String(who || "").replace(/^@/, "").trim().toLowerCase();
+    const safe = HiveMd.escapeHtml(name);
+    if (!hiveAccountNameOk(name)) return '<span class="zap-tip-name">@' + safe + "</span>";
+    const href = HiveMd.escapeHtml(appHref("/@" + name));
+    return '<a class="zap-tip-name" href="' + href + '">@' + safe + "</a>";
+  }
+
   function paintZapTipsPanel() {
     const panel = zapTipsPanelNode;
     const open = openZapTips;
@@ -24345,9 +24353,9 @@ let CS77_FILTER_LOW_REP = 20;
       for (let i = 0; i < entries.length; i++) {
         const row = entries[i];
         items.push(
-          '<li class="zap-tip"><span class="zap-tip-name">@' +
-            HiveMd.escapeHtml(row.who) +
-            '</span><span class="zap-tip-amount">' +
+          '<li class="zap-tip">' +
+            zapTipNameHtml(row.who) +
+            '<span class="zap-tip-amount">' +
             HiveMd.escapeHtml(row.label) +
             "</span></li>"
         );
