@@ -21764,14 +21764,23 @@ let CS77_FILTER_LOW_REP = 20;
     return `<button type="button" class="profile-more-item profile-qr-menu" role="menuitem">QR code</button>`;
   }
 
+  // Received recurrent transfers for this account. The display font uppercases the label.
+  function profileSupportersMenuHtml(author) {
+    const name = walletHiveName(author);
+    if (!name) return "";
+    return `<button type="button" class="profile-more-item profile-supporters-menu" role="menuitem" data-author="${HiveMd.escapeHtml(name)}">Supporters</button>`;
+  }
+
   // Send, Support monthly, and Delegate sit under QR code on every profile
-  // except the signed-in account. Delegate opens the delegate dialog with
-  // Delegate to set to that account. The display font uppercases these labels.
+  // except the signed-in account. Supporters stays on that account too, after
+  // Support monthly. Delegate opens the delegate dialog with Delegate to set
+  // to that account. The display font uppercases these labels.
   function profilePayMenuHtml(author) {
     const name = HiveMd.escapeHtml(author);
     return (
       `<button type="button" class="profile-more-item profile-send-menu" role="menuitem" data-author="${name}">Send</button>` +
       `<button type="button" class="profile-more-item profile-support-menu" role="menuitem" data-author="${name}">Support monthly</button>` +
+      profileSupportersMenuHtml(author) +
       `<button type="button" class="profile-more-item profile-delegate-menu" role="menuitem" data-author="${name}">Delegate</button>`
     );
   }
@@ -21790,6 +21799,8 @@ let CS77_FILTER_LOW_REP = 20;
       items.push(
         `<button type="button" class="profile-more-item profile-mute-btn" role="menuitem" data-author="${HiveMd.escapeHtml(author)}"${disabled}>${profileMuteLabel()}</button>`
       );
+    } else {
+      items.push(profileSupportersMenuHtml(author));
     }
     items.push(
       `<a class="profile-more-item" role="menuitem" href="${HiveMd.escapeHtml(blockExplorerAccountUrl(author))}" target="_blank" rel="noopener noreferrer">Block Explorer</a>`
@@ -29320,14 +29331,26 @@ let CS77_FILTER_LOW_REP = 20;
     if (wasOpen || supportersHist.on) releasePanelHistory(supportersHist, skipHistory);
   }
 
+  // A profile opens that account. A subspace opens the owner, or the subspace
+  // account when the team has no owner yet. The wallet tab is a profile route.
+  function supportersPageAccount() {
+    const route = parseRoute();
+    if (route.name === "profile") return walletHiveName(route.author);
+    if (route.name === "community") {
+      const id = normalizeCommunityName(route.community);
+      return walletHiveName(communityOwnerAccount(communityState.info) || id);
+    }
+    return walletHiveName(profileState.wallet && profileState.wallet.name);
+  }
+
   function reopenSupportersFromHistory(state) {
-    const name = walletHiveName(profileState.wallet && profileState.wallet.name);
     const saved = state && walletHiveName(state.supportersAccount);
-    if (!name || (saved && !walletSameAccount(saved, name))) {
+    const here = supportersPageAccount();
+    if (!saved || !here || !walletSameAccount(saved, here)) {
       stripPanelHistory(supportersHist, SUPPORTERS_HISTORY_KEYS);
       return;
     }
-    openSupportersOverlay({ fromHistory: true });
+    openSupportersOverlay({ fromHistory: true, account: saved });
   }
 
   async function loadSupporters(name) {
@@ -29377,8 +29400,9 @@ let CS77_FILTER_LOW_REP = 20;
 
   function openSupportersOverlay(opts) {
     const fromHistory = Boolean(opts && opts.fromHistory);
-    const wallet = profileState.wallet;
-    const name = walletHiveName(wallet && wallet.name);
+    const name =
+      walletHiveName(opts && opts.account) ||
+      walletHiveName(profileState.wallet && profileState.wallet.name);
     if (!name) return;
     const ov = $("#supportersOverlay");
     if (!ov) return;
@@ -35205,8 +35229,8 @@ let CS77_FILTER_LOW_REP = 20;
       : "";
     // Send, Support monthly, and Delegate go to the subspace owner account,
     // not an admin. The owner's own session hides them, the same way a profile
-    // hides those items on itself.
-    const pay = owner && !isOwnAuthor(owner) ? profilePayMenuHtml(owner) : "";
+    // hides those items on itself. Supporters stays and opens that account's panel.
+    const pay = owner && !isOwnAuthor(owner) ? profilePayMenuHtml(owner) : profileSupportersMenuHtml(owner);
     return `
       <div class="profile-more">
         <button type="button" class="profile-more-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">\u00b7\u00b7\u00b7</button>
@@ -49527,6 +49551,14 @@ let CS77_FILTER_LOW_REP = 20;
           const author = profileSupportItem.getAttribute("data-author") || "";
           closeProfileMore();
           openSendOverlay("hive", { to: author, recurrent: true });
+          return;
+        }
+        const profileSupportersItem = profileMoreEl.closest(".profile-supporters-menu");
+        if (profileSupportersItem) {
+          e.preventDefault();
+          const author = profileSupportersItem.getAttribute("data-author") || "";
+          closeProfileMore();
+          openSupportersOverlay({ account: author });
           return;
         }
         const profileDelegateItem = profileMoreEl.closest(".profile-delegate-menu");
