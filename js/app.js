@@ -5452,7 +5452,7 @@ let CS77_FILTER_LOW_REP = 20;
     const active = document.activeElement;
     if (!active || !active.closest) return;
     const panel = active.closest(
-      ".vote-voters-panel, .payout-panel, .vote-slider-panel, .downvote-slider-panel"
+      ".vote-voters-panel, .payout-panel, .vote-slider-panel, .downvote-slider-panel, .zap-tips-panel"
     );
     if (!panel || panel.hidden || !isDisplayed(panel)) return;
     const items = dialogTabbables(panel);
@@ -24358,6 +24358,11 @@ let CS77_FILTER_LOW_REP = 20;
     const scrollTop = panel.scrollTop;
     panel.innerHTML = bits.join("");
     if (panel.scrollTop !== scrollTop) panel.scrollTop = scrollTop;
+    // A later load replaces the list. Keep a menu-opened panel focused.
+    if (!open.hold || panel.hidden) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active === document.documentElement;
+    if (lost || holds(panel, active)) focusZapTips(panel);
   }
 
   function showZapTips(btn, opts) {
@@ -24375,7 +24380,6 @@ let CS77_FILTER_LOW_REP = 20;
     hidePayoutPanel();
     hideReblogConfirm();
     const panel = zapTipsPanelEl();
-    const wasHidden = panel.hidden;
     const gen = ++zapTipsGen;
     const known = cachedZapWallet(author, btn);
     openZapTips = {
@@ -24397,7 +24401,8 @@ let CS77_FILTER_LOW_REP = 20;
     panel.hidden = false;
     document.body.appendChild(panel);
     placeZapTips(anchor, panel);
-    if (wasHidden) focusZapTips(panel);
+    // Hover leaves focus where it was. Show zaps from the menu focuses the list.
+    if (hold) focusZapTips(panel);
     ensureZapWallet(author, btn)
       .then((rec) => {
         if (!openZapTips || openZapTips.gen !== gen) return;
@@ -48352,7 +48357,7 @@ let CS77_FILTER_LOW_REP = 20;
         t &&
         t.closest &&
         t.closest(
-          "input, textarea, select, [contenteditable], .vote-slider-panel, .downvote-slider-panel, .vote-voters-panel, .payout-panel"
+          "input, textarea, select, [contenteditable], .vote-slider-panel, .downvote-slider-panel, .vote-voters-panel, .payout-panel, .zap-tips-panel"
         )
       ) {
         return;
