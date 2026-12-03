@@ -16513,9 +16513,7 @@ let CS77_FILTER_LOW_REP = 20;
     return `<div class="community-row search-user-row" data-account="${safe}">
         <a class="community-row-main" href="${HiveMd.escapeHtml(profileHref(name))}">
           ${avatarImgHtml(name, "small")}
-          <span class="community-row-text">
-            <span class="community-row-title">@${safe}</span>
-          </span>
+          <span class="community-row-text">@${safe}</span>
         </a>
         ${action}
       </div>`;

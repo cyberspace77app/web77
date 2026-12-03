@@ -3393,8 +3393,8 @@ a.tag:hover {
   border-color: var(--yellow);
 }
 
-.community-row.search-user-row,
-.community-row.search-user-row:hover {
+.search-user-row,
+.search-user-row:hover {
   border: none;
   border-radius: 0;
   padding-left: 0;
@@ -3439,10 +3439,23 @@ a.tag:hover {
   text-shadow: var(--glow-yellow);
 }
 
-.community-row.search-user-row .community-row-title,
-.community-row.search-user-row .community-row-main:hover .community-row-title {
+.search-user-row .community-row-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
   color: var(--gray);
   text-shadow: none;
+}
+
+.search-user-row .community-row-main:hover .community-row-text,
+.search-user-row .community-row-main:focus-visible .community-row-text {
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
 }
 
 .community-row-meta {
