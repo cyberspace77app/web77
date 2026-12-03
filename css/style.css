@@ -3439,6 +3439,12 @@ a.tag:hover {
   text-shadow: var(--glow-yellow);
 }
 
+.community-row.search-user-row .community-row-title,
+.community-row.search-user-row .community-row-main:hover .community-row-title {
+  color: var(--gray);
+  text-shadow: none;
+}
+
 .community-row-meta {
   font-family: var(--font-mono);
   font-size: 0.72rem;
