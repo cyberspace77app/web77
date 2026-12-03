@@ -21,6 +21,7 @@
   --border-a95: rgb(from var(--border) r g b / 0.95);
 
   --red: #e31337;
+  --hex-line: var(--red);
   --border-hot: var(--red);
   --red-deep: #c4102e;
   --red-bright: #ff2a4d;
@@ -143,11 +144,15 @@ a:hover {
   height: min(56vw, 620px);
   pointer-events: none;
   z-index: 0;
-  background-image: url("../assets/hex-pattern.svg");
-  background-repeat: no-repeat;
-  background-size: cover;
+  color: var(--hex-line);
   opacity: 0.28;
-  filter: drop-shadow(0 0 10px var(--red-glow));
+  filter: drop-shadow(0 0 10px rgb(from var(--hex-line) r g b / var(--alpha-glow)));
+}
+
+.bg-hex svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .bg-hex-bl {
