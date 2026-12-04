@@ -39625,10 +39625,17 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   // profile.social on posting_json_metadata. A network stores the handle.
-  // A custom link keeps a URL or the text that was typed. Nostr stores an
-  // npub and links to it. Email and phone are not in the list. The About
-  // page still links a stored email or phone. A stored Mastodon or Snapchat
-  // value is a custom link.
+  // Hive, Steemit, Blurt, Pixagram, and CyberSpace77 are custom type names,
+  // not dropdown entries. 3Speak is in the dropdown. All of them store the
+  // account name taken from @name in the link. Hive and CyberSpace77 on the
+  // about page link to /@name here. hive.blog, peakd, and ecency are the
+  // same Hive account. cyberspace77.com is the CyberSpace77 account. A
+  // custom link keeps a URL or the text that was typed, except a link on
+  // those hosts that contains @name, which becomes the account name. Nostr
+  // stores an npub and links to
+  // it. Email and phone are not in the list. The About page still links a
+  // stored email or phone.
+  // A stored Mastodon or Snapchat value is a custom link.
   // One filled row per type, and at most 10 links. The type control is a
   // dropdown. Custom, at the bottom, becomes a text field. A new row starts
   // on Select type. A custom name is stored lowercase, up to 20 characters.
@@ -39657,11 +39664,45 @@ let CS77_FILTER_LOW_REP = 20;
   const SOCIAL_TYPE_MAX = 20;
   // Select value only. It is not a stored type name.
   const SOCIAL_TYPE_CUSTOM = "__custom";
+  // @name accounts. Hive, Steemit, Blurt, Pixagram, and CyberSpace77 are
+  // custom names. 3Speak is also in the dropdown. An empty profile stays on
+  // this site. Other profiles are the external profile prefix.
+  const SOCIAL_CHAIN_TYPES = {
+    hive: { id: "hive", label: "Hive", mode: "handle", profile: "" },
+    cyberspace77: { id: "cyberspace77", label: "CyberSpace77", mode: "handle", profile: "" },
+    steemit: { id: "steemit", label: "Steemit", mode: "handle", profile: "https://steemit.com/@" },
+    blurt: { id: "blurt", label: "Blurt", mode: "handle", profile: "https://blurt.blog/@" },
+    pixagram: { id: "pixagram", label: "Pixagram", mode: "handle", profile: "https://pixagram.com/@" },
+    "3speak": { id: "3speak", label: "3Speak", mode: "handle", profile: "https://3speak.tv/@" },
+  };
+  // Typed names and profile hosts. A host value is also what the URL parser uses.
+  const SOCIAL_TYPE_ALIASES = {
+    "hive.blog": "hive",
+    "hive blog": "hive",
+    peakd: "hive",
+    "peakd.com": "hive",
+    ecency: "hive",
+    "ecency.com": "hive",
+    "cyberspace77.com": "cyberspace77",
+    "alpha.cyberspace77.com": "cyberspace77",
+    "steemit.com": "steemit",
+    "blurt.blog": "blurt",
+    "pixagram.com": "pixagram",
+    "3speak.tv": "3speak",
+  };
 
   function socialTypeText(type) {
     return String(type == null ? "" : type)
       .trim()
       .replace(/\s+/g, " ");
+  }
+
+  function socialChainId(type) {
+    const text = socialTypeText(type).toLowerCase();
+    if (!text) return "";
+    if (SOCIAL_CHAIN_TYPES[text]) return text;
+    if (SOCIAL_TYPE_ALIASES[text]) return SOCIAL_TYPE_ALIASES[text];
+    return "";
   }
 
   function socialKnownId(type) {
@@ -39676,6 +39717,8 @@ let CS77_FILTER_LOW_REP = 20;
 
   // Lowercase key, including a name that is not a valid custom type yet.
   function socialTypeKey(type) {
+    const chain = socialChainId(type);
+    if (chain) return chain;
     const known = socialKnownId(type);
     if (known) return known;
     return socialTypeText(type).toLowerCase();
@@ -39713,6 +39756,8 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function socialTypeRow(type) {
+    const chain = socialChainId(type);
+    if (chain) return SOCIAL_CHAIN_TYPES[chain];
     const id = socialKnownId(type);
     if (!id) return null;
     for (let i = 0; i < SOCIAL_TYPES.length; i++) {
@@ -39797,6 +39842,38 @@ let CS77_FILTER_LOW_REP = 20;
     return handle;
   }
 
+  function socialChainHostType(host) {
+    return SOCIAL_TYPE_ALIASES[host] || "";
+  }
+
+  function socialChainAccount(raw) {
+    const name = String(raw || "")
+      .trim()
+      .replace(/^@+/, "")
+      .toLowerCase();
+    if (!/^[a-z0-9.\-]{3,16}$/.test(name)) return "";
+    return name;
+  }
+
+  // /@name, /@name/permlink, and /tag/@name/permlink. The account is that @name.
+  function socialChainUser(url) {
+    const parts = socialPath(url);
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i].charAt(0) !== "@") continue;
+      const name = socialChainAccount(parts[i]);
+      if (name) return name;
+    }
+    return "";
+  }
+
+  function socialChainFromText(text) {
+    const url = socialAsUrl(text);
+    if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return null;
+    const type = socialChainHostType(socialHost(url));
+    if (!type) return null;
+    return { type: type, user: socialChainUser(url) };
+  }
+
   function socialHandleFromUrl(type, url) {
     const host = socialHost(url);
     const parts = socialPath(url);
@@ -39845,14 +39922,6 @@ let CS77_FILTER_LOW_REP = 20;
       if (head === "users" && parts[1]) return parts[1];
       if (head === "channels") return "";
       return socialSkip(parts, ["login", "register", "app", "developers", "nitro", "download", "store", "invite", "channels"]);
-    }
-    if (type === "3speak") {
-      if (host !== "3speak.tv") return null;
-      const watch = url.searchParams.get("v") || "";
-      if (parts[0] && parts[0].toLowerCase() === "watch" && watch.indexOf("/") !== -1) return watch.split("/")[0];
-      if (parts[0] && parts[0].toLowerCase() === "user" && parts[1]) return parts[1];
-      if (parts[0] && parts[0].charAt(0) === "@") return parts[0].slice(1);
-      return socialSkip(parts, ["watch", "user", "login", "trending", "communities", "search", "shorts", "embed"]);
     }
     if (type === "nftshowroom") {
       if (host !== "nftshowroom.com") return null;
@@ -40000,18 +40069,26 @@ let CS77_FILTER_LOW_REP = 20;
       if (head.toLowerCase() === "s" && parts[1]) return parts[1];
       return socialSkip(parts, ["joinchat", "share", "addstickers", "addtheme", "login", "iv", "proxy", "socks"]);
     }
+    if (socialChainId(type)) {
+      if (socialChainHostType(host) !== socialChainId(type)) return null;
+      return socialChainUser(url);
+    }
     return null;
   }
 
   function socialAcceptHandle(type, handle) {
     let value = String(handle || "").trim();
     if (!value) return { error: socialEnter(type) };
+    if (socialChainId(type)) {
+      const name = socialChainAccount(value);
+      if (!name) return { error: socialEnter(type) };
+      return { value: name };
+    }
     if (
       type === "x" ||
       type === "instagram" ||
       type === "tiktok" ||
       type === "twitch" ||
-      type === "3speak" ||
       type === "nftshowroom" ||
       type === "linkedin"
     ) {
@@ -40047,7 +40124,6 @@ let CS77_FILTER_LOW_REP = 20;
       instagram: /^(?!.*\.\.)(?!.*\.$)(?!^\.)[a-z0-9._]{1,30}$/,
       tiktok: /^[a-z0-9._]{2,24}$/,
       twitch: /^[a-z0-9_]{4,25}$/,
-      "3speak": /^[a-z0-9](?:[a-z0-9.-]{1,14}[a-z0-9])$/,
       nftshowroom: /^[a-z0-9.\-]{3,16}$/,
       github: /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/,
       patreon: /^[A-Za-z0-9_-]{1,50}$/,
@@ -40137,6 +40213,11 @@ let CS77_FILTER_LOW_REP = 20;
     const url = socialAsUrl(trimmed);
     if (url) {
       if (url.protocol !== "http:" && url.protocol !== "https:") return { error: "Enter a link or some text." };
+      const chain = socialChainFromText(trimmed);
+      if (chain) {
+        if (!chain.user) return { error: socialEnter(chain.type) };
+        return { value: chain.user, type: chain.type };
+      }
       return normalizeSocialWebsite(trimmed);
     }
     return { value: trimmed };
@@ -40200,15 +40281,45 @@ let CS77_FILTER_LOW_REP = 20;
         if (typeof item !== "string") return;
         const text = item.trim();
         if (!text) return;
-        rows.push({ type: type, value: text });
+        rows.push(socialStoredRow(type, text));
       });
     });
     return rows;
   }
 
+  // A stored hive, hive.blog, peakd, ecency, cyberspace77, steemit, blurt,
+  // pixagram, or 3speak profile becomes the account name from @name.
+  // cyberspace77.com stays CyberSpace77. hive.blog, peakd, and ecency stay Hive.
+  function socialStoredRow(type, text) {
+    const chain = socialChainFromText(text);
+    const known = socialKnownId(type);
+    const mode = socialMode(known || type);
+    if (chain && chain.user && (!known || mode === "other" || known === chain.type)) {
+      return { type: chain.type, value: chain.user };
+    }
+    const chainId = socialChainId(type);
+    if (chainId) {
+      const account = socialChainAccount(text);
+      if (account) return { type: chainId, value: account };
+    }
+    return { type: type, value: text };
+  }
+
   // About-page links. A stored handle becomes that network's profile URL.
   // The saved text is never used as the host.
   function socialHandleHref(type, raw) {
+    const chainId = socialChainId(type);
+    if (chainId) {
+      let name = socialChainAccount(raw);
+      if (!name) {
+        const chain = socialChainFromText(raw);
+        if (!chain || chain.type !== chainId || !chain.user) return "";
+        name = chain.user;
+      }
+      // Hive and CyberSpace77 stay on this site. An empty profile means that.
+      if (!SOCIAL_CHAIN_TYPES[chainId].profile) return appHref("/@" + name);
+      return SOCIAL_CHAIN_TYPES[chainId].profile + name;
+    }
     if (!raw || /[\s<>"'`]/.test(raw) || /:\/\//.test(raw)) return "";
     const enc = encodeURIComponent(raw);
     if (type === "x") return "https://x.com/" + enc;
@@ -40217,7 +40328,6 @@ let CS77_FILTER_LOW_REP = 20;
       if (/^[0-9]{17,20}$/.test(raw)) return "https://discord.com/users/" + enc;
       return "https://discord.gg/" + enc;
     }
-    if (type === "3speak") return "https://3speak.tv/@" + enc;
     if (type === "nftshowroom") return "https://nftshowroom.com/" + enc;
     if (type === "youtube") {
       if (/^UC[A-Za-z0-9_-]{22}$/.test(raw)) return "https://www.youtube.com/channel/" + enc;
@@ -40275,6 +40385,11 @@ let CS77_FILTER_LOW_REP = 20;
       return { href: site.href, label: site.label };
     }
     if (mode === "other" && /^https?:\/\//i.test(text)) {
+      const chain = socialChainFromText(text);
+      if (chain) {
+        if (!chain.user) return { href: "", label: text };
+        return { href: socialHandleHref(chain.type, chain.user), label: chain.user };
+      }
       const site = profileWebsiteLink(text);
       if (!site) return { href: "", label: text };
       return { href: site.href, label: site.label };
@@ -40357,8 +40472,16 @@ let CS77_FILTER_LOW_REP = 20;
         next.push({ type: socialKnownId(type) || type, value: "", custom: custom });
         return;
       }
-      const typeProblem = socialTypeProblem(type, custom);
-      const canonical = socialTypeId(type);
+      let typeProblem = socialTypeProblem(type, custom);
+      let canonical = socialTypeId(type);
+      // A pasted profile URL can name the network when the type is still empty.
+      if (!canonical) {
+        const chain = socialChainFromText(trimmed);
+        if (chain && chain.user) {
+          canonical = chain.type;
+          typeProblem = "";
+        }
+      }
       let kept = -1;
       if (!typeProblem && canonical) {
         for (let i = 0; i < baseLeft.length; i++) {
@@ -40373,10 +40496,20 @@ let CS77_FILTER_LOW_REP = 20;
       if (kept >= 0) {
         value = baseLeft[kept].value;
         baseLeft.splice(kept, 1);
+        if (socialChainId(canonical) || socialChainFromText(trimmed)) {
+          const parsed = normalizeSocialValue(canonical, trimmed);
+          if (!parsed.error && parsed.value) {
+            value = parsed.value;
+            if (parsed.type && socialTypeId(parsed.type)) canonical = socialTypeId(parsed.type);
+          }
+        }
       } else if (!typeProblem && canonical) {
         const parsed = normalizeSocialValue(canonical, trimmed);
         if (parsed.error) parsedError = parsed.error;
-        else value = parsed.value;
+        else {
+          value = parsed.value;
+          if (parsed.type && socialTypeId(parsed.type)) canonical = socialTypeId(parsed.type);
+        }
       }
       filled += 1;
       if (typeProblem) {
@@ -40630,6 +40763,35 @@ let CS77_FILTER_LOW_REP = 20;
     focusDesktop(row && row.querySelector(target));
   }
 
+  // A committed chain profile link becomes the account name and its network.
+  function settleSocialChainRow(rowEl) {
+    if (!rowEl) return false;
+    const typeEl = rowEl.querySelector(".settings-social-type");
+    const input = rowEl.querySelector(".settings-social-value");
+    if (!typeEl || !input || !String(input.value || "").trim()) return false;
+    const custom = typeEl.tagName === "INPUT";
+    if (typeEl.tagName === "SELECT" && typeEl.value === SOCIAL_TYPE_CUSTOM) return false;
+    const key = socialTypeKey(typeEl.value);
+    const controlId = socialTypeId(key);
+    const chain = socialChainFromText(input.value);
+    let id = controlId;
+    if (!id && chain && chain.user) id = chain.type;
+    if (!id) return false;
+    const parsed = normalizeSocialValue(id, input.value);
+    if (parsed.error || !parsed.value) return false;
+    const nextId = parsed.type ? socialTypeId(parsed.type) : id;
+    if (!socialChainId(nextId)) return false;
+    const same = parsed.value === input.value && nextId === controlId && !custom && typeEl.tagName === "SELECT";
+    if (same) return false;
+    input.value = parsed.value;
+    if (nextId !== controlId || custom || typeEl.tagName !== "SELECT") {
+      writeSocialTypeControl(rowEl, { type: nextId, value: parsed.value, custom: false });
+      syncSocialValueField(rowEl);
+      return true;
+    }
+    return false;
+  }
+
   function bindSocialEditor(field, hooks) {
     if (!field || field.dataset.socialBound) return;
     field.dataset.socialBound = "1";
@@ -40665,29 +40827,39 @@ let CS77_FILTER_LOW_REP = 20;
     });
     field.addEventListener("change", (e) => {
       const typeEl = e.target;
-      if (!typeEl || !typeEl.classList || !typeEl.classList.contains("settings-social-type")) return;
+      if (!typeEl || !typeEl.classList) return;
+      if (typeEl.classList.contains("settings-social-value")) {
+        settleSocialChainRow(typeEl.closest(".settings-social-row"));
+        if (onChange) onChange();
+        return;
+      }
+      if (!typeEl.classList.contains("settings-social-type")) return;
       const row = typeEl.closest(".settings-social-row");
       if (typeEl.tagName === "SELECT" && typeEl.value === SOCIAL_TYPE_CUSTOM) {
         const input = socialTypeElement(socialCustomTypeHtml("", typeEl.disabled));
         typeEl.replaceWith(input);
         syncSocialValueField(row);
-        focusDesktop(input);
-        if (input.select) input.select();
+        if (!settleSocialChainRow(row)) {
+          focusDesktop(input);
+          if (input.select) input.select();
+        }
         if (onChange) onChange();
         return;
       }
       if (typeEl.tagName === "INPUT") {
-        const known = socialKnownId(typeEl.value);
+        const known = socialKnownId(typeEl.value) || socialKnownId(socialChainId(typeEl.value));
         if (known) {
           const select = socialTypeElement(socialTypeSelectHtml(known, typeEl.disabled));
           typeEl.replaceWith(select);
           syncSocialValueField(row);
+          settleSocialChainRow(row);
           if (onChange) onChange();
           return;
         }
         if (socialTypeText(typeEl.value)) typeEl.value = socialTypeDisplay(typeEl.value);
       }
       syncSocialValueField(row);
+      settleSocialChainRow(row);
       if (onChange) onChange();
     });
   }
