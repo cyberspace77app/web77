@@ -28659,10 +28659,18 @@ let CS77_FILTER_LOW_REP = 20;
     });
   }
 
-  // recurrence is hours. The chain minimum is 24. 30 days is one month.
+  // Recurrence is hours. The chain minimum is 24. A month is 730 hours.
+  // Twelve of those are 365 days, so that multiple stays yearly below.
+  // 30-day spans (720 hours) still read as monthly for older transfers.
+  const MONTH_HOURS = 730;
+
   function formatRecurrenceHours(hours) {
     const n = Number(hours);
     if (!Number.isInteger(n) || n <= 0) return "";
+    if (n % MONTH_HOURS === 0) {
+      const months = n / MONTH_HOURS;
+      if (months % 12 !== 0) return months === 1 ? "monthly" : "every " + months + " months";
+    }
     if (n % 24 !== 0) return n === 1 ? "every hour" : "every " + n + " hours";
     const days = n / 24;
     if (days === 1) return "daily";
@@ -29004,8 +29012,8 @@ let CS77_FILTER_LOW_REP = 20;
     loadRecurrentTransfers(wallet);
   }
 
-  // A monthly transfer is 720 hours. The list is the payments from that span.
-  const SUPPORTER_WINDOW_MS = 720 * 60 * 60 * 1000;
+  // A month is 730 hours. The list is the payments from that span.
+  const SUPPORTER_WINDOW_MS = MONTH_HOURS * 60 * 60 * 1000;
   const SUPPORTER_HISTORY_PAGE = 1000;
   const SUPPORTER_HISTORY_MAX_PAGES = 20;
   let supporterGen = 0;
@@ -29182,7 +29190,7 @@ let CS77_FILTER_LOW_REP = 20;
             ? "Loading supporters\u2026"
             : status === "error"
               ? "Could not load supporters."
-              : "No supporters in the last 30 days.";
+              : "No supporters in the last month.";
       }
       return;
     }
@@ -30989,7 +30997,7 @@ let CS77_FILTER_LOW_REP = 20;
   // does not pay now. An unchanged interval keeps the next date, so the wait
   // until that date counts toward the 730 days. A new interval starts one
   // full interval from now, and every payment is still in the future.
-  const SEND_SCHEDULE_HOURS = { daily: 24, weekly: 168, monthly: 720 };
+  const SEND_SCHEDULE_HOURS = { daily: 24, weekly: 168, monthly: MONTH_HOURS };
   const RECURRENT_MIN_HOURS = 24;
   const RECURRENT_YEAR_HOURS = 365 * 24;
   const RECURRENT_MAX_SPAN_HOURS = 730 * 24;
@@ -31004,7 +31012,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   function sendScheduleHours() {
     if (!sendState.scheduleEdited && Number.isInteger(sendState.hoursOverride)) return sendState.hoursOverride;
-    if (sendState.schedule !== "custom") return SEND_SCHEDULE_HOURS[sendState.schedule] || 720;
+    if (sendState.schedule !== "custom") return SEND_SCHEDULE_HOURS[sendState.schedule] || MONTH_HOURS;
     const days = readWholeNumber($("#sendScheduleEvery") && $("#sendScheduleEvery").value);
     if (days == null) return null;
     const hours = days * 24;
@@ -31301,8 +31309,9 @@ let CS77_FILTER_LOW_REP = 20;
 
   // Chain rows win. A transfer created in this session is included until the
   // chain lists that pair. Hidden cancels stay out. Several transfers to one
-  // account are allowed. Support monthly edits the monthly one, or the lowest
-  // pair id. The wallet Edit button passes that row's pair id instead.
+  // account are allowed. Support monthly edits the 730-hour transfer, then an
+  // older 30-day one, then the lowest pair id. The wallet Edit button passes
+  // that row's pair id instead.
   function recurrentCandidates(chainRaw, user, to) {
     const hidden = hiddenSubscriptions[user];
     const byKey = Object.create(null);
@@ -31338,15 +31347,18 @@ let CS77_FILTER_LOW_REP = 20;
 
   function pickRecurrentForRecipient(rows) {
     let monthly = null;
+    let legacy = null;
     let lowest = null;
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
       if (!lowest || row.pairId < lowest.pairId) lowest = row;
-      if (row.recurrence === SEND_SCHEDULE_HOURS.monthly && (!monthly || row.pairId < monthly.pairId)) {
-        monthly = row;
+      if (row.recurrence === SEND_SCHEDULE_HOURS.monthly) {
+        if (!monthly || row.pairId < monthly.pairId) monthly = row;
+      } else if (row.recurrence === 24 * 30) {
+        if (!legacy || row.pairId < legacy.pairId) legacy = row;
       }
     }
-    return monthly || lowest;
+    return monthly || legacy || lowest;
   }
 
   function recurrentByPair(rows, pairId) {
@@ -31381,7 +31393,7 @@ let CS77_FILTER_LOW_REP = 20;
   function sendScheduleNameForHours(hours) {
     if (hours === SEND_SCHEDULE_HOURS.daily) return "daily";
     if (hours === SEND_SCHEDULE_HOURS.weekly) return "weekly";
-    if (hours === SEND_SCHEDULE_HOURS.monthly) return "monthly";
+    if (hours === SEND_SCHEDULE_HOURS.monthly || hours === 24 * 30) return "monthly";
     return "custom";
   }
 
@@ -31411,7 +31423,11 @@ let CS77_FILTER_LOW_REP = 20;
           const aligned = row.recurrence % 24 === 0;
           if (custom) custom.hidden = !aligned;
           if (every && aligned) every.value = String(row.recurrence / 24);
-        } else if (custom) custom.hidden = true;
+        } else {
+          // An older 30-day monthly transfer stays on 720 hours until the schedule changes.
+          if (SEND_SCHEDULE_HOURS[name] !== row.recurrence) sendState.hoursOverride = row.recurrence;
+          if (custom) custom.hidden = true;
+        }
         paintSendSchedule(name);
       }
       // A schedule edit that has not touched duration still uses the year
