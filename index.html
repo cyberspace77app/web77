@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-3D+QIbbF36UUZ4yC/Ha0NbvGQlE3nN+AfAfHF49TJgQ='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-nJ/AFoVnP8Q28qE5l2fyFtTwgDxqSxk0iwKLJrSCKcE='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -361,6 +361,7 @@
         }
         applyShades(shades(fitted), dark);
         if (hex === ACCENT.yellow) setPaint("--red-bright", "#fae007");
+        if (dark && hex === ACCENT.red) setPaint("--red-bright", "#ff2a4d");
         if (dark && hex === ACCENT.purple) {
           var lilac = shades("#bb86fc");
           paintYellow(lilac);
