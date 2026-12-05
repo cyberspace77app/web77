@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-tDs47LoQrA2eFBc2gGC5LCi7mxqK4Sr4Uq8uTG0bBfE='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-3D+QIbbF36UUZ4yC/Ha0NbvGQlE3nN+AfAfHF49TJgQ='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -31,8 +31,10 @@
 
       function apply(raw) {
         var n = pxOf(raw);
-        if (n === DEFAULT_PX) document.documentElement.style.removeProperty("--font-size");
-        else document.documentElement.style.setProperty("--font-size", n + "px");
+        var style = document.documentElement.style;
+        if (n === DEFAULT_PX) {
+          if (style.getPropertyValue("--font-size")) style.removeProperty("--font-size");
+        } else style.setProperty("--font-size", n + "px");
         return n;
       }
 
@@ -429,16 +431,24 @@
       function applyTheme(theme, color) {
         theme = themeOf(theme);
         color = colorOf(color);
-        clearPaint();
-        document.documentElement.setAttribute("data-theme", theme);
-        document.documentElement.setAttribute("data-color", color);
-        if (theme === "light") document.documentElement.style.setProperty("color-scheme", "light");
-        if (!(theme === "dark" && color === "cyberspace")) {
-          if (theme === "light") paintLightSurfaces();
-          if (MONO[color]) paintMono(theme, color);
-          else if (color === "cyberspace") paintCyberspaceLight();
-          else paintAccent(ACCENT[color], theme === "dark");
+        var root = document.documentElement;
+        // Dark Cyberspace is the :root palette. Do not write attributes or paint until another theme has.
+        if (theme === "dark" && color === "cyberspace") {
+          if (root.hasAttribute("data-theme") || root.hasAttribute("data-color")) {
+            clearPaint();
+            root.removeAttribute("data-theme");
+            root.removeAttribute("data-color");
+          }
+          return { theme: theme, color: color };
         }
+        clearPaint();
+        root.setAttribute("data-theme", theme);
+        root.setAttribute("data-color", color);
+        if (theme === "light") root.style.setProperty("color-scheme", "light");
+        if (theme === "light") paintLightSurfaces();
+        if (MONO[color]) paintMono(theme, color);
+        else if (color === "cyberspace") paintCyberspaceLight();
+        else paintAccent(ACCENT[color], theme === "dark");
         return { theme: theme, color: color };
       }
 
