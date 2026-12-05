@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-YgMde3NGrflJrV8TwfJp4gAVkQbplnbpnrMkjUdZqVc='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-83M5MrTv2RajYrwnlp6CI0V8pkN/IKMWsgAtvH+EpKs='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -103,11 +103,12 @@
       for (i = 0; i < COLORS.length; i++) COLOR_IDS[COLORS[i].id] = COLORS[i];
 
       var PAINT = [
-        "--bg", "--bg-hint", "--bg-veil", "--bg-shadow", "--bg-faint", "--bg-avatar", "--border",
+        "--bg", "--bg-hint", "--bg-veil", "--bg-shadow", "--bg-faint", "--bg-avatar", "--border", "--border-hot",
         "--gray", "--gray-dim", "--text-muted", "--gray-arc", "--gray-choice", "--gray-result",
         "--gray-line", "--gray-light", "--gray-blue",
         "--yellow", "--yellow-dim", "--yellow-hot", "--on-yellow",
-        "--red", "--red-deep", "--red-bright", "--red-dim", "--dark-red", "--red-soft",
+        "--red", "--red-deep", "--red-bright", "--red-dim", "--dark-red", "--red-faint", "--red-soft", "--red-glow",
+        "--yellow-faint", "--yellow-glow", "--brand-77",
         "--on-accent", "--on-mark", "--pin-hole", "--on-publish"
       ];
       var LIGHT_BG = [244, 244, 242];
@@ -320,52 +321,58 @@
         setPaint("--gray-blue", "#5c5c66");
       }
 
-      function cyberspaceYellow(dark) {
-        if (dark) return ACCENT.yellow;
-        // A step under the page-contrast gold, so it still reads on the pale red wash.
-        return liftLightness(fitAccent(ACCENT.yellow, false), -0.025);
-      }
-
-      function softenGoldWash() {
-        setPaint("--red-soft", "rgb(from var(--red) r g b / 0.12)");
-      }
-
       function cyberspaceRed(dark) {
         if (dark) return ACCENT.red;
         return fitAccent(ACCENT.red, false);
       }
 
       function paintAccent(hex, dark) {
+        if (!dark && hex === ACCENT.yellow) {
+          paintCyberspaceLight(ACCENT.yellow);
+          setPaint("--brand-77", ACCENT.yellow);
+          return;
+        }
         var fitted;
-        if (hex === ACCENT.yellow) fitted = cyberspaceYellow(dark);
+        if (hex === ACCENT.yellow) fitted = ACCENT.yellow;
         else if (hex === ACCENT.red) fitted = cyberspaceRed(dark);
         else {
           fitted = fitAccent(hex, dark);
           if (dark && hex === ACCENT.purple) fitted = liftLightness(fitted, 0.06);
         }
         applyShades(shades(fitted), dark);
-        if (!dark && hex === ACCENT.yellow) softenGoldWash();
+        if (dark && hex === ACCENT.purple) {
+          var lilac = shades("#bb86fc");
+          setPaint("--yellow", lilac.yellow);
+          setPaint("--yellow-dim", lilac.yellowDim);
+          setPaint("--yellow-hot", lilac.yellowHot);
+          setPaint("--on-yellow", lilac.ink);
+        }
       }
 
-      function paintCyberspaceLight() {
-        var gold = shades(cyberspaceYellow(false));
-        var red = shades(cyberspaceRed(false));
-        setPaint("--yellow", gold.yellow);
-        setPaint("--yellow-dim", gold.yellowDim);
-        setPaint("--yellow-hot", gold.yellowHot);
-        setPaint("--on-yellow", gold.ink);
-        setPaint("--on-mark", gold.mark);
+      function paintCyberspaceLight(redHex) {
+        var accent = shades("#777777");
+        var red = shades(redHex || cyberspaceRed(false));
+        setPaint("--yellow", accent.yellow);
+        setPaint("--yellow-dim", accent.yellowDim);
+        setPaint("--yellow-hot", accent.yellowHot);
+        setPaint("--on-yellow", accent.ink);
+        setPaint("--on-mark", accent.mark);
         setPaint("--red", red.red);
         setPaint("--red-deep", red.redDeep);
         setPaint("--red-bright", red.redBright);
         setPaint("--red-dim", red.redDim);
         setPaint("--dark-red", red.darkRed);
-        setPaint("--border", red.borderLight);
+        setPaint("--border", "#fae007");
+        setPaint("--border-hot", "#fae007");
+        setPaint("--red-faint", "rgb(from #fae007 r g b / var(--alpha-faint))");
+        setPaint("--red-soft", "rgb(from #fae007 r g b / var(--alpha-soft))");
+        setPaint("--red-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
+        setPaint("--yellow-faint", "rgb(from #fae007 r g b / var(--alpha-faint))");
+        setPaint("--yellow-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
         setPaint("--bg-avatar", "transparent");
         setPaint("--on-accent", red.ink);
         setPaint("--pin-hole", red.mark);
         setPaint("--on-publish", red.ink);
-        softenGoldWash();
       }
 
       function paintMono(mode, id) {
