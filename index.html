@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-83M5MrTv2RajYrwnlp6CI0V8pkN/IKMWsgAtvH+EpKs='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-YEfyFz/TrEIpCS3e/OnC26XP4fVZQXcAnQG2biuOCPs='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -11,6 +11,7 @@
      * Dark Cyberspace leaves that palette in place.
      * cs77_font_size, cs77_theme, and cs77_color are saved in this browser for every account.
      * Other color themes set --yellow and --red to one accent. Cyberspace keeps both.
+     * Text on a filled accent is the dark or light ink with the higher contrast.
      */
     (function () {
       "use strict";
@@ -65,18 +66,8 @@
 
       var THEME_KEY = "cs77_theme";
       var COLOR_KEY = "cs77_color";
-      var COLORS = [
-        { id: "cyberspace", name: "Cyberspace", swatch: "linear-gradient(135deg, #ffe14a 50%, #e31337 50%)", ink: "#140f04" },
-        { id: "yellow", name: "Yellow", swatch: "#ffe14a", ink: "#140f04" },
-        { id: "red", name: "Red", swatch: "#e31337", ink: "#ffffff" },
-        { id: "blue", name: "Blue", swatch: "#5ac8ff", ink: "#06283a" },
-        { id: "magenta", name: "Magenta", swatch: "#ff2bd6", ink: "#2a0022" },
-        { id: "purple", name: "Purple", swatch: "#7d4bc6", ink: "#f7f7f7" },
-        { id: "orange", name: "Orange", swatch: "#ff4d00", ink: "#1a0e04" },
-        { id: "green", name: "Green", swatch: "#00ff41", ink: "#041408" },
-        { id: "gray", name: "Gray", swatch: "#9a9a9a", ink: "#070707" },
-        { id: "bw", name: "Black & White", swatch: "linear-gradient(135deg, #070707 50%, #ffffff 50%)", ink: "#ffffff" }
-      ];
+      var DARK_PAGE = "#070707";
+      var LIGHT_PAGE = "#f4f4f2";
       var ACCENT = {
         yellow: "#ffe14a",
         red: "#e31337",
@@ -86,6 +77,22 @@
         orange: "#ff4d00",
         green: "#00ff41"
       };
+      var COLORS = [
+        { id: "cyberspace", name: "Cyberspace", swatch: "linear-gradient(135deg, " + ACCENT.yellow + " 50%, " + ACCENT.red + " 50%)", ink: "#140f04" },
+        { id: "yellow", name: "Yellow", ink: "#140f04" },
+        { id: "red", name: "Red", ink: "#ffffff" },
+        { id: "blue", name: "Blue", ink: "#06283a" },
+        { id: "magenta", name: "Magenta", ink: "#2a0022" },
+        { id: "purple", name: "Purple", ink: "#f7f7f7" },
+        { id: "orange", name: "Orange", ink: "#1a0e04" },
+        { id: "green", name: "Green", ink: "#041408" },
+        { id: "gray", name: "Gray", swatch: "#9a9a9a", ink: "#070707" },
+        { id: "bw", name: "Black & White", swatch: "linear-gradient(135deg, " + DARK_PAGE + " 50%, #ffffff 50%)", ink: "#ffffff" }
+      ];
+      var THEMES = [
+        { id: "dark", name: "Dark", swatch: DARK_PAGE, ink: "#f7f7f7" },
+        { id: "light", name: "Light", swatch: LIGHT_PAGE, ink: DARK_PAGE }
+      ];
       // Gray text is light gray on the dark page and dark gray on the light page.
       // Black & White is black on a white page, and white on the dark page.
       var MONO = {
@@ -100,7 +107,10 @@
       };
       var COLOR_IDS = {};
       var i;
-      for (i = 0; i < COLORS.length; i++) COLOR_IDS[COLORS[i].id] = COLORS[i];
+      for (i = 0; i < COLORS.length; i++) {
+        if (!COLORS[i].swatch) COLORS[i].swatch = ACCENT[COLORS[i].id];
+        COLOR_IDS[COLORS[i].id] = COLORS[i];
+      }
 
       var PAINT = [
         "--bg", "--bg-hint", "--bg-veil", "--bg-shadow", "--bg-faint", "--bg-avatar", "--border", "--border-hot",
@@ -111,8 +121,8 @@
         "--yellow-faint", "--yellow-glow", "--brand-77",
         "--on-accent", "--on-mark", "--pin-hole", "--on-publish"
       ];
-      var LIGHT_BG = [244, 244, 242];
-      var DARK_BG = [7, 7, 7];
+      var LIGHT_BG = hexToRgb(LIGHT_PAGE);
+      var DARK_BG = hexToRgb(DARK_PAGE);
 
       function themeOf(raw) {
         return raw === "light" ? "light" : "dark";
@@ -232,44 +242,47 @@
         return rgbToHex(hslToRgb(hsl[0], hsl[1], clamp(hsl[2] + delta, 0.08, 0.96)));
       }
 
-      // Black or white, whichever stays readable on every stop of the publish gradient.
-      function publishInk(red, redDeep, redBright) {
-        var stops = [hexToRgb(red), hexToRgb(redDeep), hexToRgb(redBright)];
-        var dark = [7, 7, 7];
-        var light = [255, 255, 255];
-        function worst(ink) {
-          var n = 99;
-          var s;
-          for (s = 0; s < stops.length; s++) {
-            var c = contrast(ink, stops[s]);
-            if (c < n) n = c;
-          }
-          return n;
+      function worstContrast(inkHex, rgbs) {
+        var ink = hexToRgb(inkHex);
+        var n = 99;
+        var i;
+        var c;
+        for (i = 0; i < rgbs.length; i++) {
+          c = contrast(ink, rgbs[i]);
+          if (c < n) n = c;
         }
-        return worst(dark) >= worst(light) ? "#070707" : "#ffffff";
+        return n;
+      }
+
+      // Darker ink wins a tie. Publish compares black and white. Other fills use the warm pair.
+      function readableInk(darkHex, lightHex, rgbs) {
+        return worstContrast(darkHex, rgbs) >= worstContrast(lightHex, rgbs) ? darkHex : lightHex;
+      }
+
+      function publishInk(red, redDeep, redBright) {
+        return readableInk("#070707", "#ffffff", [hexToRgb(red), hexToRgb(redDeep), hexToRgb(redBright)]);
       }
 
       function shades(hex) {
         var base = hexToRgb(hex);
         var black = [0, 0, 0];
         var white = [255, 255, 255];
+        var deep = mix(base, black, 0.2);
         var bright = mix(base, white, 0.22);
-        var ink = lum(bright) > 0.42 ? "#140f04" : "#f4f4f4";
-        var mark = lum(base) > 0.4 ? "#070707" : "#f7f7f7";
         return {
           yellow: hex,
           yellowDim: rgbToHex(mix(base, black, 0.38)),
           yellowHot: rgbToHex(mix(base, white, 0.55)),
           red: hex,
-          redDeep: rgbToHex(mix(base, black, 0.2)),
+          redDeep: rgbToHex(deep),
           redBright: rgbToHex(bright),
           redDim: rgbToHex(mix(base, black, 0.5)),
           darkRed: rgbToHex(mix(base, black, 0.72)),
           borderDark: rgbToHex(mix(base, DARK_BG, 0.84)),
           borderLight: rgbToHex(mix(base, white, 0.78)),
           avatarDark: rgbToHex(mix(base, DARK_BG, 0.9)),
-          ink: ink,
-          mark: mark
+          ink: readableInk("#140f04", "#f4f4f4", [deep, base, bright]),
+          mark: readableInk("#070707", "#f7f7f7", [base])
         };
       }
 
@@ -284,16 +297,24 @@
         style.removeProperty("color-scheme");
       }
 
-      function applyShades(pack, dark) {
+      function paintYellow(pack) {
         setPaint("--yellow", pack.yellow);
         setPaint("--yellow-dim", pack.yellowDim);
         setPaint("--yellow-hot", pack.yellowHot);
         setPaint("--on-yellow", pack.ink);
+      }
+
+      function paintRed(pack) {
         setPaint("--red", pack.red);
         setPaint("--red-deep", pack.redDeep);
         setPaint("--red-bright", pack.redBright);
         setPaint("--red-dim", pack.redDim);
         setPaint("--dark-red", pack.darkRed);
+      }
+
+      function applyShades(pack, dark) {
+        paintYellow(pack);
+        paintRed(pack);
         setPaint("--border", dark ? pack.borderDark : pack.borderLight);
         setPaint("--bg-avatar", dark ? pack.avatarDark : "transparent");
         setPaint("--on-accent", pack.ink);
@@ -303,13 +324,11 @@
       }
 
       function paintLightSurfaces() {
-        setPaint("--bg", "#f4f4f2");
+        setPaint("--bg", LIGHT_PAGE);
         setPaint("--bg-hint", "#ffffff");
-        setPaint("--bg-veil", "rgb(244 244 242 / 0.92)");
+        setPaint("--bg-veil", "rgb(from " + LIGHT_PAGE + " r g b / 0.92)");
         setPaint("--bg-shadow", "rgb(0 0 0 / 0.45)");
         setPaint("--bg-faint", "rgb(0 0 0 / 0.05)");
-        setPaint("--bg-avatar", "transparent");
-        setPaint("--border", "#e6d8dc");
         setPaint("--gray", "#1c1c1c");
         setPaint("--gray-dim", "#5e5e5e");
         setPaint("--text-muted", "#5c5c66");
@@ -321,47 +340,31 @@
         setPaint("--gray-blue", "#5c5c66");
       }
 
-      function cyberspaceRed(dark) {
-        if (dark) return ACCENT.red;
-        return fitAccent(ACCENT.red, false);
-      }
-
       function paintAccent(hex, dark) {
         if (!dark && hex === ACCENT.yellow) {
           paintCyberspaceLight(ACCENT.yellow);
           setPaint("--brand-77", ACCENT.yellow);
           return;
         }
-        var fitted;
-        if (hex === ACCENT.yellow) fitted = ACCENT.yellow;
-        else if (hex === ACCENT.red) fitted = cyberspaceRed(dark);
-        else {
+        var fitted = hex;
+        if (hex !== ACCENT.yellow && !(dark && hex === ACCENT.red)) {
           fitted = fitAccent(hex, dark);
           if (dark && hex === ACCENT.purple) fitted = liftLightness(fitted, 0.06);
         }
         applyShades(shades(fitted), dark);
         if (dark && hex === ACCENT.purple) {
           var lilac = shades("#bb86fc");
-          setPaint("--yellow", lilac.yellow);
-          setPaint("--yellow-dim", lilac.yellowDim);
-          setPaint("--yellow-hot", lilac.yellowHot);
-          setPaint("--on-yellow", lilac.ink);
+          paintYellow(lilac);
+          setPaint("--on-mark", lilac.mark);
         }
       }
 
       function paintCyberspaceLight(redHex) {
         var accent = shades("#777777");
-        var red = shades(redHex || cyberspaceRed(false));
-        setPaint("--yellow", accent.yellow);
-        setPaint("--yellow-dim", accent.yellowDim);
-        setPaint("--yellow-hot", accent.yellowHot);
-        setPaint("--on-yellow", accent.ink);
+        var red = shades(redHex || fitAccent(ACCENT.red, false));
+        paintYellow(accent);
         setPaint("--on-mark", accent.mark);
-        setPaint("--red", red.red);
-        setPaint("--red-deep", red.redDeep);
-        setPaint("--red-bright", red.redBright);
-        setPaint("--red-dim", red.redDim);
-        setPaint("--dark-red", red.darkRed);
+        paintRed(red);
         setPaint("--border", "#fae007");
         setPaint("--border-hot", "#fae007");
         setPaint("--red-faint", "rgb(from #fae007 r g b / var(--alpha-faint))");
@@ -382,7 +385,10 @@
         setPaint("--gray", row.text);
         setPaint("--gray-dim", row.dim);
         setPaint("--text-muted", row.muted);
-        if (row.bg) setPaint("--bg", row.bg);
+        if (row.bg) {
+          setPaint("--bg", row.bg);
+          setPaint("--bg-veil", "rgb(from " + row.bg + " r g b / 0.92)");
+        }
         if (row.hint) setPaint("--bg-hint", row.hint);
       }
 
@@ -438,6 +444,7 @@
         colorKey: COLOR_KEY,
         defaultTheme: "dark",
         defaultColor: "cyberspace",
+        themes: THEMES,
         colors: COLORS,
         read: readTheme,
         apply: applyTheme,
@@ -1603,6 +1610,6 @@
   <script src="/js/auth.js?v=0.24.0"></script>
   <script src="/js/chain-queue.js?v=0.24.0"></script>
   <script src="/js/blacklist.js?v=0.24.0"></script>
-  <script src="/js/app.js?v=0.24.15"></script>
+  <script src="/js/app.js?v=0.24.16"></script>
 </body>
 </html>

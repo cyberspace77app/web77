@@ -39376,18 +39376,16 @@ let CS77_FILTER_LOW_REP = 20;
     const p = (px - min) / (max - min);
     const saved = themeApi ? themeApi.read() : { theme: "dark", color: "cyberspace" };
     const colors = themeApi && themeApi.colors ? themeApi.colors : [];
-    const themeChoices = [
-      { id: "dark", label: "Dark", swatch: "#070707", ink: "#f7f7f7" },
-      { id: "light", label: "Light", swatch: "#f4f4f2", ink: "#070707" }
-    ].map((item) => {
-      const pressed = saved.theme === item.id ? "true" : "false";
-      return `<button type="button" class="settings-color" data-theme="${item.id}" aria-pressed="${pressed}"><span class="settings-color-swatch" style="background:${item.swatch};--swatch-ink:${item.ink}"></span><span class="settings-color-name">${item.label}</span></button>`;
-    }).join("");
-    const colorChoices = colors.map((item) => {
-      const pressed = saved.color === item.id ? "true" : "false";
+    const themes = themeApi && themeApi.themes ? themeApi.themes : [
+      { id: "dark", name: "Dark", swatch: "#070707", ink: "#f7f7f7" },
+      { id: "light", name: "Light", swatch: "#f4f4f2", ink: "#070707" }
+    ];
+    const appearanceSwatch = (item, kind, selected) => {
       const name = HiveMd.escapeHtml(item.name);
-      return `<button type="button" class="settings-color" data-color="${item.id}" aria-pressed="${pressed}"><span class="settings-color-swatch" style="background:${item.swatch};--swatch-ink:${item.ink}"></span><span class="settings-color-name">${name}</span></button>`;
-    }).join("");
+      return `<button type="button" class="settings-color" data-${kind}="${item.id}" aria-pressed="${selected ? "true" : "false"}"><span class="settings-color-swatch" style="background:${item.swatch};--swatch-ink:${item.ink}"></span><span class="settings-color-name">${name}</span></button>`;
+    };
+    const themeChoices = themes.map((item) => appearanceSwatch(item, "theme", saved.theme === item.id)).join("");
+    const colorChoices = colors.map((item) => appearanceSwatch(item, "color", saved.color === item.id)).join("");
     return `
       <form class="settings-form" id="settingsAppearanceForm" autocomplete="off">
         <div class="settings-field settings-appearance-theme">
