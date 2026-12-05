@@ -39,6 +39,8 @@
   --yellow-faint: rgb(from var(--yellow) r g b / var(--alpha-faint));
   --yellow-glow: rgb(from var(--yellow) r g b / var(--alpha-glow));
   --on-yellow: #140f04;
+  /* Hex and wordmark. Light Cyberspace and light Yellow pin this while --yellow changes. */
+  --brand: var(--yellow);
 
   --gray: #d7d7d7;
   /* Gloss and map chrome stay this light gray when a theme changes body text. */
@@ -423,7 +425,7 @@ html.has-mouse .logo-wrap:hover .app-logo,
   display: block;
   overflow: visible;
   transform-origin: center;
-  color: var(--yellow);
+  color: var(--brand);
   pointer-events: all;
   transition: transform 0.45s ease, color 0.25s ease;
 }
@@ -449,7 +451,7 @@ html.has-mouse .logo-wrap:hover .app-logo,
   font-weight: 800;
   font-size: clamp(1.4rem, 4vw, 2rem);
   letter-spacing: 0.11em;
-  color: var(--yellow);
+  color: var(--brand);
   text-shadow: var(--glow-yellow);
   line-height: 1.2;
   margin: 0;

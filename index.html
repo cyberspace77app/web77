@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-YEfyFz/TrEIpCS3e/OnC26XP4fVZQXcAnQG2biuOCPs='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-PeiJH9J7CanNVtWwZnrE/4VmTDikx0lOo3mLV6UiIiA='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -118,7 +118,7 @@
         "--gray-line", "--gray-light", "--gray-blue",
         "--yellow", "--yellow-dim", "--yellow-hot", "--on-yellow",
         "--red", "--red-deep", "--red-bright", "--red-dim", "--dark-red", "--red-faint", "--red-soft", "--red-glow",
-        "--yellow-faint", "--yellow-glow", "--brand-77",
+        "--yellow-faint", "--yellow-glow", "--brand", "--brand-77",
         "--on-accent", "--on-mark", "--pin-hole", "--on-publish"
       ];
       var LIGHT_BG = hexToRgb(LIGHT_PAGE);
@@ -360,11 +360,12 @@
       }
 
       function paintCyberspaceLight(redHex) {
-        var accent = shades("#777777");
+        var accent = shades("#111111");
         var red = shades(redHex || fitAccent(ACCENT.red, false));
         paintYellow(accent);
         setPaint("--on-mark", accent.mark);
         paintRed(red);
+        setPaint("--brand", "#777777");
         setPaint("--border", "#fae007");
         setPaint("--border-hot", "#fae007");
         setPaint("--red-faint", "rgb(from #fae007 r g b / var(--alpha-faint))");
@@ -465,7 +466,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.25">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.26">
 </head>
 <body>
   <div class="scanlines"></div>
