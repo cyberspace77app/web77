@@ -39,12 +39,23 @@
   --yellow-faint: rgb(from var(--yellow) r g b / var(--alpha-faint));
   --yellow-glow: rgb(from var(--yellow) r g b / var(--alpha-glow));
   --on-yellow: #140f04;
-  /* Hex. The wordmark follows it unless a theme rule below says otherwise. */
+  /* Hex, wordmark, and 77. Each points at a palette token.
+     A theme sets a custom color only when that token would not read. */
   --brand: var(--yellow);
-  --brand-text: var(--brand);
+  --brand-text: var(--yellow);
+  --brand-text-glow: var(--glow-yellow);
+  --brand-77: var(--red-bright);
+  --brand-77-glow: var(--red-bright-glow);
   --brand-hover: var(--red-bright);
   --brand-hover-mid: var(--red);
   --brand-hover-glow: var(--red-glow);
+  /* Vote and font sliders. Light Cyberspace and Light Yellow override these. */
+  --slider-from: var(--red);
+  --slider-to: var(--yellow);
+  --slider-rest: var(--border-a95);
+  --slider-thumb: var(--yellow);
+  --slider-glow: var(--red-glow);
+  --slider-thumb-glow: var(--yellow-glow);
 
   --gray: #d7d7d7;
   /* Gloss and map chrome stay this light gray when a theme changes body text. */
@@ -456,7 +467,7 @@ html.has-mouse .logo-wrap:hover .app-logo,
   font-size: clamp(1.4rem, 4vw, 2rem);
   letter-spacing: 0.11em;
   color: var(--brand-text);
-  text-shadow: var(--glow-yellow);
+  text-shadow: var(--brand-text-glow);
   line-height: 1.2;
   margin: 0;
   transition: color 0.25s ease, text-shadow 0.25s ease;
@@ -466,12 +477,13 @@ html.has-mouse .logo-wrap:hover .app-logo,
   white-space: nowrap;
 }
 
-/* Cyberspace keeps the red 77. Every other color follows its accent. */
+/* One accent: the 77 matches the word. Cyberspace keeps the red 77 above. */
 html[data-color]:not([data-color="cyberspace"]) {
   --brand-77: var(--yellow);
   --brand-77-glow: var(--yellow-glow);
 }
 
+/* Yellow keeps the 77 on the bright step. Light and dark both do. */
 html[data-theme][data-color="yellow"] {
   --brand-77: var(--red-bright);
   --brand-77-glow: var(--red-bright-glow);
@@ -532,7 +544,7 @@ html.has-mouse .logo-wrap:hover .brand-77,
   --brand-77-bloom-size: 24px;
 }
 
-/* Solid mark. Shading would blend these grays, white, and #111111 into the page. */
+/* Solid mark. Shading would blend these grays, white, and the pale gold into the page. */
 html[data-theme="dark"][data-color="gray"] .brand-77 path,
 html[data-theme="dark"][data-color="bw"] .brand-77 path,
 html[data-theme="light"][data-color="gray"] .brand-77 path,
@@ -1325,6 +1337,31 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   text-shadow: var(--glow-yellow);
 }
 
+/* Light Cyberspace keeps red into yellow. --yellow on that page is the black ink. */
+html[data-theme="light"][data-color="cyberspace"] {
+  --slider-to: #ffe14a;
+  --slider-thumb: #ffe14a;
+  --slider-thumb-glow: rgb(from #ffe14a r g b / var(--alpha-glow));
+  --slider-rest: color-mix(in srgb, #ffe14a 28%, var(--bg));
+  --slider-glow: rgb(from var(--red) r g b / var(--alpha-glow));
+  --font-mark: #ffe14a;
+}
+
+/* The wide font track keeps the vote colors. The red track glow reads as a halo. */
+html[data-theme="light"][data-color="cyberspace"] .settings-font-line::before {
+  filter: none;
+}
+
+/* Light Yellow is one gold, like the other light accents. */
+html[data-theme="light"][data-color="yellow"] {
+  --slider-from: var(--red);
+  --slider-to: var(--red);
+  --slider-thumb: var(--red);
+  --slider-thumb-glow: rgb(from var(--red) r g b / var(--alpha-glow));
+  --slider-rest: color-mix(in srgb, var(--red) 28%, var(--bg));
+  --slider-glow: rgb(from var(--red) r g b / var(--alpha-glow));
+}
+
 .vote-slider-line {
   --vote-pct: 100%;
   --p: 1;
@@ -1352,12 +1389,12 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   border-radius: 999px;
   background: linear-gradient(
     90deg,
-    var(--red) 0%,
-    var(--yellow) var(--vote-pct),
-    var(--border-a95) var(--vote-pct)
+    var(--slider-from) 0%,
+    var(--slider-to) var(--vote-pct),
+    var(--slider-rest) var(--vote-pct)
   );
   clip-path: inset(0 var(--track-inset-right) 0 var(--track-inset-left) round 999px);
-  filter: drop-shadow(0 0 6px var(--red-glow));
+  filter: drop-shadow(0 0 6px var(--slider-glow));
   pointer-events: none;
 }
 
@@ -1389,11 +1426,11 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   margin-top: -5.5px;
   border: 0;
   border-radius: 0;
-  background-color: var(--yellow);
+  background-color: var(--slider-thumb);
   background-image: none;
   clip-path: polygon(98.9% 50%, 74.4% 98.7%, 25.6% 98.7%, 1.1% 50%, 25.6% 1.3%, 74.4% 1.3%);
   box-shadow: none;
-  filter: drop-shadow(0 0 5px var(--yellow)) drop-shadow(var(--glow-yellow));
+  filter: drop-shadow(0 0 5px var(--slider-thumb)) drop-shadow(0 0 16px var(--slider-thumb-glow));
   cursor: pointer;
 }
 
@@ -1402,11 +1439,11 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
   height: 19px;
   border: 0;
   border-radius: 0;
-  background-color: var(--yellow);
+  background-color: var(--slider-thumb);
   background-image: none;
   clip-path: polygon(98.9% 50%, 74.4% 98.7%, 25.6% 98.7%, 1.1% 50%, 25.6% 1.3%, 74.4% 1.3%);
   box-shadow: none;
-  filter: drop-shadow(0 0 5px var(--yellow)) drop-shadow(var(--glow-yellow));
+  filter: drop-shadow(0 0 5px var(--slider-thumb)) drop-shadow(0 0 16px var(--slider-thumb-glow));
   cursor: pointer;
 }
 
@@ -10325,11 +10362,11 @@ min-height: 0;
   border-radius: 999px;
   background: linear-gradient(
     90deg,
-    var(--red) 0%,
-    var(--yellow) var(--fill),
-    var(--border-a95) var(--fill)
+    var(--slider-from) 0%,
+    var(--slider-to) var(--fill),
+    var(--slider-rest) var(--fill)
   );
-  filter: drop-shadow(0 0 6px var(--red-glow));
+  filter: drop-shadow(0 0 6px var(--slider-glow));
   pointer-events: none;
 }
 
@@ -10369,11 +10406,11 @@ min-height: 0;
   margin-top: -5.5px;
   border: 0;
   border-radius: 0;
-  background-color: var(--yellow);
+  background-color: var(--slider-thumb);
   background-image: none;
   clip-path: polygon(98.9% 50%, 74.4% 98.7%, 25.6% 98.7%, 1.1% 50%, 25.6% 1.3%, 74.4% 1.3%);
   box-shadow: none;
-  filter: drop-shadow(0 0 5px var(--yellow)) drop-shadow(var(--glow-yellow));
+  filter: drop-shadow(0 0 5px var(--slider-thumb)) drop-shadow(0 0 16px var(--slider-thumb-glow));
   cursor: pointer;
 }
 
@@ -10382,11 +10419,11 @@ min-height: 0;
   height: 19px;
   border: 0;
   border-radius: 0;
-  background-color: var(--yellow);
+  background-color: var(--slider-thumb);
   background-image: none;
   clip-path: polygon(98.9% 50%, 74.4% 98.7%, 25.6% 98.7%, 1.1% 50%, 25.6% 1.3%, 74.4% 1.3%);
   box-shadow: none;
-  filter: drop-shadow(0 0 5px var(--yellow)) drop-shadow(var(--glow-yellow));
+  filter: drop-shadow(0 0 5px var(--slider-thumb)) drop-shadow(0 0 16px var(--slider-thumb-glow));
   cursor: pointer;
 }
 
@@ -10435,8 +10472,8 @@ min-height: 0;
 .settings-font-size[data-size="18"] .settings-font-marks > span:nth-child(3)::before,
 .settings-font-size[data-size="19"] .settings-font-marks > span:nth-child(4)::before,
 .settings-font-size[data-size="20"] .settings-font-marks > span:nth-child(5)::before {
-  background: var(--yellow);
-  box-shadow: 0 0 6px var(--yellow);
+  background: var(--font-mark, var(--yellow));
+  box-shadow: 0 0 6px var(--font-mark, var(--yellow));
 }
 
 .settings-theme,

@@ -39378,7 +39378,7 @@ let CS77_FILTER_LOW_REP = 20;
     const colors = themeApi && themeApi.colors ? themeApi.colors : [];
     const themes = themeApi && themeApi.themes ? themeApi.themes : [
       { id: "dark", name: "Dark", swatch: "#070707", ink: "#f7f7f7" },
-      { id: "light", name: "Light", swatch: "#f4f4f2", ink: "#070707" }
+      { id: "light", name: "Light", swatch: "#f7f7f7", ink: "#070707" }
     ];
     const appearanceSwatch = (item, kind, selected) => {
       const name = HiveMd.escapeHtml(item.name);

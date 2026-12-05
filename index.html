@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-QQ0+ETwP1BCdpBbLy/JBjIvDFMptxzk9SMT2szBv6n8='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-tDs47LoQrA2eFBc2gGC5LCi7mxqK4Sr4Uq8uTG0bBfE='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -11,6 +11,8 @@
      * Dark Cyberspace leaves that palette in place.
      * cs77_font_size, cs77_theme, and cs77_color are saved in this browser for every account.
      * Other color themes set --yellow and --red to one accent. Cyberspace keeps both.
+     * The hex, the wordmark, and the 77 use --brand, --brand-text, and --brand-77.
+     * Each points at yellow, red, or red-bright, or at a custom color when that token would not read.
      * Text on a filled accent is the dark or light ink with the higher contrast.
      */
     (function () {
@@ -67,7 +69,7 @@
       var THEME_KEY = "cs77_theme";
       var COLOR_KEY = "cs77_color";
       var DARK_PAGE = "#070707";
-      var LIGHT_PAGE = "#f4f4f2";
+      var LIGHT_PAGE = "#f7f7f7";
       var ACCENT = {
         yellow: "#ffe14a",
         red: "#e31337",
@@ -87,7 +89,7 @@
         { id: "orange", name: "Orange", ink: "#1a0e04" },
         { id: "green", name: "Green", ink: "#041408" },
         { id: "gray", name: "Gray", swatch: "#9a9a9a", ink: "#070707" },
-        { id: "bw", name: "Black & White", swatch: "linear-gradient(135deg, " + DARK_PAGE + " 50%, #ffffff 50%)", ink: "#ffffff" }
+        { id: "bw", name: "Black & White", swatch: "linear-gradient(135deg, #000000 50%, #ffffff 50%)", ink: "#ffffff" }
       ];
       var THEMES = [
         { id: "dark", name: "Dark", swatch: DARK_PAGE, ink: "#f7f7f7" },
@@ -98,10 +100,10 @@
       var MONO = {
         gray: {
           dark: { accent: "#e6e6e6", text: "#d3d3d3", dim: "#a3a3a3", muted: "#b0b0b0" },
-          light: { accent: "#070707", text: "#111111", dim: "#5a5a5a", muted: "#5a5a5a", bg: "#f2f2f2", hint: "#ffffff" }
+          light: { accent: "#070707", text: "#111111", dim: "#5a5a5a", muted: "#5a5a5a", bg: LIGHT_PAGE, hint: "#ffffff" }
         },
         bw: {
-          dark: { accent: "#ffffff", text: "#ffffff", dim: "#c0c0c0", muted: "#c8c8c8" },
+          dark: { accent: "#ffffff", text: "#ffffff", dim: "#c0c0c0", muted: "#c8c8c8", bg: "#000000" },
           light: { accent: "#070707", text: "#070707", dim: "#4a4a4a", muted: "#4a4a4a", bg: "#ffffff", hint: "#ffffff" }
         }
       };
@@ -118,7 +120,7 @@
         "--gray-line", "--gray-light", "--gray-blue",
         "--yellow", "--yellow-dim", "--yellow-hot", "--on-yellow",
         "--red", "--red-deep", "--red-bright", "--red-dim", "--dark-red", "--red-faint", "--red-soft", "--red-glow",
-        "--yellow-faint", "--yellow-glow", "--brand", "--brand-hover", "--brand-hover-mid", "--brand-hover-glow", "--brand-77",
+        "--yellow-faint", "--yellow-glow", "--brand", "--brand-text", "--brand-text-glow", "--brand-hover", "--brand-hover-mid", "--brand-hover-glow", "--brand-77", "--brand-77-glow",
         "--on-accent", "--on-mark", "--pin-hole", "--on-publish"
       ];
       var LIGHT_BG = hexToRgb(LIGHT_PAGE);
@@ -344,6 +346,9 @@
         if (!dark && hex === ACCENT.yellow) {
           paintCyberspaceLight(ACCENT.yellow);
           setPaint("--red-bright", "#ffe872");
+          var mark = shades(fitAccent(ACCENT.red, false));
+          setPaint("--brand-hover", mark.redBright);
+          setPaint("--brand-hover-mid", mark.red);
           return;
         }
         var fitted = hex;
@@ -368,6 +373,8 @@
         setPaint("--on-mark", accent.mark);
         paintRed(red);
         setPaint("--brand", "#777777");
+        setPaint("--brand-text", "#777777");
+        setPaint("--brand-hover-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
         setPaint("--border", "#fae007");
         setPaint("--border-hot", "#fae007");
         setPaint("--red-faint", "rgb(from #fae007 r g b / var(--alpha-faint))");
@@ -383,8 +390,11 @@
 
       function paintLightBrand() {
         var red = shades(fitAccent(ACCENT.red, false));
-        setPaint("--brand", "#777777");
-        setPaint("--brand-77", "#777777");
+        setPaint("--brand", "var(--yellow)");
+        setPaint("--brand-text", "var(--yellow)");
+        setPaint("--brand-77", "var(--yellow)");
+        setPaint("--brand-77-glow", "var(--yellow-glow)");
+        setPaint("--brand-text-glow", "none");
         setPaint("--brand-hover", red.redBright);
         setPaint("--brand-hover-mid", red.red);
         setPaint("--brand-hover-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
@@ -478,7 +488,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.41">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.46">
 </head>
 <body>
   <div class="scanlines"></div>
@@ -1623,6 +1633,6 @@
   <script src="/js/auth.js?v=0.24.0"></script>
   <script src="/js/chain-queue.js?v=0.24.0"></script>
   <script src="/js/blacklist.js?v=0.24.0"></script>
-  <script src="/js/app.js?v=0.24.16"></script>
+  <script src="/js/app.js?v=0.24.17"></script>
 </body>
 </html>
