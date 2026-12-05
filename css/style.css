@@ -9015,10 +9015,9 @@ body:has(#supportersOverlay:not([hidden])) {
   color: var(--red-bright);
 }
 
-/* Footer */
+/* No z-index. .app and .post-layer are z-index 1, so a stacking context here
+   covers menus that open over the footer. The publish button is fixed at z-index 40. */
 .footer {
-  position: relative;
-  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
