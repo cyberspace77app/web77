@@ -3,11 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-+z9j6IHz8LKwK6gOleUDNov7iw7yXBWjM/LJQS3i2do='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-YgMde3NGrflJrV8TwfJp4gAVkQbplnbpnrMkjUdZqVc='">
   <script>
     /**
-     * Head script. Applies the root font size before the body paints.
-     * --font-size in css/style.css is the constant.
+     * Head script. Applies the root font size and the color theme before the body paints.
+     * --font-size and the :root palette in css/style.css are the defaults.
+     * Dark Cyberspace leaves that palette in place.
+     * cs77_font_size, cs77_theme, and cs77_color are saved in this browser for every account.
+     * Other color themes set --yellow and --red to one accent. Cyberspace keeps both.
      */
     (function () {
       "use strict";
@@ -59,6 +62,383 @@
         defaultPx: DEFAULT_PX
       };
       apply(read());
+
+      var THEME_KEY = "cs77_theme";
+      var COLOR_KEY = "cs77_color";
+      var COLORS = [
+        { id: "cyberspace", name: "Cyberspace", swatch: "linear-gradient(135deg, #ffe14a 50%, #e31337 50%)", ink: "#140f04" },
+        { id: "yellow", name: "Yellow", swatch: "#ffe14a", ink: "#140f04" },
+        { id: "red", name: "Red", swatch: "#e31337", ink: "#ffffff" },
+        { id: "blue", name: "Blue", swatch: "#5ac8ff", ink: "#06283a" },
+        { id: "magenta", name: "Magenta", swatch: "#ff2bd6", ink: "#2a0022" },
+        { id: "purple", name: "Purple", swatch: "#7d4bc6", ink: "#f7f7f7" },
+        { id: "orange", name: "Orange", swatch: "#ff4d00", ink: "#1a0e04" },
+        { id: "green", name: "Green", swatch: "#00ff41", ink: "#041408" },
+        { id: "gray", name: "Gray", swatch: "#9a9a9a", ink: "#070707" },
+        { id: "bw", name: "Black & White", swatch: "linear-gradient(135deg, #070707 50%, #ffffff 50%)", ink: "#ffffff" }
+      ];
+      var ACCENT = {
+        yellow: "#ffe14a",
+        red: "#e31337",
+        blue: "#5ac8ff",
+        magenta: "#ff2bd6",
+        purple: "#7d4bc6",
+        orange: "#ff4d00",
+        green: "#00ff41"
+      };
+      // Gray text is light gray on the dark page and dark gray on the light page.
+      // Black & White is black on a white page, and white on the dark page.
+      var MONO = {
+        gray: {
+          dark: { accent: "#e6e6e6", text: "#d3d3d3", dim: "#a3a3a3", muted: "#b0b0b0" },
+          light: { accent: "#070707", text: "#3a3a3a", dim: "#5a5a5a", muted: "#5a5a5a", bg: "#f2f2f2", hint: "#ffffff" }
+        },
+        bw: {
+          dark: { accent: "#ffffff", text: "#ffffff", dim: "#c0c0c0", muted: "#c8c8c8" },
+          light: { accent: "#070707", text: "#070707", dim: "#4a4a4a", muted: "#4a4a4a", bg: "#ffffff", hint: "#ffffff" }
+        }
+      };
+      var COLOR_IDS = {};
+      var i;
+      for (i = 0; i < COLORS.length; i++) COLOR_IDS[COLORS[i].id] = COLORS[i];
+
+      var PAINT = [
+        "--bg", "--bg-hint", "--bg-veil", "--bg-shadow", "--bg-faint", "--bg-avatar", "--border",
+        "--gray", "--gray-dim", "--text-muted", "--gray-arc", "--gray-choice", "--gray-result",
+        "--gray-line", "--gray-light", "--gray-blue",
+        "--yellow", "--yellow-dim", "--yellow-hot", "--on-yellow",
+        "--red", "--red-deep", "--red-bright", "--red-dim", "--dark-red", "--red-soft",
+        "--on-accent", "--on-mark", "--pin-hole", "--on-publish"
+      ];
+      var LIGHT_BG = [244, 244, 242];
+      var DARK_BG = [7, 7, 7];
+
+      function themeOf(raw) {
+        return raw === "light" ? "light" : "dark";
+      }
+
+      function colorOf(raw) {
+        if (raw === "matrix") raw = "green";
+        return raw && COLOR_IDS[raw] ? raw : "cyberspace";
+      }
+
+      function clamp(n, a, b) {
+        return n < a ? a : n > b ? b : n;
+      }
+
+      function hexToRgb(hex) {
+        var h = hex.charAt(0) === "#" ? hex.slice(1) : hex;
+        return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+      }
+
+      function channel(n) {
+        var v = Math.round(clamp(n, 0, 255));
+        var s = v.toString(16);
+        return s.length < 2 ? "0" + s : s;
+      }
+
+      function rgbToHex(rgb) {
+        return "#" + channel(rgb[0]) + channel(rgb[1]) + channel(rgb[2]);
+      }
+
+      function lum(rgb) {
+        function f(c) {
+          c = c / 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+      }
+
+      function contrast(a, b) {
+        var L1 = lum(a);
+        var L2 = lum(b);
+        var hi = L1 > L2 ? L1 : L2;
+        var lo = L1 > L2 ? L2 : L1;
+        return (hi + 0.05) / (lo + 0.05);
+      }
+
+      function rgbToHsl(r, g, b) {
+        r /= 255;
+        g /= 255;
+        b /= 255;
+        var max = Math.max(r, g, b);
+        var min = Math.min(r, g, b);
+        var h = 0;
+        var s = 0;
+        var l = (max + min) / 2;
+        if (max !== min) {
+          var d = max - min;
+          s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+          if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+          else if (max === g) h = (b - r) / d + 2;
+          else h = (r - g) / d + 4;
+          h /= 6;
+        }
+        return [h, s, l];
+      }
+
+      function hue(p, q, t) {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1 / 6) return p + (q - p) * 6 * t;
+        if (t < 1 / 2) return q;
+        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+        return p;
+      }
+
+      function hslToRgb(h, s, l) {
+        var r;
+        var g;
+        var b;
+        if (s === 0) {
+          r = g = b = l;
+        } else {
+          var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+          var p = 2 * l - q;
+          r = hue(p, q, h + 1 / 3);
+          g = hue(p, q, h);
+          b = hue(p, q, h - 1 / 3);
+        }
+        return [r * 255, g * 255, b * 255];
+      }
+
+      function mix(a, b, t) {
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      }
+
+      function fitAccent(hex, dark) {
+        var rgb = hexToRgb(hex);
+        var bg = dark ? DARK_BG : LIGHT_BG;
+        if (contrast(rgb, bg) >= 4.5) return hex;
+        var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+        var step = dark ? 0.02 : -0.02;
+        var l = hsl[2];
+        var guard = 0;
+        var best = rgb;
+        while (guard < 40) {
+          l = clamp(l + step, 0.08, 0.96);
+          best = hslToRgb(hsl[0], hsl[1], l);
+          if (contrast(best, bg) >= 4.5) break;
+          guard += 1;
+          if ((dark && l >= 0.96) || (!dark && l <= 0.08)) break;
+        }
+        return rgbToHex(best);
+      }
+
+      function liftLightness(hex, delta) {
+        var rgb = hexToRgb(hex);
+        var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
+        return rgbToHex(hslToRgb(hsl[0], hsl[1], clamp(hsl[2] + delta, 0.08, 0.96)));
+      }
+
+      // Black or white, whichever stays readable on every stop of the publish gradient.
+      function publishInk(red, redDeep, redBright) {
+        var stops = [hexToRgb(red), hexToRgb(redDeep), hexToRgb(redBright)];
+        var dark = [7, 7, 7];
+        var light = [255, 255, 255];
+        function worst(ink) {
+          var n = 99;
+          var s;
+          for (s = 0; s < stops.length; s++) {
+            var c = contrast(ink, stops[s]);
+            if (c < n) n = c;
+          }
+          return n;
+        }
+        return worst(dark) >= worst(light) ? "#070707" : "#ffffff";
+      }
+
+      function shades(hex) {
+        var base = hexToRgb(hex);
+        var black = [0, 0, 0];
+        var white = [255, 255, 255];
+        var bright = mix(base, white, 0.22);
+        var ink = lum(bright) > 0.42 ? "#140f04" : "#f4f4f4";
+        var mark = lum(base) > 0.4 ? "#070707" : "#f7f7f7";
+        return {
+          yellow: hex,
+          yellowDim: rgbToHex(mix(base, black, 0.38)),
+          yellowHot: rgbToHex(mix(base, white, 0.55)),
+          red: hex,
+          redDeep: rgbToHex(mix(base, black, 0.2)),
+          redBright: rgbToHex(bright),
+          redDim: rgbToHex(mix(base, black, 0.5)),
+          darkRed: rgbToHex(mix(base, black, 0.72)),
+          borderDark: rgbToHex(mix(base, DARK_BG, 0.84)),
+          borderLight: rgbToHex(mix(base, white, 0.78)),
+          avatarDark: rgbToHex(mix(base, DARK_BG, 0.9)),
+          ink: ink,
+          mark: mark
+        };
+      }
+
+      function setPaint(name, value) {
+        document.documentElement.style.setProperty(name, value);
+      }
+
+      function clearPaint() {
+        var style = document.documentElement.style;
+        var n;
+        for (n = 0; n < PAINT.length; n++) style.removeProperty(PAINT[n]);
+        style.removeProperty("color-scheme");
+      }
+
+      function applyShades(pack, dark) {
+        setPaint("--yellow", pack.yellow);
+        setPaint("--yellow-dim", pack.yellowDim);
+        setPaint("--yellow-hot", pack.yellowHot);
+        setPaint("--on-yellow", pack.ink);
+        setPaint("--red", pack.red);
+        setPaint("--red-deep", pack.redDeep);
+        setPaint("--red-bright", pack.redBright);
+        setPaint("--red-dim", pack.redDim);
+        setPaint("--dark-red", pack.darkRed);
+        setPaint("--border", dark ? pack.borderDark : pack.borderLight);
+        setPaint("--bg-avatar", dark ? pack.avatarDark : "transparent");
+        setPaint("--on-accent", pack.ink);
+        setPaint("--on-mark", pack.mark);
+        setPaint("--pin-hole", pack.mark);
+        setPaint("--on-publish", dark ? publishInk(pack.red, pack.redDeep, pack.redBright) : pack.ink);
+      }
+
+      function paintLightSurfaces() {
+        setPaint("--bg", "#f4f4f2");
+        setPaint("--bg-hint", "#ffffff");
+        setPaint("--bg-veil", "rgb(244 244 242 / 0.92)");
+        setPaint("--bg-shadow", "rgb(0 0 0 / 0.45)");
+        setPaint("--bg-faint", "rgb(0 0 0 / 0.05)");
+        setPaint("--bg-avatar", "transparent");
+        setPaint("--border", "#e6d8dc");
+        setPaint("--gray", "#1c1c1c");
+        setPaint("--gray-dim", "#5e5e5e");
+        setPaint("--text-muted", "#5c5c66");
+        setPaint("--gray-arc", "#5a5a5a");
+        setPaint("--gray-choice", "#ececec");
+        setPaint("--gray-result", "#d6d6d6");
+        setPaint("--gray-line", "#d2d2d2");
+        setPaint("--gray-light", "#2a2a2a");
+        setPaint("--gray-blue", "#5c5c66");
+      }
+
+      function cyberspaceYellow(dark) {
+        if (dark) return ACCENT.yellow;
+        // A step under the page-contrast gold, so it still reads on the pale red wash.
+        return liftLightness(fitAccent(ACCENT.yellow, false), -0.025);
+      }
+
+      function softenGoldWash() {
+        setPaint("--red-soft", "rgb(from var(--red) r g b / 0.12)");
+      }
+
+      function cyberspaceRed(dark) {
+        if (dark) return ACCENT.red;
+        return fitAccent(ACCENT.red, false);
+      }
+
+      function paintAccent(hex, dark) {
+        var fitted;
+        if (hex === ACCENT.yellow) fitted = cyberspaceYellow(dark);
+        else if (hex === ACCENT.red) fitted = cyberspaceRed(dark);
+        else {
+          fitted = fitAccent(hex, dark);
+          if (dark && hex === ACCENT.purple) fitted = liftLightness(fitted, 0.06);
+        }
+        applyShades(shades(fitted), dark);
+        if (!dark && hex === ACCENT.yellow) softenGoldWash();
+      }
+
+      function paintCyberspaceLight() {
+        var gold = shades(cyberspaceYellow(false));
+        var red = shades(cyberspaceRed(false));
+        setPaint("--yellow", gold.yellow);
+        setPaint("--yellow-dim", gold.yellowDim);
+        setPaint("--yellow-hot", gold.yellowHot);
+        setPaint("--on-yellow", gold.ink);
+        setPaint("--on-mark", gold.mark);
+        setPaint("--red", red.red);
+        setPaint("--red-deep", red.redDeep);
+        setPaint("--red-bright", red.redBright);
+        setPaint("--red-dim", red.redDim);
+        setPaint("--dark-red", red.darkRed);
+        setPaint("--border", red.borderLight);
+        setPaint("--bg-avatar", "transparent");
+        setPaint("--on-accent", red.ink);
+        setPaint("--pin-hole", red.mark);
+        setPaint("--on-publish", red.ink);
+        softenGoldWash();
+      }
+
+      function paintMono(mode, id) {
+        var row = MONO[id][mode];
+        var dark = mode === "dark";
+        applyShades(shades(row.accent), dark);
+        setPaint("--gray", row.text);
+        setPaint("--gray-dim", row.dim);
+        setPaint("--text-muted", row.muted);
+        if (row.bg) setPaint("--bg", row.bg);
+        if (row.hint) setPaint("--bg-hint", row.hint);
+      }
+
+      function readTheme() {
+        var theme = "dark";
+        var color = "cyberspace";
+        try {
+          theme = themeOf(localStorage.getItem(THEME_KEY));
+          color = colorOf(localStorage.getItem(COLOR_KEY));
+          if (localStorage.getItem(COLOR_KEY) === "matrix") localStorage.setItem(COLOR_KEY, "green");
+        } catch (e) {}
+        return { theme: theme, color: color };
+      }
+
+      function applyTheme(theme, color) {
+        theme = themeOf(theme);
+        color = colorOf(color);
+        clearPaint();
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.setAttribute("data-color", color);
+        if (theme === "light") document.documentElement.style.setProperty("color-scheme", "light");
+        if (!(theme === "dark" && color === "cyberspace")) {
+          if (theme === "light") paintLightSurfaces();
+          if (MONO[color]) paintMono(theme, color);
+          else if (color === "cyberspace") paintCyberspaceLight();
+          else paintAccent(ACCENT[color], theme === "dark");
+        }
+        return { theme: theme, color: color };
+      }
+
+      function storeTheme(raw) {
+        var theme = themeOf(raw);
+        var color = readTheme().color;
+        try {
+          if (theme === "dark") localStorage.removeItem(THEME_KEY);
+          else localStorage.setItem(THEME_KEY, theme);
+        } catch (e) {}
+        return applyTheme(theme, color);
+      }
+
+      function storeColor(raw) {
+        var color = colorOf(raw);
+        var theme = readTheme().theme;
+        try {
+          if (color === "cyberspace") localStorage.removeItem(COLOR_KEY);
+          else localStorage.setItem(COLOR_KEY, color);
+        } catch (e) {}
+        return applyTheme(theme, color);
+      }
+
+      window.cs77Theme = {
+        themeKey: THEME_KEY,
+        colorKey: COLOR_KEY,
+        defaultTheme: "dark",
+        defaultColor: "cyberspace",
+        colors: COLORS,
+        read: readTheme,
+        apply: applyTheme,
+        storeTheme: storeTheme,
+        storeColor: storeColor
+      };
+      var savedTheme = readTheme();
+      applyTheme(savedTheme.theme, savedTheme.color);
     })();
   </script>
   <title>CyberSpace77 — Decentralized Social Media</title>
@@ -71,19 +451,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.3">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.25">
 </head>
 <body>
-  <div class="bg-hex bg-hex-bl" aria-hidden="true">
-    <svg viewBox="0 0 396.0 381.051178" preserveAspectRatio="xMidYMid slice" focusable="false" aria-hidden="true">
-      <use href="/assets/hex-pattern.svg?v=0.24.3#hex"></use>
-    </svg>
-  </div>
-  <div class="bg-hex bg-hex-br" aria-hidden="true">
-    <svg viewBox="0 0 396.0 381.051178" preserveAspectRatio="xMidYMid slice" focusable="false" aria-hidden="true">
-      <use href="/assets/hex-pattern.svg?v=0.24.3#hex"></use>
-    </svg>
-  </div>
   <div class="scanlines"></div>
 
   <div class="hero">
@@ -137,7 +507,7 @@
 <g><path fill="currentColor" fill-opacity="0.882" d="M 725.29,15.29 c -0.51,-1.42 -0.34,-2.77 0.48,-4.03 c 2.06,-1.12 1.99,-1.94 -0.22,-2.46 c -1.71,0.16 -3.42,0.29 -5.14,0.39 c -12.96,-0.01 -25.93,-0.02 -38.9,-0.03 c -1.33,-0.16 -2.67,-0.29 -4.01,-0.37 c -18.7,0.05 -37.39,0.16 -56.08,0.34 c -0.93,0.09 -1.4,-0.31 -1.43,-1.2 c 30.17,-0.05 60.34,-0.22 90.51,-0.52 c 6.36,0.09 12.71,0.23 19.07,0.45 c 0.89,0.01 1.2,0.42 0.9,1.22 c -1.78,2.03 -3.5,4.1 -5.18,6.21 Z"/></g>
 <g><path fill="currentColor" fill-opacity="0.114" d="M 747.58,827.84 c 0.31,0.87 0.27,1.71 -0.12,2.53 c -1.92,2.26 -4.06,4.31 -6.42,6.16 c -2.16,2.91 -4.58,5.58 -7.25,8 c -0.09,1.1 -0.24,2.16 -0.47,3.18 c -2.07,-1.12 -1.81,-1.17 -3.71,0.72 c -0.43,1.24 0.52,2.83 -1.28,3.26 c -0.82,-0.64 -1.72,-1.16 -2.71,-1.57 c -0.08,-1.2 0.38,-2.14 1.36,-2.82 c 0.08,0.49 0.25,0.93 0.52,1.33 c 1.36,-0.9 2.57,-1.98 3.62,-3.24 c 0.51,-0.73 1,-1.48 1.47,-2.24 c 1.35,-0.94 2.57,-2.03 3.66,-3.26 c 3.79,-4.01 7.56,-8.02 11.33,-12.05 Z"/></g>
 <g><path fill="currentColor" fill-opacity="0.584" d="M 729.67,843.84 c 0.35,0.64 0.83,1.16 1.45,1.55 c -1.05,1.26 -2.26,2.34 -3.62,3.24 c -0.27,-0.4 -0.44,-0.84 -0.52,-1.33 c 0.81,-1.23 1.7,-2.38 2.69,-3.46 Z"/></g>
-<g><path fill="currentColor" fill-opacity="0.992" stroke="#ff2a4d" stroke-width="0.5" stroke-opacity="0.992" d="M 747.58,827.84 c -3.77,4.03 -7.54,8.04 -11.33,12.05 c -1.09,1.23 -2.31,2.32 -3.66,3.26 c -0.47,0.76 -0.96,1.51 -1.47,2.24 c -0.62,-0.39 -1.1,-0.91 -1.45,-1.55 c 34.55,-57.5 70.32,-114.15 105.35,-171.33 c 99.8,-164.47 196.13,-330.95 294.69,-496.18 c 1.19,-1.84 2.18,-3.77 2.95,-5.8 c -0.42,-0.71 -1.06,-1.05 -1.91,-1.02 c -4.08,-0.2 -8.17,-0.31 -12.25,-0.35 c -135.01,0.27 -269.99,-0.4 -405,1.17 c -10.34,0.06 -20.67,-0.04 -31,-0.3 c -0.52,-0.68 -0.49,-1.36 0.1,-2.03 c 40.04,-49.68 82.16,-97.79 124.37,-145.69 c 112.51,-0.27 225.02,-0.37 337.53,-0.3 c 8.7,-0.52 19.06,0.52 27.48,-0.93 c 9.65,-0.85 14.29,-6.5 20.72,-12.74 c 1.13,-0.83 2.39,-1.19 3.8,-1.1 c 62.33,-0.11 124.67,-0.34 187,-0.69 c 5.69,0.07 11.37,0.18 17.06,0.33 c 1.03,0 1.43,0.48 1.2,1.44 c -11.11,14.4 -22.99,28.23 -34.78,42.16 c -11.44,13.58 -22.09,27.83 -34.07,40.94 c -8.03,10.94 -17.93,21.98 -26.22,32.74 c -0.67,0.9 -0.56,1.66 0.34,2.3 c 3.46,0.17 6.92,0.43 10.37,0.78 c 0.73,0.18 1.16,0.64 1.3,1.38 c 1.98,9.55 1.64,12.25 -4.62,19.96 c -59.27,71.87 -118.53,143.54 -177.82,215.36 c -46.43,55.18 -91.36,111.61 -137.92,166.75 c -70.02,85.09 -140.79,170.2 -212.05,254.27 c -12.72,14.46 -25.62,28.76 -38.71,42.88 Z M 619.99,7.93 c 0.03,0.89 0.5,1.29 1.43,1.2 c 18.69,-0.18 37.38,-0.29 56.08,-0.34 c 1.34,0.08 2.68,0.21 4.01,0.37 c 12.97,0.01 25.94,0.02 38.9,0.03 c 1.72,-0.1 3.43,-0.23 5.14,-0.39 c 2.21,0.52 2.28,1.34 0.22,2.46 c -0.82,1.26 -0.99,2.61 -0.48,4.03 c -17.94,22.84 -37.75,44.78 -55.66,67.85 c -12.38,13.78 -23.47,28.54 -35.19,42.81 c -0.24,0.38 -0.18,0.71 0.18,0.99 c 2.31,1.43 11.06,0.32 12.21,1.73 c 2.43,10.1 1.91,13.29 -4.64,21.22 c -59.27,71.75 -118.43,143.39 -177.65,215.16 c -14.3,16.66 -27.91,34.03 -42.29,50.59 c -5.03,6.94 -10.47,13.53 -16.32,19.8 c -96.05,117.64 -193.35,234.58 -291.38,350.61 c -18.4,20.47 -36.68,41.47 -55.88,61.05 c -1.23,1.52 -2.49,0.31 -1.39,-1.18 c 108.12,-175.44 214.92,-351.57 318.46,-529.87 c 28.48,-47.49 56.62,-95.38 84.84,-143.03 c 0.71,-1.17 0.44,-1.99 -0.82,-2.44 c -4.42,-0.26 -8.84,-0.4 -13.26,-0.42 c -145.13,-0.03 -290.04,0.14 -435.07,1.06 c -1.33,-0.34 -1.52,-1.04 -0.59,-2.09 c 11.09,-13.55 23.14,-29.14 34.73,-41.91 c 4.04,-4.37 7.84,-8.96 11.37,-13.78 c 4.13,-4.25 8.06,-8.66 11.81,-13.25 c 0.21,-0.37 0.35,-0.76 0.42,-1.18 c 22.35,-24.67 43.16,-50.88 65.79,-75.29 c 1.16,-0.31 2.34,-0.48 3.54,-0.52 c 111.67,-0.15 223.34,-0.36 335,-0.2 c 8.25,-0.51 18.53,0.5 26.47,-0.88 c 5.29,-0.42 9.94,-2.38 13.95,-5.88 c 2.55,-1.78 6.52,-7.81 9.63,-7.9 c 32.14,-0.18 64.29,-0.32 96.44,-0.41 Z"/></g>
+<g><path fill="currentColor" fill-opacity="0.992" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.992" d="M 747.58,827.84 c -3.77,4.03 -7.54,8.04 -11.33,12.05 c -1.09,1.23 -2.31,2.32 -3.66,3.26 c -0.47,0.76 -0.96,1.51 -1.47,2.24 c -0.62,-0.39 -1.1,-0.91 -1.45,-1.55 c 34.55,-57.5 70.32,-114.15 105.35,-171.33 c 99.8,-164.47 196.13,-330.95 294.69,-496.18 c 1.19,-1.84 2.18,-3.77 2.95,-5.8 c -0.42,-0.71 -1.06,-1.05 -1.91,-1.02 c -4.08,-0.2 -8.17,-0.31 -12.25,-0.35 c -135.01,0.27 -269.99,-0.4 -405,1.17 c -10.34,0.06 -20.67,-0.04 -31,-0.3 c -0.52,-0.68 -0.49,-1.36 0.1,-2.03 c 40.04,-49.68 82.16,-97.79 124.37,-145.69 c 112.51,-0.27 225.02,-0.37 337.53,-0.3 c 8.7,-0.52 19.06,0.52 27.48,-0.93 c 9.65,-0.85 14.29,-6.5 20.72,-12.74 c 1.13,-0.83 2.39,-1.19 3.8,-1.1 c 62.33,-0.11 124.67,-0.34 187,-0.69 c 5.69,0.07 11.37,0.18 17.06,0.33 c 1.03,0 1.43,0.48 1.2,1.44 c -11.11,14.4 -22.99,28.23 -34.78,42.16 c -11.44,13.58 -22.09,27.83 -34.07,40.94 c -8.03,10.94 -17.93,21.98 -26.22,32.74 c -0.67,0.9 -0.56,1.66 0.34,2.3 c 3.46,0.17 6.92,0.43 10.37,0.78 c 0.73,0.18 1.16,0.64 1.3,1.38 c 1.98,9.55 1.64,12.25 -4.62,19.96 c -59.27,71.87 -118.53,143.54 -177.82,215.36 c -46.43,55.18 -91.36,111.61 -137.92,166.75 c -70.02,85.09 -140.79,170.2 -212.05,254.27 c -12.72,14.46 -25.62,28.76 -38.71,42.88 Z M 619.99,7.93 c 0.03,0.89 0.5,1.29 1.43,1.2 c 18.69,-0.18 37.38,-0.29 56.08,-0.34 c 1.34,0.08 2.68,0.21 4.01,0.37 c 12.97,0.01 25.94,0.02 38.9,0.03 c 1.72,-0.1 3.43,-0.23 5.14,-0.39 c 2.21,0.52 2.28,1.34 0.22,2.46 c -0.82,1.26 -0.99,2.61 -0.48,4.03 c -17.94,22.84 -37.75,44.78 -55.66,67.85 c -12.38,13.78 -23.47,28.54 -35.19,42.81 c -0.24,0.38 -0.18,0.71 0.18,0.99 c 2.31,1.43 11.06,0.32 12.21,1.73 c 2.43,10.1 1.91,13.29 -4.64,21.22 c -59.27,71.75 -118.43,143.39 -177.65,215.16 c -14.3,16.66 -27.91,34.03 -42.29,50.59 c -5.03,6.94 -10.47,13.53 -16.32,19.8 c -96.05,117.64 -193.35,234.58 -291.38,350.61 c -18.4,20.47 -36.68,41.47 -55.88,61.05 c -1.23,1.52 -2.49,0.31 -1.39,-1.18 c 108.12,-175.44 214.92,-351.57 318.46,-529.87 c 28.48,-47.49 56.62,-95.38 84.84,-143.03 c 0.71,-1.17 0.44,-1.99 -0.82,-2.44 c -4.42,-0.26 -8.84,-0.4 -13.26,-0.42 c -145.13,-0.03 -290.04,0.14 -435.07,1.06 c -1.33,-0.34 -1.52,-1.04 -0.59,-2.09 c 11.09,-13.55 23.14,-29.14 34.73,-41.91 c 4.04,-4.37 7.84,-8.96 11.37,-13.78 c 4.13,-4.25 8.06,-8.66 11.81,-13.25 c 0.21,-0.37 0.35,-0.76 0.42,-1.18 c 22.35,-24.67 43.16,-50.88 65.79,-75.29 c 1.16,-0.31 2.34,-0.48 3.54,-0.52 c 111.67,-0.15 223.34,-0.36 335,-0.2 c 8.25,-0.51 18.53,0.5 26.47,-0.88 c 5.29,-0.42 9.94,-2.38 13.95,-5.88 c 2.55,-1.78 6.52,-7.81 9.63,-7.9 c 32.14,-0.18 64.29,-0.32 96.44,-0.41 Z"/></g>
 </svg></span></h1></a></div>
         </div>
         <div class="header-right">
@@ -1226,6 +1596,6 @@
   <script src="/js/auth.js?v=0.24.0"></script>
   <script src="/js/chain-queue.js?v=0.24.0"></script>
   <script src="/js/blacklist.js?v=0.24.0"></script>
-  <script src="/js/app.js?v=0.24.10"></script>
+  <script src="/js/app.js?v=0.24.15"></script>
 </body>
 </html>

@@ -593,7 +593,7 @@
   }
 
   var VOTE_CHECK_SVG =
-    '<circle cx="12" cy="12" r="12" fill="currentColor"/><path fill="none" stroke="#070707" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7 12.5 10.4 15.8 17.2 8.6"/>';
+    '<circle cx="12" cy="12" r="12" fill="currentColor"/><path fill="none" stroke="var(--on-mark)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7 12.5 10.4 15.8 17.2 8.6"/>';
 
   var WITNESS_VOTE_CHECK =
     '<svg class="dao-vote-check" viewBox="0 0 24 24" aria-hidden="true">' + VOTE_CHECK_SVG + "</svg>";
@@ -2158,7 +2158,7 @@
 
   // Same yellow circle as the vote check. The stroke is a dollar sign.
   var PROPOSAL_PAID_MARK =
-    '<svg class="dao-vote-check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path fill="none" stroke="#070707" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 6.1v11.8M14.9 8H10.6a2 2 0 0 0 0 4h2.8a2 2 0 0 1 0 4H8.6"/></svg>';
+    '<svg class="dao-vote-check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path fill="none" stroke="var(--on-mark)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 6.1v11.8M14.9 8H10.6a2 2 0 0 0 0 4h2.8a2 2 0 0 1 0 4H8.6"/></svg>';
 
   function proposalExpiredPaid(row, now, line) {
     if (proposalPhase(row, now) !== "past") return false;

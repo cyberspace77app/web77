@@ -11440,8 +11440,8 @@ let CS77_FILTER_LOW_REP = 20;
     el.className = "location-pin";
     el.innerHTML =
       '<svg viewBox="0 0 30 42" width="30" height="42" aria-hidden="true">' +
-      '<path d="M15 0C6.7 0 0 6.7 0 15c0 10.5 13.4 25.4 14 26.1a1.4 1.4 0 0 0 2 0c.6-.7 14-15.6 14-26.1C30 6.7 23.3 0 15 0z" fill="#e31337"/>' +
-      '<circle cx="15" cy="15" r="6" fill="#fff"/></svg>';
+      '<path d="M15 0C6.7 0 0 6.7 0 15c0 10.5 13.4 25.4 14 26.1a1.4 1.4 0 0 0 2 0c.6-.7 14-15.6 14-26.1C30 6.7 23.3 0 15 0z" fill="var(--red)"/>' +
+      '<circle cx="15" cy="15" r="6" fill="var(--pin-hole)"/></svg>';
     return el;
   }
 
@@ -19134,7 +19134,7 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   const POLL_CHECK_SVG =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path fill="none" stroke="#070707" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7 12.5 10.4 15.8 17.2 8.6"/></svg>';
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="currentColor"/><path fill="none" stroke="var(--on-mark)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M7 12.5 10.4 15.8 17.2 8.6"/></svg>';
 
   const pollStates = new WeakMap();
   // One poll state can paint the feed card and the open post together.
@@ -39364,16 +39364,40 @@ let CS77_FILTER_LOW_REP = 20;
     `;
   }
 
-  // Root type size. cs77FontSize in the index.html head script owns the
-  // --font-size constant, the 16–20 stops, and the cs77_font_size key.
+  // Root type size and the color theme. The index.html head script owns
+  // --font-size, the palette overrides, and the cs77_font_size, cs77_theme,
+  // and cs77_color keys. Those keys are for this browser, not one account.
   function settingsAppearanceHtml() {
     const api = window.cs77FontSize;
+    const themeApi = window.cs77Theme;
     const min = api ? api.min : 16;
     const max = api ? api.max : 20;
     const px = api ? api.read() : 17;
     const p = (px - min) / (max - min);
+    const saved = themeApi ? themeApi.read() : { theme: "dark", color: "cyberspace" };
+    const colors = themeApi && themeApi.colors ? themeApi.colors : [];
+    const themeChoices = [
+      { id: "dark", label: "Dark", swatch: "#070707", ink: "#f7f7f7" },
+      { id: "light", label: "Light", swatch: "#f4f4f2", ink: "#070707" }
+    ].map((item) => {
+      const pressed = saved.theme === item.id ? "true" : "false";
+      return `<button type="button" class="settings-color" data-theme="${item.id}" aria-pressed="${pressed}"><span class="settings-color-swatch" style="background:${item.swatch};--swatch-ink:${item.ink}"></span><span class="settings-color-name">${item.label}</span></button>`;
+    }).join("");
+    const colorChoices = colors.map((item) => {
+      const pressed = saved.color === item.id ? "true" : "false";
+      const name = HiveMd.escapeHtml(item.name);
+      return `<button type="button" class="settings-color" data-color="${item.id}" aria-pressed="${pressed}"><span class="settings-color-swatch" style="background:${item.swatch};--swatch-ink:${item.ink}"></span><span class="settings-color-name">${name}</span></button>`;
+    }).join("");
     return `
       <form class="settings-form" id="settingsAppearanceForm" autocomplete="off">
+        <div class="settings-field settings-appearance-theme">
+          <div class="settings-label" id="settingsThemeLabel">Theme</div>
+          <div class="settings-theme" role="group" aria-labelledby="settingsThemeLabel">${themeChoices}</div>
+        </div>
+        <div class="settings-field settings-appearance-colors">
+          <div class="settings-label" id="settingsColorLabel">Color</div>
+          <div class="settings-colors" role="group" aria-labelledby="settingsColorLabel">${colorChoices}</div>
+        </div>
         <div class="settings-field">
           <label class="settings-label" for="settingsFontSize">Font size</label>
           <div class="settings-font-size" data-size="${px}">
@@ -39384,6 +39408,9 @@ let CS77_FILTER_LOW_REP = 20;
           </div>
         </div>
         <p class="settings-note">Saved in this browser.</p>
+        <div class="settings-actions">
+          <button type="button" class="btn-ghost" id="settingsAppearanceReset">Reset</button>
+        </div>
       </form>
     `;
   }
@@ -39403,17 +39430,55 @@ let CS77_FILTER_LOW_REP = 20;
     if (Number(input.value) !== n) input.value = String(n);
   }
 
+  function paintSettingsTheme() {
+    const api = window.cs77Theme;
+    if (!api || !$("#settingsAppearanceForm")) return;
+    const saved = api.read();
+    document.querySelectorAll("button.settings-color[data-theme]").forEach((el) => {
+      el.setAttribute("aria-pressed", el.getAttribute("data-theme") === saved.theme ? "true" : "false");
+    });
+    document.querySelectorAll("button.settings-color[data-color]").forEach((el) => {
+      el.setAttribute("aria-pressed", el.getAttribute("data-color") === saved.color ? "true" : "false");
+    });
+  }
+
   function bindSettingsAppearance() {
     const form = $("#settingsAppearanceForm");
     const input = $("#settingsFontSize");
     const api = window.cs77FontSize;
-    if (!form || !input || !api) return;
+    const themeApi = window.cs77Theme;
+    if (!form) return;
     form.addEventListener("submit", (e) => {
       e.preventDefault();
     });
-    paintSettingsFontSize(api.read());
-    input.addEventListener("input", () => {
-      paintSettingsFontSize(api.store(input.value));
+    if (input && api) {
+      paintSettingsFontSize(api.read());
+      input.addEventListener("input", () => {
+        paintSettingsFontSize(api.store(input.value));
+      });
+    }
+    const reset = $("#settingsAppearanceReset");
+    if (reset) {
+      reset.addEventListener("click", () => {
+        if (api) paintSettingsFontSize(api.store(api.defaultPx));
+        if (!themeApi) return;
+        themeApi.storeTheme(themeApi.defaultTheme);
+        themeApi.storeColor(themeApi.defaultColor);
+        paintSettingsTheme();
+      });
+    }
+    if (!themeApi) return;
+    form.addEventListener("click", (e) => {
+      const themeBtn = e.target.closest("button.settings-color[data-theme]");
+      if (themeBtn && form.contains(themeBtn)) {
+        themeApi.storeTheme(themeBtn.getAttribute("data-theme"));
+        paintSettingsTheme();
+        return;
+      }
+      const btn = e.target.closest("button.settings-color[data-color]");
+      if (!btn || !form.contains(btn)) return;
+      themeApi.storeColor(btn.getAttribute("data-color"));
+      paintSettingsTheme();
     });
   }
 
@@ -47971,7 +48036,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (daoScriptPromise) return daoScriptPromise;
     daoScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/dao.js?v=0.24.0";
+      script.src = "/js/dao.js?v=0.24.1";
       script.async = true;
       script.onload = () => {
         if (window.DaoPage && typeof window.DaoPage.render === "function") resolve(window.DaoPage);
@@ -49377,11 +49442,23 @@ let CS77_FILTER_LOW_REP = 20;
   function boot() {
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     if (window.cs77FontSize) window.cs77FontSize.apply(window.cs77FontSize.read());
+    if (window.cs77Theme) {
+      const savedTheme = window.cs77Theme.read();
+      window.cs77Theme.apply(savedTheme.theme, savedTheme.color);
+    }
     window.addEventListener("storage", (e) => {
+      if (!e) return;
       const api = window.cs77FontSize;
-      if (!e || !api || e.key !== api.key) return;
-      const next = e.newValue == null || e.newValue === "" ? api.defaultPx : e.newValue;
-      paintSettingsFontSize(api.apply(next));
+      if (api && e.key === api.key) {
+        const next = e.newValue == null || e.newValue === "" ? api.defaultPx : e.newValue;
+        paintSettingsFontSize(api.apply(next));
+      }
+      const themeApi = window.cs77Theme;
+      if (themeApi && (e.key === themeApi.themeKey || e.key === themeApi.colorKey)) {
+        const savedTheme = themeApi.read();
+        themeApi.apply(savedTheme.theme, savedTheme.color);
+        paintSettingsTheme();
+      }
     });
     watchDialogInert();
     bindRootLinks();
