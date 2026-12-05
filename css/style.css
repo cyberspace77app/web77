@@ -39,8 +39,12 @@
   --yellow-faint: rgb(from var(--yellow) r g b / var(--alpha-faint));
   --yellow-glow: rgb(from var(--yellow) r g b / var(--alpha-glow));
   --on-yellow: #140f04;
-  /* Hex and wordmark. Light Cyberspace and light Yellow pin this while --yellow changes. */
+  /* Hex. The wordmark follows it unless a theme rule below says otherwise. */
   --brand: var(--yellow);
+  --brand-text: var(--brand);
+  --brand-hover: var(--red-bright);
+  --brand-hover-mid: var(--red);
+  --brand-hover-glow: var(--red-glow);
 
   --gray: #d7d7d7;
   /* Gloss and map chrome stay this light gray when a theme changes body text. */
@@ -396,11 +400,11 @@ html.has-mouse .logo-menu:hover .logo-dropdown {
 html.has-mouse .logo-wrap:hover .brand h1,
 .logo-wrap.is-open .brand h1,
 #logoBrand:active .brand h1 {
-  color: var(--red-bright);
+  color: var(--brand-hover);
   text-shadow:
-    0 0 6px var(--red-bright),
-    0 0 16px var(--red),
-    0 0 40px var(--red-glow);
+    0 0 6px var(--brand-hover),
+    0 0 16px var(--brand-hover-mid),
+    0 0 40px var(--brand-hover-glow);
 }
 
 html.has-mouse .logo-wrap:hover .app-logo,
@@ -408,14 +412,14 @@ html.has-mouse .logo-wrap:hover .app-logo,
 html.has-mouse .logo-wrap:hover .brand-77,
 .logo-wrap.is-open .brand-77,
 #logoBrand:active .brand-77 {
-  color: var(--red-bright);
+  color: var(--brand-hover);
 }
 
 html.has-mouse .logo-wrap:hover .app-logo,
 .logo-wrap.is-open .app-logo {
   filter:
-    drop-shadow(0 0 6px var(--red-bright))
-    drop-shadow(0 0 24px var(--red-glow));
+    drop-shadow(0 0 6px var(--brand-hover))
+    drop-shadow(0 0 24px var(--brand-hover-glow));
 }
 
 .app-logo {
@@ -451,7 +455,7 @@ html.has-mouse .logo-wrap:hover .app-logo,
   font-weight: 800;
   font-size: clamp(1.4rem, 4vw, 2rem);
   letter-spacing: 0.11em;
-  color: var(--brand);
+  color: var(--brand-text);
   text-shadow: var(--glow-yellow);
   line-height: 1.2;
   margin: 0;
@@ -462,9 +466,15 @@ html.has-mouse .logo-wrap:hover .app-logo,
   white-space: nowrap;
 }
 
+/* Cyberspace keeps the red 77. Every other color follows its accent. */
 html[data-color]:not([data-color="cyberspace"]) {
   --brand-77: var(--yellow);
   --brand-77-glow: var(--yellow-glow);
+}
+
+html[data-theme][data-color="yellow"] {
+  --brand-77: var(--red-bright);
+  --brand-77-glow: var(--red-bright-glow);
 }
 
 @property --brand-77-hot {
@@ -516,10 +526,20 @@ html[data-color]:not([data-color="cyberspace"]) {
 html.has-mouse .logo-wrap:hover .brand-77,
 .logo-wrap.is-open .brand-77,
 #logoBrand:active .brand-77 {
-  --brand-77-hot: var(--red-bright);
+  --brand-77-hot: var(--brand-hover);
   --brand-77-hot-size: 6px;
-  --brand-77-bloom: var(--red-glow);
+  --brand-77-bloom: var(--brand-hover-glow);
   --brand-77-bloom-size: 24px;
+}
+
+/* Solid mark. Shading would blend these grays, white, and #111111 into the page. */
+html[data-theme="dark"][data-color="gray"] .brand-77 path,
+html[data-theme="dark"][data-color="bw"] .brand-77 path,
+html[data-theme="light"][data-color="gray"] .brand-77 path,
+html[data-theme="light"][data-color="bw"] .brand-77 path,
+html[data-theme="light"][data-color="yellow"] .brand-77 path {
+  fill-opacity: 1;
+  stroke-opacity: 1;
 }
 
 .header-right {

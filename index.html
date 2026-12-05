@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-PeiJH9J7CanNVtWwZnrE/4VmTDikx0lOo3mLV6UiIiA='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-QQ0+ETwP1BCdpBbLy/JBjIvDFMptxzk9SMT2szBv6n8='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -80,7 +80,7 @@
       var COLORS = [
         { id: "cyberspace", name: "Cyberspace", swatch: "linear-gradient(135deg, " + ACCENT.yellow + " 50%, " + ACCENT.red + " 50%)", ink: "#140f04" },
         { id: "yellow", name: "Yellow", ink: "#140f04" },
-        { id: "red", name: "Red", ink: "#ffffff" },
+        { id: "red", name: "Red", swatch: "#ef4444", ink: "#140f04" },
         { id: "blue", name: "Blue", ink: "#06283a" },
         { id: "magenta", name: "Magenta", ink: "#2a0022" },
         { id: "purple", name: "Purple", ink: "#f7f7f7" },
@@ -98,7 +98,7 @@
       var MONO = {
         gray: {
           dark: { accent: "#e6e6e6", text: "#d3d3d3", dim: "#a3a3a3", muted: "#b0b0b0" },
-          light: { accent: "#070707", text: "#3a3a3a", dim: "#5a5a5a", muted: "#5a5a5a", bg: "#f2f2f2", hint: "#ffffff" }
+          light: { accent: "#070707", text: "#111111", dim: "#5a5a5a", muted: "#5a5a5a", bg: "#f2f2f2", hint: "#ffffff" }
         },
         bw: {
           dark: { accent: "#ffffff", text: "#ffffff", dim: "#c0c0c0", muted: "#c8c8c8" },
@@ -118,7 +118,7 @@
         "--gray-line", "--gray-light", "--gray-blue",
         "--yellow", "--yellow-dim", "--yellow-hot", "--on-yellow",
         "--red", "--red-deep", "--red-bright", "--red-dim", "--dark-red", "--red-faint", "--red-soft", "--red-glow",
-        "--yellow-faint", "--yellow-glow", "--brand", "--brand-77",
+        "--yellow-faint", "--yellow-glow", "--brand", "--brand-hover", "--brand-hover-mid", "--brand-hover-glow", "--brand-77",
         "--on-accent", "--on-mark", "--pin-hole", "--on-publish"
       ];
       var LIGHT_BG = hexToRgb(LIGHT_PAGE);
@@ -329,7 +329,7 @@
         setPaint("--bg-veil", "rgb(from " + LIGHT_PAGE + " r g b / 0.92)");
         setPaint("--bg-shadow", "rgb(0 0 0 / 0.45)");
         setPaint("--bg-faint", "rgb(0 0 0 / 0.05)");
-        setPaint("--gray", "#1c1c1c");
+        setPaint("--gray", "#111111");
         setPaint("--gray-dim", "#5e5e5e");
         setPaint("--text-muted", "#5c5c66");
         setPaint("--gray-arc", "#5a5a5a");
@@ -343,15 +343,17 @@
       function paintAccent(hex, dark) {
         if (!dark && hex === ACCENT.yellow) {
           paintCyberspaceLight(ACCENT.yellow);
-          setPaint("--brand-77", ACCENT.yellow);
+          setPaint("--red-bright", "#ffe872");
           return;
         }
         var fitted = hex;
-        if (hex !== ACCENT.yellow && !(dark && hex === ACCENT.red)) {
+        if (dark && hex === ACCENT.red) fitted = "#ef4444";
+        else if (hex !== ACCENT.yellow) {
           fitted = fitAccent(hex, dark);
           if (dark && hex === ACCENT.purple) fitted = liftLightness(fitted, 0.06);
         }
         applyShades(shades(fitted), dark);
+        if (hex === ACCENT.yellow) setPaint("--red-bright", "#fae007");
         if (dark && hex === ACCENT.purple) {
           var lilac = shades("#bb86fc");
           paintYellow(lilac);
@@ -379,6 +381,15 @@
         setPaint("--on-publish", red.ink);
       }
 
+      function paintLightBrand() {
+        var red = shades(fitAccent(ACCENT.red, false));
+        setPaint("--brand", "#777777");
+        setPaint("--brand-77", "#777777");
+        setPaint("--brand-hover", red.redBright);
+        setPaint("--brand-hover-mid", red.red);
+        setPaint("--brand-hover-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
+      }
+
       function paintMono(mode, id) {
         var row = MONO[id][mode];
         var dark = mode === "dark";
@@ -391,6 +402,7 @@
           setPaint("--bg-veil", "rgb(from " + row.bg + " r g b / 0.92)");
         }
         if (row.hint) setPaint("--bg-hint", row.hint);
+        if (!dark) paintLightBrand();
       }
 
       function readTheme() {
@@ -466,7 +478,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.26">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.41">
 </head>
 <body>
   <div class="scanlines"></div>
