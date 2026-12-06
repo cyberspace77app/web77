@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-ZxXonuZ9Rby0coI0gfGMLb0lmabg9ZJbztxcTfaznK4='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-y8GTfZ1wVosRO0cz5RCu7x6FbCd1zdeZ6+cW3+ZWfmc='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -331,7 +331,8 @@
         setPaint("--bg", LIGHT_PAGE);
         setPaint("--bg-hint", "#ffffff");
         setPaint("--bg-veil", "rgb(from " + LIGHT_PAGE + " r g b / 0.92)");
-        setPaint("--bg-shadow", "rgb(0 0 0 / 0.45)");
+        // Half of 0.45. Light shadow ink is half the dark page.
+        setPaint("--bg-shadow", "rgb(0 0 0 / 0.225)");
         setPaint("--bg-faint", "rgb(0 0 0 / 0.05)");
         setPaint("--gray", "#111111");
         setPaint("--gray-dim", "#5e5e5e");
@@ -499,7 +500,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.47">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.48">
 </head>
 <body>
   <div class="scanlines"></div>
