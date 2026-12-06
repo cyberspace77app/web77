@@ -9080,6 +9080,10 @@ body:has(#supportersOverlay:not([hidden])) {
   border-top: 1px solid var(--border);
 }
 
+html[data-theme="light"] .footer {
+  border-top-color: transparent;
+}
+
 .social-links {
   display: flex;
   flex-wrap: wrap;
