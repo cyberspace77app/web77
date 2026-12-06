@@ -580,7 +580,8 @@ html.has-mouse .logo-wrap:hover .brand-77,
 }
 
 html[data-theme="light"] .brand-77 {
-  --brand-77-hot: color-mix(in srgb, var(--brand-77-glow, var(--red-bright-glow)) 50%, transparent);
+  --brand-77-hot: transparent;
+  --brand-77-hot-size: 0px;
 }
 
 html[data-theme="light"].has-mouse .logo-wrap:hover .brand-77,

@@ -308,6 +308,54 @@
     return { url: url, trail: trail, end: i + raw.length };
   }
 
+  // :) ;) :D and the same face with a nose (- ^ ') or a tear (').
+  // A letter mouth must end the token, so "see :Dogs" is not a face.
+  function excerptTextEmojiAt(s, i) {
+    const eye = s.charAt(i);
+    if (eye !== ":" && eye !== ";") return false;
+    let j = i + 1;
+    const n1 = s.charAt(j);
+    const n2 = s.charAt(j + 1);
+    if (n1 === "'" && (n2 === "-" || n2 === "^")) j += 2;
+    else if (n1 === "-" || n1 === "^" || n1 === "'") j += 1;
+    const mouth = s.charAt(j);
+    if (!mouth) return false;
+    const next = s.charAt(j + 1);
+    if ("()[]{}<>*|".indexOf(mouth) !== -1) return true;
+    if (mouth === "/" || mouth === "\\") {
+      return next !== "/" && next !== "\\" && !/[A-Za-z0-9]/.test(next);
+    }
+    if ("DdPpOo3SsXx".indexOf(mouth) !== -1) return !/[A-Za-z0-9]/.test(next);
+    return false;
+  }
+
+  // One space stays in front of a text face when the source had space there.
+  // The space after the face is already one space. Other punctuation still tightens.
+  function squeezeExcerptPunct(src) {
+    const s = String(src || "");
+    let out = "";
+    let i = 0;
+    while (i < s.length) {
+      const ch = s.charAt(i);
+      if (ch !== " " && ch !== "\t") {
+        out += ch;
+        i++;
+        continue;
+      }
+      let j = i + 1;
+      while (s.charAt(j) === " " || s.charAt(j) === "\t") j++;
+      const punct = s.charAt(j);
+      if (punct && ".,;:!?".indexOf(punct) !== -1) {
+        if ((punct === ":" || punct === ";") && excerptTextEmojiAt(s, j)) out += " ";
+        i = j;
+        continue;
+      }
+      out += s.slice(i, j);
+      i = j;
+    }
+    return out;
+  }
+
   function tidyExcerptGaps(src, preserve) {
     let out = String(src || "");
     out = out.replace(/\(\s*\)/g, "");
@@ -316,7 +364,7 @@
     out = out.replace(/(?:["“”]){2}/g, "");
     out = out.replace(/(?:['’]){2}/g, "");
     out = out.replace(/[ \t]{2,}/g, " ");
-    out = out.replace(/[ \t]+([.,;:!?])/g, "$1");
+    out = squeezeExcerptPunct(out);
     out = out.replace(/[ \t]*\n[ \t]*/g, "\n");
     if (preserve) out = out.replace(/\n{3,}/g, "\n\n");
     else out = out.replace(/\n{2,}/g, "\n");

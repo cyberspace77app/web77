@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-nAs1WrI+XB/UoASYg1f6I8WrwmcZGTHRZeo074FPs8Y='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-XGaa5BE9P6Z6N3WDjdTFuQxkTt0xCLAc8TZVEzKggeA='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -343,6 +343,7 @@
         setPaint("--gray-line", "#d2d2d2");
         setPaint("--gray-light", "#2a2a2a");
         setPaint("--gray-blue", "#5c5c66");
+        setPaint("--brand-text-glow", "none");
       }
 
       function paintAccent(hex, dark) {
@@ -353,7 +354,6 @@
           setPaint("--brand-text", "#8a6d00");
           setPaint("--brand-77", "#8a6d00");
           setPaint("--brand-77-glow", "rgb(from #8a6d00 r g b / var(--alpha-glow))");
-          setPaint("--brand-text-glow", "0 0 16px rgb(from #8a6d00 r g b / calc(var(--alpha-glow) * 0.5))");
           var mark = shades(fitAccent(ACCENT.red, false));
           setPaint("--brand-hover", mark.redBright);
           setPaint("--brand-hover-mid", mark.red);
@@ -381,8 +381,8 @@
         paintYellow(accent);
         setPaint("--on-mark", accent.mark);
         paintRed(red);
-        setPaint("--brand", red.redBright);
-        setPaint("--brand-text", red.redBright);
+        setPaint("--brand", "#555555");
+        setPaint("--brand-text", "#555555");
         setPaint("--brand-hover-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
         setPaint("--border", "#fae007");
         setPaint("--border-hot", "#fae007");
@@ -505,7 +505,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.50">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.51">
 </head>
 <body>
   <div class="scanlines"></div>
@@ -1646,7 +1646,7 @@
   </div>
 
   <script src="/js/api.js?v=0.24.0"></script>
-  <script src="/js/md.js?v=0.24.0"></script>
+  <script src="/js/md.js?v=0.24.1"></script>
   <script src="/js/auth.js?v=0.24.0"></script>
   <script src="/js/chain-queue.js?v=0.24.0"></script>
   <script src="/js/blacklist.js?v=0.24.0"></script>
