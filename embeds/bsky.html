@@ -21,6 +21,9 @@
     }
     #miss { margin: 0; padding: 12px 16px; text-align: center; }
     #miss a { color: #ffe14a; }
+    html[data-embed-theme="light"],
+    html[data-embed-theme="light"] body { color: #111111; color-scheme: light; }
+    html[data-embed-theme="light"] #miss a { color: #111111; }
   </style>
 </head>
 <body>
@@ -32,14 +35,17 @@
       var slot = document.getElementById("slot");
       var actor = "";
       var rkey = "";
+      var theme = "dark";
       try {
         var params = new URLSearchParams(location.search);
         actor = params.get("actor") || "";
         rkey = params.get("rkey") || "";
+        if (params.get("theme") === "light") theme = "light";
       } catch (err) {
         actor = "";
         rkey = "";
       }
+      document.documentElement.setAttribute("data-embed-theme", theme);
       actor = String(actor).toLowerCase();
       rkey = String(rkey);
 
@@ -177,7 +183,7 @@
         var quote = document.createElement("blockquote");
         quote.className = "bluesky-embed";
         quote.setAttribute("data-bluesky-uri", "at://" + did + "/app.bsky.feed.post/" + rkey);
-        quote.setAttribute("data-bluesky-embed-color-mode", "dark");
+        quote.setAttribute("data-bluesky-embed-color-mode", theme);
         var link = document.createElement("a");
         link.href = postUrl();
         link.target = "_blank";

@@ -1672,6 +1672,12 @@
     );
   }
 
+  // Light Appearance uses the light X and Bluesky cards. Every other theme stays dark.
+  function embedColorMode() {
+    const root = typeof document !== "undefined" && document.documentElement;
+    return root && root.getAttribute("data-theme") === "light" ? "light" : "dark";
+  }
+
   function tweetEmbedHtml(id) {
     if (!/^\d{1,22}$/.test(id)) return "";
     return hostedEmbedHtml(
@@ -1679,14 +1685,14 @@
       "tweet-frame",
       "data-tweet-id",
       id,
-      HOSTED_EMBED_ORIGIN + "/tweet.html?v=5&id=" + id,
+      HOSTED_EMBED_ORIGIN + "/tweet.html?v=6&id=" + id + "&theme=" + embedColorMode(),
       "Post on X",
       "fullscreen; picture-in-picture"
     );
   }
 
-  // bsky.html resolves a handle, then loads embed.bsky.app/static/embed.js
-  // in dark mode. That script builds the embed.bsky.app frame.
+  // bsky.html resolves a handle, then loads embed.bsky.app/static/embed.js.
+  // That script builds the embed.bsky.app frame in the theme we pass.
   function bskyEmbedHtml(post) {
     if (!post || !BSKY_EMBED_ID_RE.test(post.key)) return "";
     return hostedEmbedHtml(
@@ -1695,13 +1701,42 @@
       "data-bsky-id",
       post.key,
       HOSTED_EMBED_ORIGIN +
-        "/bsky.html?v=4&actor=" +
+        "/bsky.html?v=5&actor=" +
         encodeURIComponent(post.actor) +
         "&rkey=" +
-        encodeURIComponent(post.rkey),
+        encodeURIComponent(post.rkey) +
+        "&theme=" +
+        embedColorMode(),
       "Post on Bluesky",
       "fullscreen; picture-in-picture"
     );
+  }
+
+  // A theme change does not re-render the post. Swap the query so the frame reloads in the new card.
+  function syncHostedEmbedTheme(mode) {
+    if (typeof document === "undefined" || !document.querySelectorAll) return;
+    const frames = document.querySelectorAll("iframe.tweet-frame, iframe.bsky-frame");
+    for (let i = 0; i < frames.length; i++) {
+      const frame = frames[i];
+      const src = frame.getAttribute("src") || "";
+      if (!src) continue;
+      const next = /[?&]theme=(?:light|dark)(?:&|$)/.test(src)
+        ? src.replace(/([?&])theme=(?:light|dark)(?=&|$)/, "$1theme=" + mode)
+        : src + (src.indexOf("?") === -1 ? "?" : "&") + "theme=" + mode;
+      if (next !== src) frame.setAttribute("src", next);
+    }
+  }
+
+  function watchHostedEmbedTheme() {
+    if (typeof MutationObserver !== "function" || !document.documentElement) return;
+    let mode = embedColorMode();
+    const obs = new MutationObserver(function () {
+      const next = embedColorMode();
+      if (next === mode) return;
+      mode = next;
+      syncHostedEmbedTheme(mode);
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   }
 
   function onHostedEmbedSize(event) {
@@ -3112,6 +3147,7 @@
   if (typeof document !== "undefined") {
     ensureThreeSpeakPlayer();
     ensureHostedEmbedSize();
+    watchHostedEmbedTheme();
     document.addEventListener(
       "loadedmetadata",
       function (e) {

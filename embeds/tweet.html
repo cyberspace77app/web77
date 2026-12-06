@@ -25,6 +25,10 @@
     .twitter-tweet-rendered { margin: 0 !important; float: none !important; }
     #slot a { color: #ffe14a; }
     #miss { margin: 0; padding: 12px 16px; text-align: center; }
+    html[data-embed-theme="light"],
+    html[data-embed-theme="light"] body { color: #111111; color-scheme: light; }
+    html[data-embed-theme="light"] #slot a,
+    html[data-embed-theme="light"] #miss a { color: #111111; }
   </style>
 </head>
 <body>
@@ -34,12 +38,16 @@
       var TYPE = "cs77-x-size";
       var slot = document.getElementById("slot");
       var id = "";
+      var theme = "dark";
       try {
-        id = new URLSearchParams(location.search).get("id") || "";
+        var params = new URLSearchParams(location.search);
+        id = params.get("id") || "";
+        if (params.get("theme") === "light") theme = "light";
       } catch (err) {
         id = "";
       }
       if (!/^\d{1,22}$/.test(id)) id = "";
+      document.documentElement.setAttribute("data-embed-theme", theme);
 
       var TWEET_MAX = 550;
       var lastHeight = 0;
@@ -160,7 +168,7 @@
         slot.textContent = "";
         var quote = document.createElement("blockquote");
         quote.className = "twitter-tweet";
-        quote.setAttribute("data-theme", "dark");
+        quote.setAttribute("data-theme", theme);
         quote.setAttribute("data-dnt", "true");
         quote.setAttribute("data-align", "center");
         var link = document.createElement("a");
