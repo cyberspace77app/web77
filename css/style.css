@@ -10118,6 +10118,10 @@ min-height: 100dvh;
   border-bottom-color: var(--border);
 }
 
+html[data-theme="light"] .header::before {
+  border-bottom-color: transparent;
+}
+
 .header.is-smart::before,
 .header.is-smart > * {
   opacity: 0;
