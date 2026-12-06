@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-y8GTfZ1wVosRO0cz5RCu7x6FbCd1zdeZ6+cW3+ZWfmc='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-nAs1WrI+XB/UoASYg1f6I8WrwmcZGTHRZeo074FPs8Y='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -349,6 +349,11 @@
         if (!dark && hex === ACCENT.yellow) {
           paintCyberspaceLight(ACCENT.yellow);
           setPaint("--red-bright", "#ffe872");
+          setPaint("--brand", "#8a6d00");
+          setPaint("--brand-text", "#8a6d00");
+          setPaint("--brand-77", "#8a6d00");
+          setPaint("--brand-77-glow", "rgb(from #8a6d00 r g b / var(--alpha-glow))");
+          setPaint("--brand-text-glow", "0 0 16px rgb(from #8a6d00 r g b / calc(var(--alpha-glow) * 0.5))");
           var mark = shades(fitAccent(ACCENT.red, false));
           setPaint("--brand-hover", mark.redBright);
           setPaint("--brand-hover-mid", mark.red);
@@ -376,8 +381,8 @@
         paintYellow(accent);
         setPaint("--on-mark", accent.mark);
         paintRed(red);
-        setPaint("--brand", "#777777");
-        setPaint("--brand-text", "#777777");
+        setPaint("--brand", red.redBright);
+        setPaint("--brand-text", red.redBright);
         setPaint("--brand-hover-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
         setPaint("--border", "#fae007");
         setPaint("--border-hot", "#fae007");
