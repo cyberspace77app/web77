@@ -3180,6 +3180,16 @@ a.community:hover {
   transform: translateY(1px);
 }
 
+/* Light themes except Gray and Black & White. One accent color, so the left is not a darker wedge. */
+html[data-theme="light"]:not([data-color="gray"]):not([data-color="bw"]) .btn-primary {
+  background: var(--red);
+}
+
+/* Dark themes, including dark Cyberspace. Same even fill. */
+html:not([data-theme="light"]) .btn-primary {
+  background: var(--red);
+}
+
 .btn-primary:disabled {
   opacity: 0.65;
   cursor: wait;
@@ -7931,6 +7941,21 @@ html[data-theme="light"] .key-qr-view::after {
   color: var(--on-publish);
   text-shadow: none;
   filter: none;
+}
+
+/* Light Gray and Light Black & White. Same yellow as the brand slab. Ink stays dark. */
+html[data-theme="light"]:is([data-color="gray"], [data-color="bw"]) :is(.publish-fab, #publishSubmit).btn-primary {
+  background: #ffe14a;
+  border-color: #ffe14a;
+  color: #111111;
+  box-shadow: none;
+}
+
+html[data-theme="light"]:is([data-color="gray"], [data-color="bw"]) :is(.publish-fab, #publishSubmit).btn-primary:hover:not(:disabled) {
+  background: #ffe14a;
+  border-color: #ffe14a;
+  color: #111111;
+  box-shadow: none;
 }
 
 .publish-fab-icon {
