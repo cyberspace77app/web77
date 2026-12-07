@@ -3209,15 +3209,15 @@
   function localizeHiveLinks(html) {
     const prefix = localAppPrefix();
     html = String(html || "").replace(
-      /https?:\/\/(?:www\.)?(?:peakd\.com|hive\.blog|ecency\.com)\/(?:[^"'/\s]+\/)?@([a-z0-9.\-]+)\/([a-zA-Z0-9\-\._]+)/gi,
+      /https?:\/\/(?:www\.)?(?:peakd\.com|hive\.blog|ecency\.com|cyberspace77\.com)\/(?:[^"'/\s]+\/)?@([a-z0-9.\-]+)\/([a-zA-Z0-9\-\._]+)/gi,
       prefix + "@$1/$2"
     );
     html = html.replace(
-      /https?:\/\/(?:www\.)?(?:peakd\.com|hive\.blog|ecency\.com)\/@([a-z0-9.\-]{3,16})\/?(?=[?#"'<\s]|$)/gi,
+      /https?:\/\/(?:www\.)?(?:peakd\.com|hive\.blog|ecency\.com|cyberspace77\.com)\/@([a-z0-9.\-]{3,16})\/?(?=[?#"'<\s]|$)/gi,
       prefix + "@$1"
     );
-    // Href stays /@user/permlink (or #/@user/permlink). A label that is that
-    // same path drops the slash before @, so the visible text is @user/permlink.
+    // Href stays /@user/permlink (or #/@user/permlink). A label that was that
+    // URL shows the permlink alone. A profile stays @user. A custom label stays.
     return normalizeHiveAtAnchorText(html);
   }
 
@@ -3234,6 +3234,13 @@
     return rest;
   }
 
+  // Post links pasted from peakd, hive.blog, ecency, or cyberspace77 show the permlink.
+  // Profile links stay @user.
+  function hiveAnchorVisibleText(label) {
+    const m = /^@[a-z0-9.\-]{3,16}\/([^/?#]+)/i.exec(label);
+    return m && m[1] ? m[1] : label;
+  }
+
   function normalizeHiveAtAnchorText(html) {
     return String(html || "").replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, (full) => {
       const openEnd = full.indexOf(">");
@@ -3246,9 +3253,10 @@
       const inner = full.slice(openEnd + 1, closeAt);
       if (/<[a-z!/]/i.test(inner)) return full;
       const text = unescapeHtml(inner).trim();
-      if (!text || text === label) return full;
+      const visible = hiveAnchorVisibleText(label);
+      if (!text || text === label || text === visible) return full;
       if (text !== href && text !== "/" + label && text !== "#/" + label) return full;
-      return full.slice(0, openEnd + 1) + escapeHtml(label) + full.slice(closeAt);
+      return full.slice(0, openEnd + 1) + escapeHtml(visible) + full.slice(closeAt);
     });
   }
 
