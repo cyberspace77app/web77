@@ -512,6 +512,36 @@ html.has-mouse .logo-wrap:hover .app-logo,
   white-space: nowrap;
 }
 
+/* Light themes. A thin slab under the words. Yellow on Cyberspace, Yellow, Gray, and Black & White.
+   Other accents use a paler mix of that light step. The 77 stays clear. */
+html[data-theme="light"] .brand-words {
+  position: relative;
+  z-index: 0;
+}
+
+html[data-theme="light"] .brand-words::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  height: 0.36em;
+  bottom: -0.1em;
+  background: #ffe14a;
+  pointer-events: none;
+}
+
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) .brand-words::before {
+  background: color-mix(in srgb, var(--yellow-hot) 42%, white);
+}
+
 /* One accent: the 77 matches the word. Cyberspace keeps the red 77 above. */
 html[data-color]:not([data-color="cyberspace"]) {
   --brand-77: var(--yellow);
@@ -3780,6 +3810,11 @@ a.tag:hover {
 
 .post-body a {
   color: var(--yellow);
+}
+
+/* Light Cyberspace post body only. Card excerpts and comments stay plain until hover. */
+html[data-theme="light"][data-color="cyberspace"] .article > .post-body a:not(:has(img)) {
+  text-decoration: underline;
 }
 
 .comment-body a {
