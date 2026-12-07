@@ -14891,11 +14891,17 @@ let CS77_FILTER_LOW_REP = 20;
     `;
   }
 
+  function feedLoadingRowHtml(label) {
+    return `<div id="feedStatus" class="loading-row" role="status" aria-label="${HiveMd.escapeHtml(
+      label
+    )}"><span class="btn-loader" aria-hidden="true"></span></div>`;
+  }
+
   function showFeedLoading(status) {
     if (!status) return;
     const more = feedState.items.length > 0;
     status.classList.toggle("is-feed-more", more);
-    if (more) status.innerHTML = `<span class="btn-loader" aria-hidden="true"></span>`;
+    status.innerHTML = `<span class="btn-loader" aria-hidden="true"></span>`;
     status.hidden = false;
   }
 
@@ -14986,18 +14992,16 @@ let CS77_FILTER_LOW_REP = 20;
     const t = normalizeRouteTag(tag) || "";
     const spec = feedSpecForRoute(sort, t);
     if (reset || currentFeedKey() !== feedSpecKey(spec)) resetFeed(spec);
-    const loadingMsg =
+    const loadingLabel =
       spec.kind === "following"
-        ? "Loading your feed…"
+        ? "Loading your feed"
         : t
-          ? "Loading #" + t + "…"
-          : "Loading feed…";
+          ? "Loading #" + t
+          : "Loading feed";
     view.innerHTML = `
       ${feedNavHtml(sort, t)}
       <div id="feedList" class="feed"></div>
-      <div id="feedStatus" class="loading-row"><span class="btn-loader" aria-hidden="true"></span> ${HiveMd.escapeHtml(
-        loadingMsg
-      )}</div>
+      ${feedLoadingRowHtml(loadingLabel)}
       <div class="feed-actions">
         <button type="button" class="btn-primary" id="moreBtn" hidden>Load more</button>
       </div>
@@ -34173,7 +34177,7 @@ let CS77_FILTER_LOW_REP = 20;
             : "This account has no posts yet.";
     const feedShell = `
         <div id="feedList" class="feed"></div>
-        <div id="feedStatus" class="loading-row"><span class="btn-loader" aria-hidden="true"></span> Loading…</div>
+        ${feedLoadingRowHtml("Loading")}
         <div class="feed-actions">
           <button type="button" class="btn-primary" id="moreBtn" hidden>Load more</button>
         </div>
@@ -39098,7 +39102,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (!communityRouteStill(name, tab)) return;
     const feedShell = `
         <div id="feedList" class="feed"></div>
-        <div id="feedStatus" class="loading-row"><span class="btn-loader" aria-hidden="true"></span> Loading posts…</div>
+        ${feedLoadingRowHtml("Loading posts")}
         <div class="feed-actions">
           <button type="button" class="btn-primary" id="moreBtn" hidden>Load more</button>
         </div>
