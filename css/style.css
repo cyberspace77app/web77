@@ -1409,6 +1409,50 @@ html[data-theme="light"][data-color="yellow"] {
   --slider-glow: rgb(from var(--red) r g b / var(--alpha-glow));
 }
 
+/* --yellow on these two pages is the black ink. Chips, the node pill, panel hovers, and an on cyber toggle keep the dark Cyberspace yellow. */
+html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) :is(
+  .feed-nav a.is-active,
+  .profile-posts-slot.is-active,
+  .profile-qr-nav button.is-active,
+  .dialog-method button.is-active,
+  .node-menu:not(.node-menu-in-menu) .status-pill,
+  .node-option:hover,
+  .node-option:focus-visible,
+  .logo-dropdown-link:hover,
+  .logo-dropdown-link:focus-visible,
+  .session-account-link:hover,
+  .session-account-link:focus-visible,
+  .session-notif:hover,
+  .session-notif:focus-within,
+  .vote-voter:hover,
+  .vote-voter:focus-visible,
+  .comment-sort-item:hover,
+  .comment-sort-item:focus-visible,
+  .profile-more-item:hover,
+  .profile-more-item:focus-visible,
+  .content-more-item:hover,
+  .content-more-item:focus-visible,
+  .wallet-more-item:hover,
+  .wallet-more-item:focus-visible,
+  .dao-more-item:hover,
+  .dao-more-item:focus-visible,
+  .publish-dest-option:hover,
+  .publish-dest-option.is-selected,
+  .publish-md-item:hover,
+  .publish-md-item:focus-visible,
+  .location-suggestion:hover,
+  .location-suggestion.is-active,
+  .cyber-toggle:has(input:checked)
+) {
+  background: #ffe14a;
+}
+
+/* Light Yellow turns --red-bright gold. The node dot keeps the Light Cyberspace red, and the same blink. */
+html[data-theme="light"][data-color="yellow"] .status-pill .dot {
+  background: var(--brand-hover);
+  box-shadow: 0 0 8px var(--shadow-brand);
+}
+
 .vote-slider-line {
   --vote-pct: 100%;
   --p: 1;
