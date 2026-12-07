@@ -3217,7 +3217,7 @@
       prefix + "@$1"
     );
     // Href stays /@user/permlink (or #/@user/permlink). A label that was that
-    // URL shows the permlink alone. A profile stays @user. A custom label stays.
+    // URL shows @user/permlink. A profile stays @user. A custom label stays.
     return normalizeHiveAtAnchorText(html);
   }
 
@@ -3234,11 +3234,12 @@
     return rest;
   }
 
-  // Post links pasted from peakd, hive.blog, ecency, or cyberspace77 show the permlink.
+  // Post links pasted from peakd, hive.blog, ecency, or cyberspace77 show
+  // @user/permlink. A query or hash on the address stays off the label.
   // Profile links stay @user.
   function hiveAnchorVisibleText(label) {
-    const m = /^@[a-z0-9.\-]{3,16}\/([^/?#]+)/i.exec(label);
-    return m && m[1] ? m[1] : label;
+    const m = /^(@[a-z0-9.\-]{3,16}\/[^/?#]+)/i.exec(label);
+    return m ? m[1] : label;
   }
 
   function normalizeHiveAtAnchorText(html) {
