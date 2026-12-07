@@ -1524,6 +1524,127 @@ html[data-theme="light"][data-color="yellow"] :is(
   color: #111111;
 }
 
+/* Colored light themes. Same chips as the yellow fill, in the solid accent, with the Publish ink. */
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) :is(
+  .feed-nav a.is-active,
+  .profile-posts-slot.is-active,
+  .profile-qr-nav button.is-active,
+  .dialog-method button.is-active,
+  .node-menu:not(.node-menu-in-menu) .status-pill,
+  .node-option:hover,
+  .node-option:focus-visible,
+  .logo-dropdown-link:hover,
+  .logo-dropdown-link:focus-visible,
+  .session-account-link:hover,
+  .session-account-link:focus-visible,
+  .vote-voter:hover,
+  .vote-voter:focus-visible,
+  .comment-sort-item:hover,
+  .comment-sort-item:focus-visible,
+  .profile-more-item:hover,
+  .profile-more-item:focus-visible,
+  .content-more-item:hover,
+  .content-more-item:focus-visible,
+  .wallet-more-item:hover,
+  .wallet-more-item:focus-visible,
+  .dao-more-item:hover,
+  .dao-more-item:focus-visible,
+  .publish-dest-option:hover,
+  .publish-dest-option.is-selected,
+  .publish-md-item:hover,
+  .publish-md-item:focus-visible,
+  .location-suggestion:hover,
+  .location-suggestion.is-active,
+  .cyber-toggle:has(input:checked)
+) {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--on-accent);
+  text-shadow: none;
+}
+
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) :is(
+  .profile-posts-slot.is-active .profile-posts-link,
+  .vote-voter:is(:hover, :focus-visible) .vote-voter-payout:not(.is-pending),
+  .cyber-toggle:has(input:checked) .cyber-toggle-title
+) {
+  color: var(--on-accent);
+  text-shadow: none;
+}
+
+/* Notification hover stays a pale wash. The row text keeps its own colors. */
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) :is(.session-notif:hover, .session-notif:focus-within) {
+  background: color-mix(in srgb, var(--red) 16%, white);
+}
+
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) .node-menu:not(.node-menu-in-menu) .status-pill .dot {
+  background: var(--on-accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--on-accent) 55%, transparent);
+}
+
+/* On a solid toggle fill, the tick and the subtitle use the title ink. */
+html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) .cyber-toggle:has(input:checked) .cyber-toggle-track {
+  background: #111111;
+  border-color: #111111;
+  box-shadow: none;
+}
+
+html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) .cyber-toggle:has(input:checked) .cyber-toggle-sub {
+  color: #111111;
+}
+
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) .cyber-toggle:has(input:checked) .cyber-toggle-track {
+  background: var(--on-accent);
+  border-color: var(--on-accent);
+  box-shadow: none;
+}
+
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) .cyber-toggle:has(input:checked) .cyber-toggle-sub {
+  color: var(--on-accent);
+}
+
 /* The edit-history switch has no yellow fill. Its label keeps --yellow. */
 #editHistoryOverlay .cyber-toggle-compact:has(input:checked) .cyber-toggle-title {
   color: var(--yellow);
@@ -3180,8 +3301,9 @@ a.community:hover {
   transform: translateY(1px);
 }
 
-/* Light themes except Gray and Black & White. One accent color, so the left is not a darker wedge. */
-html[data-theme="light"]:not([data-color="gray"]):not([data-color="bw"]) .btn-primary {
+/* Light themes except Gray and Black & White. One accent color, so the left is not a darker wedge.
+   A voted witness or proposal check is the round mark, not this pill. */
+html[data-theme="light"]:not([data-color="gray"]):not([data-color="bw"]) .btn-primary:not(.is-voted) {
   background: var(--red);
 }
 
@@ -9347,6 +9469,32 @@ html[data-theme="light"][data-color="yellow"] :is(.footer, .about) .btn-social:h
   text-shadow: 0 0 10px var(--shadow-yellow-glow);
 }
 
+/* --red-bright is mixed toward white, so at 0.75 opacity it sits near 2.3:1 on these pages.
+   --red-dim stays readable at rest. Hover uses the fitted accent, which a:hover would otherwise steal. */
+html[data-theme="light"]:is(
+  [data-color="cyberspace"],
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) .btn-social-red {
+  color: var(--red-dim);
+}
+
+html[data-theme="light"]:is(
+  [data-color="cyberspace"],
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) .btn-social-red:hover {
+  color: var(--red);
+}
+
 .footer-meta {
   display: flex;
   flex-wrap: wrap;
@@ -12169,6 +12317,14 @@ min-height: 0;
   border-color: var(--red-bright);
 }
 
+#editHistoryOverlay .cyber-toggle-compact:has(input:checked) .cyber-toggle-track {
+  background: var(--red-bright-glow);
+  border-color: var(--red-bright);
+  box-shadow:
+    inset 0 0 8px var(--bg-shadow),
+    0 0 12px var(--shadow-red-bright-glow);
+}
+
 .edit-history-body {
   display: flex;
   align-items: stretch;
@@ -13559,6 +13715,26 @@ span.witness-vote.is-voted::before {
 
 .proposal-action span.proposal-vote.is-voted {
   cursor: default;
+}
+
+/* Light chips. The voted disk uses the solid theme color and the same ink as Publish. */
+html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) :is(.witness-vote.is-voted, .proposal-vote.is-voted) .dao-vote-check circle {
+  fill: #ffe14a;
+}
+
+html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) :is(.witness-vote.is-voted, .proposal-vote.is-voted) .dao-vote-check path {
+  stroke: #111111;
+}
+
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) :is(.witness-vote.is-voted, .proposal-vote.is-voted) .dao-vote-check path {
+  stroke: var(--on-accent);
 }
 
 .proposal-top {
