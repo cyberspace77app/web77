@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-XGaa5BE9P6Z6N3WDjdTFuQxkTt0xCLAc8TZVEzKggeA='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-rGzrnBsfTD2neAn+/obYQl4yrK/OMG4pUYh8ygxCyPk='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -357,6 +357,8 @@
           var mark = shades(fitAccent(ACCENT.red, false));
           setPaint("--brand-hover", mark.redBright);
           setPaint("--brand-hover-mid", mark.red);
+          // Same gold as the wordmark. Dim and hot stay the ink shades: a gold hot step is too pale on this page.
+          setPaint("--yellow", "#8a6d00");
           return;
         }
         var fitted = hex;
@@ -505,7 +507,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.56">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.61">
 </head>
 <body>
   <div class="scanlines"></div>

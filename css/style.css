@@ -1409,7 +1409,7 @@ html[data-theme="light"][data-color="yellow"] {
   --slider-glow: rgb(from var(--red) r g b / var(--alpha-glow));
 }
 
-/* --yellow on these two pages is the black ink. Chips, the node pill, panel hovers, and an on cyber toggle keep the dark Cyberspace yellow. */
+/* Chips, the node pill, panel hovers, and an on cyber toggle keep the dark Cyberspace yellow. */
 html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) :is(
   .feed-nav a.is-active,
   .profile-posts-slot.is-active,
@@ -1445,6 +1445,58 @@ html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) :i
   .cyber-toggle:has(input:checked)
 ) {
   background: #ffe14a;
+}
+
+/* Light Yellow --yellow is the brand gold. Text on these bright fills stays black. */
+html[data-theme="light"][data-color="yellow"] :is(
+  .feed-nav a.is-active,
+  .profile-posts-slot.is-active,
+  .profile-qr-nav button.is-active,
+  .dialog-method button.is-active,
+  .node-menu:not(.node-menu-in-menu) .status-pill,
+  .node-option:hover,
+  .node-option:focus-visible,
+  .logo-dropdown-link:hover,
+  .logo-dropdown-link:focus-visible,
+  .session-account-link:hover,
+  .session-account-link:focus-visible,
+  .session-notif:hover,
+  .session-notif:focus-within,
+  .vote-voter:hover,
+  .vote-voter:focus-visible,
+  .comment-sort-item:hover,
+  .comment-sort-item:focus-visible,
+  .profile-more-item:hover,
+  .profile-more-item:focus-visible,
+  .content-more-item:hover,
+  .content-more-item:focus-visible,
+  .wallet-more-item:hover,
+  .wallet-more-item:focus-visible,
+  .dao-more-item:hover,
+  .dao-more-item:focus-visible,
+  .publish-dest-option:hover,
+  .publish-dest-option.is-selected,
+  .publish-md-item:hover,
+  .publish-md-item:focus-visible,
+  .location-suggestion:hover,
+  .location-suggestion.is-active,
+  .cyber-toggle:has(input:checked)
+) {
+  color: #111111;
+}
+
+html[data-theme="light"][data-color="yellow"] :is(
+  .profile-posts-slot.is-active .profile-posts-link,
+  .vote-voter:is(:hover, :focus-visible) .vote-voter-payout:not(.is-pending),
+  .session-notif:is(:hover, :focus-within) .session-notif-msg,
+  .cyber-toggle:has(input:checked) .cyber-toggle-title
+) {
+  color: #111111;
+}
+
+/* The edit-history switch has no yellow fill. Its label keeps --yellow. */
+#editHistoryOverlay .cyber-toggle-compact:has(input:checked) .cyber-toggle-title {
+  color: var(--yellow);
 }
 
 /* Light Yellow turns --red-bright gold. The node dot keeps the Light Cyberspace red, and the same blink. */
@@ -4517,6 +4569,11 @@ a.tag:hover {
   font-family: var(--font-mono);
   color: var(--red-bright);
   margin: 0.35rem 0 0.75rem;
+}
+
+/* Light Yellow's bright step is pale gold. The @name stays body text. */
+html[data-theme="light"][data-color="yellow"] .profile-handle {
+  color: var(--gray);
 }
 
 .profile-handle a,
@@ -9220,6 +9277,16 @@ html[data-theme="light"] .footer {
   text-shadow: 0 0 10px var(--shadow-yellow-glow);
 }
 
+/* Light Yellow's red and yellow social colors wash out. About and the footer use gray. */
+html[data-theme="light"][data-color="yellow"] :is(.footer, .about) .btn-social {
+  color: var(--gray);
+}
+
+html[data-theme="light"][data-color="yellow"] :is(.footer, .about) .btn-social:hover {
+  color: var(--yellow);
+  text-shadow: 0 0 10px var(--shadow-yellow-glow);
+}
+
 .footer-meta {
   display: flex;
   flex-wrap: wrap;
@@ -9278,6 +9345,27 @@ html[data-theme="light"] .footer {
 .scroll-top:hover {
   color: var(--red-bright);
   filter: drop-shadow(0 0 6px var(--shadow-red-bright)) drop-shadow(0 0 16px var(--shadow-red));
+}
+
+/* Growing the glow out of filter:none starts at black. That stain shows on a light page.
+   The tight shadow is the solid hover color, as on the dark page. The wide one stays half ink. */
+html[data-theme="light"] .scroll-top:not(:hover) {
+  filter: drop-shadow(0 0 0 rgb(from var(--red-bright) r g b / 0)) drop-shadow(0 0 0 rgb(from var(--red) r g b / 0));
+}
+
+html[data-theme="light"] .scroll-top:hover {
+  color: var(--red-bright);
+  filter: drop-shadow(0 0 6px rgb(from var(--red-bright) r g b / 1)) drop-shadow(0 0 16px var(--shadow-red));
+}
+
+/* Light Yellow's bright step is pale gold. Hover uses the wordmark red, as dark yellow turns red. */
+html[data-theme="light"][data-color="yellow"] .scroll-top:not(:hover) {
+  filter: drop-shadow(0 0 0 rgb(from var(--brand-hover) r g b / 0)) drop-shadow(0 0 0 rgb(from var(--brand-hover-mid) r g b / 0));
+}
+
+html[data-theme="light"][data-color="yellow"] .scroll-top:hover {
+  color: var(--brand-hover);
+  filter: drop-shadow(0 0 6px rgb(from var(--brand-hover) r g b / 1)) drop-shadow(0 0 16px var(--shadow-brand-mid));
 }
 
 .scroll-top:focus-visible {
