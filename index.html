@@ -3,17 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-rGzrnBsfTD2neAn+/obYQl4yrK/OMG4pUYh8ygxCyPk='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-vf8l5RzRp6S/zNXyscXpyTnW057kJio4brU6Fcb/F14='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
      * --font-size and the :root palette in css/style.css are the defaults.
      * Dark Cyberspace leaves that palette in place.
      * cs77_font_size, cs77_theme, and cs77_color are saved in this browser for every account.
-     * Other color themes set --yellow and --red to one accent. Cyberspace keeps both.
-     * The hex, the wordmark, and the 77 use --brand, --brand-text, and --brand-77.
-     * Each points at yellow, red, or red-bright, or at a custom color when that token would not read.
-     * Text on a filled accent is the dark or light ink with the higher contrast.
+     * Other themes are fixed rows in css/style.css. This script sets data-theme and data-color.
      */
     (function () {
       "use strict";
@@ -70,8 +67,6 @@
 
       var THEME_KEY = "cs77_theme";
       var COLOR_KEY = "cs77_color";
-      var DARK_PAGE = "#070707";
-      var LIGHT_PAGE = "#f7f7f7";
       var ACCENT = {
         yellow: "#ffe14a",
         red: "#e31337",
@@ -94,39 +89,15 @@
         { id: "bw", name: "Black & White", swatch: "linear-gradient(135deg, #000000 50%, #ffffff 50%)", ink: "#ffffff" }
       ];
       var THEMES = [
-        { id: "dark", name: "Dark", swatch: DARK_PAGE, ink: "#f7f7f7" },
-        { id: "light", name: "Light", swatch: LIGHT_PAGE, ink: DARK_PAGE }
+        { id: "dark", name: "Dark", swatch: "#070707", ink: "#f7f7f7" },
+        { id: "light", name: "Light", swatch: "#f7f7f7", ink: "#070707" }
       ];
-      // Gray text is light gray on the dark page and dark gray on the light page.
-      // Black & White is black on a white page, and white on the dark page.
-      var MONO = {
-        gray: {
-          dark: { accent: "#e6e6e6", text: "#d3d3d3", dim: "#a3a3a3", muted: "#b0b0b0" },
-          light: { accent: "#070707", text: "#111111", dim: "#5a5a5a", muted: "#5a5a5a", bg: LIGHT_PAGE, hint: "#ffffff" }
-        },
-        bw: {
-          dark: { accent: "#ffffff", text: "#ffffff", dim: "#c0c0c0", muted: "#c8c8c8", bg: "#000000" },
-          light: { accent: "#070707", text: "#070707", dim: "#4a4a4a", muted: "#4a4a4a", bg: "#ffffff", hint: "#ffffff" }
-        }
-      };
       var COLOR_IDS = {};
       var i;
       for (i = 0; i < COLORS.length; i++) {
         if (!COLORS[i].swatch) COLORS[i].swatch = ACCENT[COLORS[i].id];
         COLOR_IDS[COLORS[i].id] = COLORS[i];
       }
-
-      var PAINT = [
-        "--bg", "--bg-hint", "--bg-veil", "--bg-shadow", "--bg-faint", "--bg-avatar", "--border", "--border-hot",
-        "--gray", "--gray-dim", "--text-muted", "--gray-arc", "--gray-choice", "--gray-result",
-        "--gray-line", "--gray-light", "--gray-blue",
-        "--yellow", "--yellow-dim", "--yellow-hot", "--on-yellow",
-        "--red", "--red-deep", "--red-bright", "--red-dim", "--dark-red", "--red-faint", "--red-soft", "--red-glow",
-        "--yellow-faint", "--yellow-glow", "--brand", "--brand-text", "--brand-text-glow", "--brand-hover", "--brand-hover-mid", "--brand-hover-glow", "--brand-77", "--brand-77-glow",
-        "--on-accent", "--on-mark", "--pin-hole", "--on-publish"
-      ];
-      var LIGHT_BG = hexToRgb(LIGHT_PAGE);
-      var DARK_BG = hexToRgb(DARK_PAGE);
 
       function themeOf(raw) {
         return raw === "light" ? "light" : "dark";
@@ -135,295 +106,6 @@
       function colorOf(raw) {
         if (raw === "matrix") raw = "green";
         return raw && COLOR_IDS[raw] ? raw : "cyberspace";
-      }
-
-      function clamp(n, a, b) {
-        return n < a ? a : n > b ? b : n;
-      }
-
-      function hexToRgb(hex) {
-        var h = hex.charAt(0) === "#" ? hex.slice(1) : hex;
-        return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-      }
-
-      function channel(n) {
-        var v = Math.round(clamp(n, 0, 255));
-        var s = v.toString(16);
-        return s.length < 2 ? "0" + s : s;
-      }
-
-      function rgbToHex(rgb) {
-        return "#" + channel(rgb[0]) + channel(rgb[1]) + channel(rgb[2]);
-      }
-
-      function lum(rgb) {
-        function f(c) {
-          c = c / 255;
-          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-        }
-        return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
-      }
-
-      function contrast(a, b) {
-        var L1 = lum(a);
-        var L2 = lum(b);
-        var hi = L1 > L2 ? L1 : L2;
-        var lo = L1 > L2 ? L2 : L1;
-        return (hi + 0.05) / (lo + 0.05);
-      }
-
-      function rgbToHsl(r, g, b) {
-        r /= 255;
-        g /= 255;
-        b /= 255;
-        var max = Math.max(r, g, b);
-        var min = Math.min(r, g, b);
-        var h = 0;
-        var s = 0;
-        var l = (max + min) / 2;
-        if (max !== min) {
-          var d = max - min;
-          s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-          if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
-          else if (max === g) h = (b - r) / d + 2;
-          else h = (r - g) / d + 4;
-          h /= 6;
-        }
-        return [h, s, l];
-      }
-
-      function hue(p, q, t) {
-        if (t < 0) t += 1;
-        if (t > 1) t -= 1;
-        if (t < 1 / 6) return p + (q - p) * 6 * t;
-        if (t < 1 / 2) return q;
-        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-        return p;
-      }
-
-      function hslToRgb(h, s, l) {
-        var r;
-        var g;
-        var b;
-        if (s === 0) {
-          r = g = b = l;
-        } else {
-          var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-          var p = 2 * l - q;
-          r = hue(p, q, h + 1 / 3);
-          g = hue(p, q, h);
-          b = hue(p, q, h - 1 / 3);
-        }
-        return [r * 255, g * 255, b * 255];
-      }
-
-      function mix(a, b, t) {
-        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-      }
-
-      function fitAccent(hex, dark) {
-        var rgb = hexToRgb(hex);
-        var bg = dark ? DARK_BG : LIGHT_BG;
-        if (contrast(rgb, bg) >= 4.5) return hex;
-        var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
-        var step = dark ? 0.02 : -0.02;
-        var l = hsl[2];
-        var guard = 0;
-        var best = rgb;
-        while (guard < 40) {
-          l = clamp(l + step, 0.08, 0.96);
-          best = hslToRgb(hsl[0], hsl[1], l);
-          if (contrast(best, bg) >= 4.5) break;
-          guard += 1;
-          if ((dark && l >= 0.96) || (!dark && l <= 0.08)) break;
-        }
-        return rgbToHex(best);
-      }
-
-      function liftLightness(hex, delta) {
-        var rgb = hexToRgb(hex);
-        var hsl = rgbToHsl(rgb[0], rgb[1], rgb[2]);
-        return rgbToHex(hslToRgb(hsl[0], hsl[1], clamp(hsl[2] + delta, 0.08, 0.96)));
-      }
-
-      function worstContrast(inkHex, rgbs) {
-        var ink = hexToRgb(inkHex);
-        var n = 99;
-        var i;
-        var c;
-        for (i = 0; i < rgbs.length; i++) {
-          c = contrast(ink, rgbs[i]);
-          if (c < n) n = c;
-        }
-        return n;
-      }
-
-      // Darker ink wins a tie. Publish compares black and white. Other fills use the warm pair.
-      function readableInk(darkHex, lightHex, rgbs) {
-        return worstContrast(darkHex, rgbs) >= worstContrast(lightHex, rgbs) ? darkHex : lightHex;
-      }
-
-      function publishInk(red, redDeep, redBright) {
-        return readableInk("#070707", "#ffffff", [hexToRgb(red), hexToRgb(redDeep), hexToRgb(redBright)]);
-      }
-
-      function shades(hex) {
-        var base = hexToRgb(hex);
-        var black = [0, 0, 0];
-        var white = [255, 255, 255];
-        var deep = mix(base, black, 0.2);
-        var bright = mix(base, white, 0.22);
-        return {
-          yellow: hex,
-          yellowDim: rgbToHex(mix(base, black, 0.38)),
-          yellowHot: rgbToHex(mix(base, white, 0.55)),
-          red: hex,
-          redDeep: rgbToHex(deep),
-          redBright: rgbToHex(bright),
-          redDim: rgbToHex(mix(base, black, 0.5)),
-          darkRed: rgbToHex(mix(base, black, 0.72)),
-          borderDark: rgbToHex(mix(base, DARK_BG, 0.84)),
-          borderLight: rgbToHex(mix(base, white, 0.78)),
-          avatarDark: rgbToHex(mix(base, DARK_BG, 0.9)),
-          ink: readableInk("#140f04", "#f4f4f4", [deep, base, bright]),
-          mark: readableInk("#070707", "#f7f7f7", [base])
-        };
-      }
-
-      function setPaint(name, value) {
-        document.documentElement.style.setProperty(name, value);
-      }
-
-      function clearPaint() {
-        var style = document.documentElement.style;
-        var n;
-        for (n = 0; n < PAINT.length; n++) style.removeProperty(PAINT[n]);
-        style.removeProperty("color-scheme");
-      }
-
-      function paintYellow(pack) {
-        setPaint("--yellow", pack.yellow);
-        setPaint("--yellow-dim", pack.yellowDim);
-        setPaint("--yellow-hot", pack.yellowHot);
-        setPaint("--on-yellow", pack.ink);
-      }
-
-      function paintRed(pack) {
-        setPaint("--red", pack.red);
-        setPaint("--red-deep", pack.redDeep);
-        setPaint("--red-bright", pack.redBright);
-        setPaint("--red-dim", pack.redDim);
-        setPaint("--dark-red", pack.darkRed);
-      }
-
-      function applyShades(pack, dark) {
-        paintYellow(pack);
-        paintRed(pack);
-        setPaint("--border", dark ? pack.borderDark : pack.borderLight);
-        setPaint("--bg-avatar", dark ? pack.avatarDark : "transparent");
-        setPaint("--on-accent", pack.ink);
-        setPaint("--on-mark", pack.mark);
-        setPaint("--pin-hole", pack.mark);
-        setPaint("--on-publish", dark ? publishInk(pack.red, pack.redDeep, pack.redBright) : pack.ink);
-      }
-
-      function paintLightSurfaces() {
-        setPaint("--bg", LIGHT_PAGE);
-        setPaint("--bg-hint", "#ffffff");
-        setPaint("--bg-veil", "rgb(from " + LIGHT_PAGE + " r g b / 0.92)");
-        // Half of 0.45. Light shadow ink is half the dark page.
-        setPaint("--bg-shadow", "rgb(0 0 0 / 0.225)");
-        setPaint("--bg-faint", "rgb(0 0 0 / 0.05)");
-        setPaint("--gray", "#111111");
-        setPaint("--gray-dim", "#5e5e5e");
-        setPaint("--text-muted", "#5c5c66");
-        setPaint("--gray-arc", "#5a5a5a");
-        setPaint("--gray-choice", "#ececec");
-        setPaint("--gray-result", "#d6d6d6");
-        setPaint("--gray-line", "#d2d2d2");
-        setPaint("--gray-light", "#2a2a2a");
-        setPaint("--gray-blue", "#5c5c66");
-        setPaint("--brand-text-glow", "none");
-      }
-
-      function paintAccent(hex, dark) {
-        if (!dark && hex === ACCENT.yellow) {
-          paintCyberspaceLight(ACCENT.yellow);
-          setPaint("--red-bright", "#ffe872");
-          setPaint("--brand", "#8a6d00");
-          setPaint("--brand-text", "#8a6d00");
-          setPaint("--brand-77", "#8a6d00");
-          setPaint("--brand-77-glow", "rgb(from #8a6d00 r g b / var(--alpha-glow))");
-          var mark = shades(fitAccent(ACCENT.red, false));
-          setPaint("--brand-hover", mark.redBright);
-          setPaint("--brand-hover-mid", mark.red);
-          // Same gold as the wordmark. Dim and hot stay the ink shades: a gold hot step is too pale on this page.
-          setPaint("--yellow", "#8a6d00");
-          return;
-        }
-        var fitted = hex;
-        if (dark && hex === ACCENT.red) fitted = "#ef4444";
-        else if (hex !== ACCENT.yellow) {
-          fitted = fitAccent(hex, dark);
-          if (dark && hex === ACCENT.purple) fitted = liftLightness(fitted, 0.06);
-        }
-        applyShades(shades(fitted), dark);
-        if (hex === ACCENT.yellow) setPaint("--red-bright", "#fae007");
-        if (dark && hex === ACCENT.red) setPaint("--red-bright", "#ff2a4d");
-        if (dark && hex === ACCENT.purple) {
-          var lilac = shades("#bb86fc");
-          paintYellow(lilac);
-          setPaint("--on-mark", lilac.mark);
-        }
-      }
-
-      function paintCyberspaceLight(redHex) {
-        var accent = shades("#111111");
-        var red = shades(redHex || fitAccent(ACCENT.red, false));
-        paintYellow(accent);
-        setPaint("--on-mark", accent.mark);
-        paintRed(red);
-        setPaint("--brand", "#555555");
-        setPaint("--brand-text", "#555555");
-        setPaint("--brand-hover-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
-        setPaint("--border", "#fae007");
-        setPaint("--border-hot", "#fae007");
-        setPaint("--red-faint", "rgb(from #fae007 r g b / var(--alpha-faint))");
-        setPaint("--red-soft", "rgb(from #fae007 r g b / var(--alpha-soft))");
-        setPaint("--red-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
-        setPaint("--yellow-faint", "rgb(from #fae007 r g b / var(--alpha-faint))");
-        setPaint("--yellow-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
-        setPaint("--bg-avatar", "transparent");
-        setPaint("--on-accent", red.ink);
-        setPaint("--pin-hole", red.mark);
-        setPaint("--on-publish", red.ink);
-      }
-
-      function paintLightBrand() {
-        var red = shades(fitAccent(ACCENT.red, false));
-        setPaint("--brand", "var(--yellow)");
-        setPaint("--brand-text", "var(--yellow)");
-        setPaint("--brand-77", "var(--yellow)");
-        setPaint("--brand-77-glow", "var(--yellow-glow)");
-        setPaint("--brand-text-glow", "none");
-        setPaint("--brand-hover", red.redBright);
-        setPaint("--brand-hover-mid", red.red);
-        setPaint("--brand-hover-glow", "rgb(from #fae007 r g b / var(--alpha-glow))");
-      }
-
-      function paintMono(mode, id) {
-        var row = MONO[id][mode];
-        var dark = mode === "dark";
-        applyShades(shades(row.accent), dark);
-        setPaint("--gray", row.text);
-        setPaint("--gray-dim", row.dim);
-        setPaint("--text-muted", row.muted);
-        if (row.bg) {
-          setPaint("--bg", row.bg);
-          setPaint("--bg-veil", "rgb(from " + row.bg + " r g b / 0.92)");
-        }
-        if (row.hint) setPaint("--bg-hint", row.hint);
-        if (!dark) paintLightBrand();
       }
 
       function readTheme() {
@@ -441,23 +123,14 @@
         theme = themeOf(theme);
         color = colorOf(color);
         var root = document.documentElement;
-        // Dark Cyberspace is the :root palette. Do not write attributes or paint until another theme has.
+        // Dark Cyberspace is the :root palette. Every other theme is a row in css/style.css.
         if (theme === "dark" && color === "cyberspace") {
-          if (root.hasAttribute("data-theme") || root.hasAttribute("data-color")) {
-            clearPaint();
-            root.removeAttribute("data-theme");
-            root.removeAttribute("data-color");
-          }
+          root.removeAttribute("data-theme");
+          root.removeAttribute("data-color");
           return { theme: theme, color: color };
         }
-        clearPaint();
         root.setAttribute("data-theme", theme);
         root.setAttribute("data-color", color);
-        if (theme === "light") root.style.setProperty("color-scheme", "light");
-        if (theme === "light") paintLightSurfaces();
-        if (MONO[color]) paintMono(theme, color);
-        else if (color === "cyberspace") paintCyberspaceLight();
-        else paintAccent(ACCENT[color], theme === "dark");
         return { theme: theme, color: color };
       }
 
@@ -507,7 +180,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.82">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.83">
 </head>
 <body>
   <div class="scanlines"></div>

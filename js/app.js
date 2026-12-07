@@ -39369,8 +39369,9 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   // Root type size and the color theme. The index.html head script owns
-  // --font-size, the palette overrides, and the cs77_font_size, cs77_theme,
-  // and cs77_color keys. Those keys are for this browser, not one account.
+  // --font-size, data-theme, data-color, and the cs77_font_size, cs77_theme,
+  // and cs77_color keys. The palette rows live in css/style.css.
+  // Those keys are for this browser, not one account.
   function settingsAppearanceHtml() {
     const api = window.cs77FontSize;
     const themeApi = window.cs77Theme;

@@ -1,5 +1,6 @@
 /* ─── Cyber Space 77 ─── */
-/* Dark Cyberspace is this palette. index.html's head script overrides it for Light and for each color theme. */
+/* Dark Cyberspace is this palette. Other themes are the fixed rows below.
+   The head script only sets data-theme and data-color. */
 :root {
   color-scheme: dark;
   --alpha-faint: 0.1;
@@ -115,8 +116,30 @@
   --measure: 44rem;
 }
 
-/* Same blur as the dark page. Half the ink, so glows and lifts sit quieter on a light surface. */
+/* Same blur as the dark page. Half the ink, so glows and lifts sit quieter on a light surface.
+   Shared light page. A color row below replaces the accent and, for Black & White, the page. */
 html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f7f7;
+  --bg-hint: #ffffff;
+  --bg-veil: rgb(from var(--bg) r g b / 0.92);
+  --bg-shadow: rgb(0 0 0 / 0.225);
+  --bg-faint: rgb(0 0 0 / 0.05);
+  --bg-avatar: transparent;
+  --gray: #111111;
+  --gray-dim: #5e5e5e;
+  --text-muted: #5c5c66;
+  --gray-arc: #5a5a5a;
+  --gray-choice: #ececec;
+  --gray-result: #d6d6d6;
+  --gray-line: #d2d2d2;
+  --gray-light: #2a2a2a;
+  --gray-blue: #5c5c66;
+  --brand-text-glow: none;
+  --on-publish: var(--on-accent);
+  /* Gold chip. Colored light themes point this at their accent. */
+  --chip: #ffe14a;
+  --chip-ink: #111111;
   --shadow-red-glow: color-mix(in srgb, var(--red-glow) 50%, transparent);
   --shadow-yellow-glow: color-mix(in srgb, var(--yellow-glow) 50%, transparent);
   --shadow-red-bright-glow: color-mix(in srgb, var(--red-bright-glow) 50%, transparent);
@@ -527,7 +550,7 @@ html[data-theme="light"] .brand-words::before {
   right: 0;
   height: 0.36em;
   bottom: -0.1em;
-  background: #ffe14a;
+  background: var(--chip);
   pointer-events: none;
 }
 
@@ -548,8 +571,8 @@ html[data-color]:not([data-color="cyberspace"]) {
   --brand-77-glow: var(--yellow-glow);
 }
 
-/* Yellow keeps the 77 on the bright step. Light and dark both do. */
-html[data-theme][data-color="yellow"] {
+/* Dark Yellow keeps the 77 on the bright step. Light Yellow follows the brand gold. */
+html[data-theme="dark"][data-color="yellow"] {
   --brand-77: var(--red-bright);
   --brand-77-glow: var(--red-bright-glow);
 }
@@ -629,6 +652,363 @@ html[data-theme="light"][data-color="bw"] .brand-77 path,
 html[data-theme="light"][data-color="yellow"] .brand-77 path {
   fill-opacity: 1;
   stroke-opacity: 1;
+}
+
+/* Finished accent solids. Washes follow the solids. One accent points --yellow at --red.
+   Brand aliases stay on :root unless that color would not read. */
+html[data-theme="dark"][data-color="yellow"] {
+  --red: #ffe14a;
+  --yellow: var(--red);
+  --yellow-dim: #9e8c2e;
+  --yellow-hot: #fff2ae;
+  --red-deep: #ccb43b;
+  --red-bright: #fae007;
+  --red-dim: #807125;
+  --dark-red: #473f15;
+  --border: #2f2a12;
+  --bg-avatar: #201d0e;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+html[data-theme="dark"][data-color="red"] {
+  --red: #ef4444;
+  --yellow: var(--red);
+  --yellow-dim: #942a2a;
+  --yellow-hot: #f8abab;
+  --red-deep: #bf3636;
+  --red-bright: #ff2a4d;
+  --red-dim: #782222;
+  --dark-red: #431313;
+  --border: #2c1111;
+  --bg-avatar: #1e0d0d;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+html[data-theme="dark"][data-color="blue"] {
+  --red: #5ac8ff;
+  --yellow: var(--red);
+  --yellow-dim: #387c9e;
+  --yellow-hot: #b5e6ff;
+  --red-deep: #48a0cc;
+  --red-bright: #7ed4ff;
+  --red-dim: #2d6480;
+  --dark-red: #193847;
+  --border: #14262f;
+  --bg-avatar: #0f1a20;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+html[data-theme="dark"][data-color="magenta"] {
+  --red: #ff2bd6;
+  --yellow: var(--red);
+  --yellow-dim: #9e1b85;
+  --yellow-hot: #ffa0ed;
+  --red-deep: #cc22ab;
+  --red-bright: #ff5adf;
+  --red-dim: #80166b;
+  --dark-red: #470c3c;
+  --border: #2f0d28;
+  --bg-avatar: #200b1c;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+html[data-theme="dark"][data-color="purple"] {
+  --red: #9f79d4;
+  --red-deep: #7f61aa;
+  --red-bright: #b496dd;
+  --red-dim: #503d6a;
+  --dark-red: #2d223b;
+  --yellow: #bb86fc;
+  --yellow-dim: #74539c;
+  --yellow-hot: #e0c9fe;
+  --border: #1f1928;
+  --bg-avatar: #16121c;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+html[data-theme="dark"][data-color="orange"] {
+  --red: #ff4d00;
+  --yellow: var(--red);
+  --yellow-dim: #9e3000;
+  --yellow-hot: #ffaf8c;
+  --red-deep: #cc3e00;
+  --red-bright: #ff7438;
+  --red-dim: #802700;
+  --dark-red: #471600;
+  --border: #2f1206;
+  --bg-avatar: #200e06;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+html[data-theme="dark"][data-color="green"] {
+  --red: #00ff41;
+  --yellow: var(--red);
+  --yellow-dim: #009e28;
+  --yellow-hot: #8cffaa;
+  --red-deep: #00cc34;
+  --red-bright: #38ff6b;
+  --red-dim: #008021;
+  --dark-red: #004712;
+  --border: #062f10;
+  --bg-avatar: #06200d;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+html[data-theme="dark"][data-color="gray"] {
+  --red: #e6e6e6;
+  --yellow: var(--red);
+  --yellow-dim: #8f8f8f;
+  --yellow-hot: #f4f4f4;
+  --red-deep: #b8b8b8;
+  --red-bright: #ececec;
+  --red-dim: #737373;
+  --dark-red: #404040;
+  --border: #2b2b2b;
+  --bg-avatar: #1d1d1d;
+  --gray: #d3d3d3;
+  --gray-dim: #a3a3a3;
+  --text-muted: #b0b0b0;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+html[data-theme="dark"][data-color="bw"] {
+  --bg: #000000;
+  --bg-veil: rgb(from var(--bg) r g b / 0.92);
+  --red: #ffffff;
+  --yellow: var(--red);
+  --yellow-hot: var(--red);
+  --red-bright: var(--red);
+  --yellow-dim: #9e9e9e;
+  --red-deep: #cccccc;
+  --red-dim: #808080;
+  --dark-red: #474747;
+  --border: #2f2f2f;
+  --bg-avatar: #202020;
+  --gray: #ffffff;
+  --gray-dim: #c0c0c0;
+  --text-muted: #c8c8c8;
+  --on-accent: #140f04;
+  --on-yellow: var(--on-accent);
+  --on-mark: #070707;
+  --pin-hole: var(--on-mark);
+  --on-publish: var(--on-mark);
+}
+
+/* Light Cyberspace and Light Yellow keep the gold border. The accent itself is not that gold. */
+html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) {
+  --border: #fae007;
+  --border-hot: var(--border);
+  --red-faint: rgb(from var(--border) r g b / var(--alpha-faint));
+  --red-soft: rgb(from var(--border) r g b / var(--alpha-soft));
+  --red-glow: rgb(from var(--border) r g b / var(--alpha-glow));
+  --yellow-faint: var(--red-faint);
+  --yellow-glow: var(--red-glow);
+}
+
+html[data-theme="light"][data-color="cyberspace"] {
+  --yellow: #111111;
+  --yellow-dim: #0b0b0b;
+  --yellow-hot: #949494;
+  --red: #da1235;
+  --red-deep: #ae0e2a;
+  --red-bright: #e24661;
+  --red-dim: #6d091b;
+  --dark-red: #3d050f;
+  --brand: #555555;
+  --brand-text: var(--brand);
+  --on-accent: #f4f4f4;
+  --on-yellow: var(--on-accent);
+  --on-mark: #f7f7f7;
+  --pin-hole: var(--on-mark);
+}
+
+html[data-theme="light"][data-color="yellow"] {
+  --yellow: #8a6d00;
+  --yellow-dim: #0b0b0b;
+  --yellow-hot: #949494;
+  --red: #ffe14a;
+  --red-deep: #ccb43b;
+  --red-bright: #ffe872;
+  --red-dim: #807125;
+  --dark-red: #473f15;
+  --on-accent: #140f04;
+  --on-yellow: #f4f4f4;
+  --on-mark: #f7f7f7;
+  --pin-hole: #070707;
+  --brand-hover: #e24661;
+  --brand-hover-mid: #da1235;
+  --brand-77-glow: rgb(from var(--yellow) r g b / var(--alpha-glow));
+}
+
+html[data-theme="light"]:is(
+  [data-color="red"],
+  [data-color="blue"],
+  [data-color="magenta"],
+  [data-color="purple"],
+  [data-color="orange"],
+  [data-color="green"]
+) {
+  --chip: var(--red);
+  --chip-ink: var(--on-accent);
+}
+
+html[data-theme="light"][data-color="red"] {
+  --red: #da1235;
+  --yellow: var(--red);
+  --yellow-dim: #870b21;
+  --yellow-hot: #ee94a4;
+  --red-deep: #ae0e2a;
+  --red-bright: #e24661;
+  --red-dim: #6d091b;
+  --dark-red: #3d050f;
+  --border: #f7cbd3;
+  --on-accent: #f4f4f4;
+  --on-yellow: var(--on-accent);
+  --on-mark: #f7f7f7;
+  --pin-hole: var(--on-mark);
+}
+
+html[data-theme="light"][data-color="blue"] {
+  --red: #0072ac;
+  --yellow: var(--red);
+  --yellow-dim: #00476b;
+  --yellow-hot: #8cc0da;
+  --red-deep: #005b8a;
+  --red-bright: #3891be;
+  --red-dim: #003956;
+  --dark-red: #002030;
+  --border: #c7e0ed;
+  --on-accent: #f4f4f4;
+  --on-yellow: var(--on-accent);
+  --on-mark: #f7f7f7;
+  --pin-hole: var(--on-mark);
+}
+
+html[data-theme="light"][data-color="magenta"] {
+  --red: #ce00a6;
+  --yellow: var(--red);
+  --yellow-dim: #800067;
+  --yellow-hot: #e98cd7;
+  --red-deep: #a50085;
+  --red-bright: #d938ba;
+  --red-dim: #670053;
+  --dark-red: #3a002e;
+  --border: #f4c7eb;
+  --on-accent: #f4f4f4;
+  --on-yellow: var(--on-accent);
+  --on-mark: #f7f7f7;
+  --pin-hole: var(--on-mark);
+}
+
+html[data-theme="light"][data-color="purple"] {
+  --red: #7d4bc6;
+  --yellow: var(--red);
+  --yellow-dim: #4e2f7b;
+  --yellow-hot: #c5aee5;
+  --red-deep: #643c9e;
+  --red-bright: #9a73d3;
+  --red-dim: #3f2663;
+  --dark-red: #231537;
+  --border: #e2d7f2;
+  --on-accent: #f4f4f4;
+  --on-yellow: var(--on-accent);
+  --on-mark: #f7f7f7;
+  --pin-hole: var(--on-mark);
+}
+
+html[data-theme="light"][data-color="orange"] {
+  --red: #cc3e00;
+  --yellow: var(--red);
+  --yellow-dim: #7e2600;
+  --yellow-hot: #e8a88c;
+  --red-deep: #a33200;
+  --red-bright: #d76838;
+  --red-dim: #661f00;
+  --dark-red: #391100;
+  --border: #f4d5c7;
+  --on-accent: #f4f4f4;
+  --on-yellow: var(--on-accent);
+  --on-mark: #f7f7f7;
+  --pin-hole: var(--on-mark);
+}
+
+html[data-theme="light"][data-color="green"] {
+  --red: #008522;
+  --yellow: var(--red);
+  --yellow-dim: #005215;
+  --yellow-hot: #8cc89c;
+  --red-deep: #006a1b;
+  --red-bright: #38a053;
+  --red-dim: #004311;
+  --dark-red: #00250a;
+  --border: #c7e4ce;
+  --on-accent: #f4f4f4;
+  --on-yellow: var(--on-accent);
+  --on-mark: #f7f7f7;
+  --pin-hole: var(--on-mark);
+}
+
+html[data-theme="light"]:is([data-color="gray"], [data-color="bw"]) {
+  --red: #070707;
+  --yellow: var(--red);
+  --yellow-dim: #040404;
+  --yellow-hot: #8f8f8f;
+  --red-deep: #060606;
+  --red-bright: #3e3e3e;
+  --red-dim: #040404;
+  --dark-red: #020202;
+  --border: #c8c8c8;
+  --on-accent: #f4f4f4;
+  --on-yellow: var(--on-accent);
+  --on-mark: #f7f7f7;
+  --pin-hole: var(--on-mark);
+  --brand-hover: #e24661;
+  --brand-hover-mid: #da1235;
+  --brand-hover-glow: rgb(from #fae007 r g b / var(--alpha-glow));
+}
+
+html[data-theme="light"][data-color="gray"] {
+  --gray-dim: #5a5a5a;
+  --text-muted: #5a5a5a;
+}
+
+html[data-theme="light"][data-color="bw"] {
+  --bg: #ffffff;
+  --gray: #070707;
+  --gray-dim: #4a4a4a;
+  --text-muted: #4a4a4a;
 }
 
 .header-right {
@@ -1416,12 +1796,12 @@ html.has-mouse .session-account.is-dismissed:focus-within .session-account-menu 
 
 /* Light Cyberspace keeps red into yellow. --yellow on that page is the black ink. */
 html[data-theme="light"][data-color="cyberspace"] {
-  --slider-to: #ffe14a;
-  --slider-thumb: #ffe14a;
-  --slider-thumb-glow: rgb(from #ffe14a r g b / var(--alpha-glow));
-  --slider-rest: color-mix(in srgb, #ffe14a 28%, var(--bg));
+  --slider-to: var(--chip);
+  --slider-thumb: var(--chip);
+  --slider-thumb-glow: rgb(from var(--chip) r g b / var(--alpha-glow));
+  --slider-rest: color-mix(in srgb, var(--chip) 28%, var(--bg));
   --slider-glow: rgb(from var(--red) r g b / var(--alpha-glow));
-  --font-mark: #ffe14a;
+  --font-mark: var(--chip);
 }
 
 /* The wide font track keeps the vote colors. The red track glow reads as a halo. */
@@ -1474,54 +1854,18 @@ html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) :i
   .location-suggestion.is-active,
   .cyber-toggle:has(input:checked)
 ) {
-  background: #ffe14a;
+  background: var(--chip);
+  color: var(--chip-ink);
 }
 
-/* Light Yellow --yellow is the brand gold. Text on these bright fills stays black. */
-html[data-theme="light"][data-color="yellow"] :is(
-  .feed-nav a.is-active,
-  .profile-posts-slot.is-active,
-  .profile-qr-nav button.is-active,
-  .dialog-method button.is-active,
-  .node-menu:not(.node-menu-in-menu) .status-pill,
-  .node-option:hover,
-  .node-option:focus-visible,
-  .logo-dropdown-link:hover,
-  .logo-dropdown-link:focus-visible,
-  .session-account-link:hover,
-  .session-account-link:focus-visible,
-  .session-notif:hover,
-  .session-notif:focus-within,
-  .vote-voter:hover,
-  .vote-voter:focus-visible,
-  .comment-sort-item:hover,
-  .comment-sort-item:focus-visible,
-  .profile-more-item:hover,
-  .profile-more-item:focus-visible,
-  .content-more-item:hover,
-  .content-more-item:focus-visible,
-  .wallet-more-item:hover,
-  .wallet-more-item:focus-visible,
-  .dao-more-item:hover,
-  .dao-more-item:focus-visible,
-  .publish-dest-option:hover,
-  .publish-dest-option.is-selected,
-  .publish-md-item:hover,
-  .publish-md-item:focus-visible,
-  .location-suggestion:hover,
-  .location-suggestion.is-active,
-  .cyber-toggle:has(input:checked)
-) {
-  color: #111111;
-}
-
+/* Light Yellow --yellow is the brand gold. These children set their own color, so the chip ink is repeated. */
 html[data-theme="light"][data-color="yellow"] :is(
   .profile-posts-slot.is-active .profile-posts-link,
   .vote-voter:is(:hover, :focus-visible) .vote-voter-payout:not(.is-pending),
   .session-notif:is(:hover, :focus-within) .session-notif-msg,
   .cyber-toggle:has(input:checked) .cyber-toggle-title
 ) {
-  color: #111111;
+  color: var(--chip-ink);
 }
 
 /* Colored light themes. Same chips as the yellow fill, in the solid accent, with the Publish ink. */
@@ -1564,9 +1908,9 @@ html[data-theme="light"]:is(
   .location-suggestion.is-active,
   .cyber-toggle:has(input:checked)
 ) {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--on-accent);
+  background: var(--chip);
+  border-color: var(--chip);
+  color: var(--chip-ink);
   text-shadow: none;
 }
 
@@ -1582,7 +1926,7 @@ html[data-theme="light"]:is(
   .vote-voter:is(:hover, :focus-visible) .vote-voter-payout:not(.is-pending),
   .cyber-toggle:has(input:checked) .cyber-toggle-title
 ) {
-  color: var(--on-accent);
+  color: var(--chip-ink);
   text-shadow: none;
 }
 
@@ -1606,43 +1950,19 @@ html[data-theme="light"]:is(
   [data-color="orange"],
   [data-color="green"]
 ) .node-menu:not(.node-menu-in-menu) .status-pill .dot {
-  background: var(--on-accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--on-accent) 55%, transparent);
+  background: var(--chip-ink);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--chip-ink) 55%, transparent);
 }
 
 /* On a solid toggle fill, the tick and the subtitle use the title ink. */
-html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) .cyber-toggle:has(input:checked) .cyber-toggle-track {
-  background: #111111;
-  border-color: #111111;
+html[data-theme="light"]:not([data-color="gray"]):not([data-color="bw"]) .cyber-toggle:has(input:checked) .cyber-toggle-track {
+  background: var(--chip-ink);
+  border-color: var(--chip-ink);
   box-shadow: none;
 }
 
-html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) .cyber-toggle:has(input:checked) .cyber-toggle-sub {
-  color: #111111;
-}
-
-html[data-theme="light"]:is(
-  [data-color="red"],
-  [data-color="blue"],
-  [data-color="magenta"],
-  [data-color="purple"],
-  [data-color="orange"],
-  [data-color="green"]
-) .cyber-toggle:has(input:checked) .cyber-toggle-track {
-  background: var(--on-accent);
-  border-color: var(--on-accent);
-  box-shadow: none;
-}
-
-html[data-theme="light"]:is(
-  [data-color="red"],
-  [data-color="blue"],
-  [data-color="magenta"],
-  [data-color="purple"],
-  [data-color="orange"],
-  [data-color="green"]
-) .cyber-toggle:has(input:checked) .cyber-toggle-sub {
-  color: var(--on-accent);
+html[data-theme="light"]:not([data-color="gray"]):not([data-color="bw"]) .cyber-toggle:has(input:checked) .cyber-toggle-sub {
+  color: var(--chip-ink);
 }
 
 /* The edit-history switch has no yellow fill. Its label keeps --yellow. */
@@ -8066,17 +8386,11 @@ html[data-theme="light"] .key-qr-view::after {
 }
 
 /* Light Gray and Light Black & White. Same yellow as the brand slab. Ink stays dark. */
-html[data-theme="light"]:is([data-color="gray"], [data-color="bw"]) :is(.publish-fab, #publishSubmit).btn-primary {
-  background: #ffe14a;
-  border-color: #ffe14a;
-  color: #111111;
-  box-shadow: none;
-}
-
+html[data-theme="light"]:is([data-color="gray"], [data-color="bw"]) :is(.publish-fab, #publishSubmit).btn-primary,
 html[data-theme="light"]:is([data-color="gray"], [data-color="bw"]) :is(.publish-fab, #publishSubmit).btn-primary:hover:not(:disabled) {
-  background: #ffe14a;
-  border-color: #ffe14a;
-  color: #111111;
+  background: var(--chip);
+  border-color: var(--chip);
+  color: var(--chip-ink);
   box-shadow: none;
 }
 
@@ -13719,11 +14033,11 @@ span.witness-vote.is-voted::before {
 
 /* Light chips. The voted disk uses the solid theme color and the same ink as Publish. */
 html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) :is(.witness-vote.is-voted, .proposal-vote.is-voted) .dao-vote-check circle {
-  fill: #ffe14a;
+  fill: var(--chip);
 }
 
 html[data-theme="light"]:is([data-color="cyberspace"], [data-color="yellow"]) :is(.witness-vote.is-voted, .proposal-vote.is-voted) .dao-vote-check path {
-  stroke: #111111;
+  stroke: var(--chip-ink);
 }
 
 html[data-theme="light"]:is(
@@ -13734,7 +14048,7 @@ html[data-theme="light"]:is(
   [data-color="orange"],
   [data-color="green"]
 ) :is(.witness-vote.is-voted, .proposal-vote.is-voted) .dao-vote-check path {
-  stroke: var(--on-accent);
+  stroke: var(--chip-ink);
 }
 
 .proposal-top {
