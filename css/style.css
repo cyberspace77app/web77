@@ -2980,6 +2980,18 @@ a.zap-tip-name:focus-visible {
   opacity: 1;
 }
 
+/* A tap leaves :hover on. The red border and glow would stick. */
+@media (max-width: 720px) {
+  .post-card:hover {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+
+  .post-card:hover::after {
+    opacity: 0;
+  }
+}
+
 .post-card.is-muted {
   padding: 1.15rem 1.35rem;
   gap: 0.65rem;
