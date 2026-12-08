@@ -4335,6 +4335,25 @@ html:is(
   text-underline-offset: 0.18em;
 }
 
+/* Light Cyberspace. The line is the brand-plate gold. Hover uses the ink. */
+html[data-theme="light"][data-color="cyberspace"] :is(
+  .article > .post-body a:not(:has(img)),
+  .about p a,
+  .imprint p a,
+  .community-about .post-body a:not(:has(img))
+) {
+  text-decoration-color: var(--chip);
+}
+
+html[data-theme="light"][data-color="cyberspace"] :is(
+  .article > .post-body a:not(:has(img)),
+  .about p a,
+  .imprint p a,
+  .community-about .post-body a:not(:has(img))
+):hover {
+  text-decoration-color: var(--yellow);
+}
+
 .comment-body a {
   color: var(--gray);
 }
