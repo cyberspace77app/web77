@@ -4296,15 +4296,25 @@ html[data-theme="light"][data-color="cyberspace"] .article > .post-body a:not(:h
   text-decoration: underline;
 }
 
-/* Gray and black & white link ink matches the body, so article links and
-   prose links on About-style pages stay underlined. Comments and card excerpts stay plain. */
+/* Gray and black & white link ink matches the body, so article links stay underlined. */
 html:is(
   [data-theme="light"][data-color="gray"],
   [data-theme="light"][data-color="bw"],
   [data-theme="dark"][data-color="gray"],
   [data-theme="dark"][data-color="bw"]
+) .article > .post-body a:not(:has(img)) {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* About-style paragraph links. Comments, card excerpts, and social buttons stay plain. */
+html:is(
+  [data-theme="light"][data-color="cyberspace"],
+  [data-theme="light"][data-color="gray"],
+  [data-theme="light"][data-color="bw"],
+  [data-theme="dark"][data-color="gray"],
+  [data-theme="dark"][data-color="bw"]
 ) :is(
-  .article > .post-body a:not(:has(img)),
   .about p a,
   .imprint p a,
   .community-about .post-body a:not(:has(img))
