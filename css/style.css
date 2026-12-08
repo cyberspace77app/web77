@@ -566,7 +566,7 @@ html[data-theme="light"]:is(
 }
 
 /* Desktop margin stamp. Dark ink matches the strip preview. Light ink is #777777. */
-.edge-stamp {
+.css77-edge {
   position: fixed;
   z-index: 5;
   top: 50%;
@@ -582,12 +582,12 @@ html[data-theme="light"]:is(
   user-select: none;
 }
 
-html[data-theme="light"] .edge-stamp {
+html[data-theme="light"] .css77-edge {
   color: #777777;
 }
 
 @media (max-width: 720px) {
-  .edge-stamp {
+  .css77-edge {
     display: none;
   }
 }
