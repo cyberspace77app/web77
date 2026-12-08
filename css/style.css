@@ -9748,6 +9748,14 @@ html[data-theme="light"] .footer {
   margin: 0 0 0.55rem;
 }
 
+/* A text-shadow transition between two currentColor colors snaps.
+   This number fades, and the shadow keeps the text color. */
+@property --social-shadow-a {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 .btn-social {
   position: relative;
   display: inline-flex;
@@ -9764,7 +9772,14 @@ html[data-theme="light"] .footer {
   text-decoration: none;
   text-transform: none;
   opacity: 0.75;
-  transition: opacity 0.2s, color 0.2s, text-shadow 0.2s;
+  --social-shadow-a: 0;
+  transition: opacity 0.2s, color 0.2s, --social-shadow-a 0.2s;
+}
+
+/* :hover too, so a:hover's glow does not replace this and pop on. */
+.btn-social,
+.btn-social:hover {
+  text-shadow: 0 0 10px rgb(from currentColor r g b / var(--social-shadow-a));
 }
 
 .btn-social::before,
@@ -9774,7 +9789,7 @@ html[data-theme="light"] .footer {
   width: 8px;
   height: 8px;
   pointer-events: none;
-  transition: width 0.2s, height 0.2s, border-color 0.2s;
+  transition: width 0.2s, height 0.2s;
 }
 
 .btn-social::before {
@@ -9793,6 +9808,12 @@ html[data-theme="light"] .footer {
 
 .btn-social:hover {
   opacity: 1;
+  --social-shadow-a: var(--alpha-glow);
+}
+
+/* Light shadow ink is half, same as the other light glows. */
+html[data-theme="light"] :is(.footer, .about) .btn-social:hover {
+  --social-shadow-a: 0.225;
 }
 
 .btn-social:hover::before,
@@ -9809,58 +9830,46 @@ html[data-theme="light"] .footer {
   color: var(--red-bright);
 }
 
+/* Repeat the rest color so a:hover cannot pull this button through yellow. */
 .btn-social-red:hover {
-  text-shadow: 0 0 10px var(--shadow-red-bright-glow);
-}
-
-.btn-social-yellow {
-  color: var(--yellow-dim);
+  color: var(--red-bright);
 }
 
 .btn-social-gray {
   color: var(--gray);
 }
 
-.btn-social-yellow:hover,
 .btn-social-gray:hover {
   color: var(--yellow);
-  text-shadow: 0 0 10px var(--shadow-yellow-glow);
 }
 
-/* Light Yellow's red and yellow social colors wash out. About and the footer use gray. */
-html[data-theme="light"][data-color="yellow"] :is(.footer, .about) .btn-social {
+/* Light footer and About links rest in body text. Hover restores the accent:
+   the red button takes --red, the others take --yellow. These rules beat a:hover.
+   Light Yellow's --red is the pale chip, so that button takes --yellow too. */
+html[data-theme="light"] :is(.footer, .about) .btn-social {
   color: var(--gray);
 }
 
-html[data-theme="light"][data-color="yellow"] :is(.footer, .about) .btn-social:hover {
+html[data-theme="light"] :is(.footer, .about) .btn-social-gray:hover {
   color: var(--yellow);
-  text-shadow: 0 0 10px var(--shadow-yellow-glow);
 }
 
-/* --red-bright is mixed toward white, so at 0.75 opacity it sits near 2.3:1 on these pages.
-   --red-dim stays readable at rest. Hover uses the fitted accent, which a:hover would otherwise steal. */
-html[data-theme="light"]:is(
-  [data-color="cyberspace"],
-  [data-color="red"],
-  [data-color="blue"],
-  [data-color="magenta"],
-  [data-color="purple"],
-  [data-color="orange"],
-  [data-color="green"]
-) .btn-social-red {
-  color: var(--red-dim);
-}
-
-html[data-theme="light"]:is(
-  [data-color="cyberspace"],
-  [data-color="red"],
-  [data-color="blue"],
-  [data-color="magenta"],
-  [data-color="purple"],
-  [data-color="orange"],
-  [data-color="green"]
-) .btn-social-red:hover {
+html[data-theme="light"] :is(.footer, .about) .btn-social-red:hover {
   color: var(--red);
+}
+
+html[data-theme="light"][data-color="yellow"] :is(.footer, .about) .btn-social-red:hover {
+  color: var(--yellow);
+}
+
+/* Other dark themes. Footer and About social links rest on body gray,
+   then the accent on hover. Dark Cyberspace sets no data-theme, so these rules leave it alone. */
+html[data-theme="dark"]:not([data-color="cyberspace"]) :is(.footer, .about) .btn-social {
+  color: var(--gray);
+}
+
+html[data-theme="dark"]:not([data-color="cyberspace"]) :is(.footer, .about) .btn-social:hover {
+  color: var(--yellow);
 }
 
 .footer-meta {

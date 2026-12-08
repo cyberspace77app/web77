@@ -45508,7 +45508,7 @@ let CS77_FILTER_LOW_REP = 20;
         <h3>developed by</h3>
         <div class="social-links about-social">
           <a class="btn-social btn-social-red" href="${HiveMd.escapeHtml(appHref("/@vikisecrets"))}">@vikisecrets</a>
-          <a class="btn-social btn-social-yellow" href="https://vikisecrets.com/">vikisecrets.com</a>
+          <a class="btn-social btn-social-gray" href="https://vikisecrets.com/">vikisecrets.com</a>
         </div>
         <h3>social</h3>
         <div class="social-links about-social">
