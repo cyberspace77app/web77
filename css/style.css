@@ -4492,7 +4492,8 @@ html[data-theme="light"][data-color="cyberspace"] :is(
   z-index: 5;
 }
 
-/* Same wrap on every viewport. A tight desktop column uses the same line break as a phone. */
+/* Phones keep the 1.5rem gap. Desktop is a little tighter so the more button
+   stays on the first line for a normal row. */
 .card-stats,
 .post-stats-bar {
   flex-wrap: wrap;
@@ -4500,6 +4501,12 @@ html[data-theme="light"][data-color="cyberspace"] :is(
   width: 100%;
   min-width: 0;
   max-width: 100%;
+}
+
+@media (min-width: 721px) {
+  .card-stats {
+    column-gap: 1rem;
+  }
 }
 
 .card-stats > .vote-wrap,
