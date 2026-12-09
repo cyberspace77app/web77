@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-vf8l5RzRp6S/zNXyscXpyTnW057kJio4brU6Fcb/F14='">
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-7ea6eiAzYIvDViaiOh51gHt26CrY9QQavCHA75FLYpc='">
   <script>
     /**
      * Head script. Applies the root font size and the color theme before the body paints.
@@ -67,24 +67,16 @@
 
       var THEME_KEY = "cs77_theme";
       var COLOR_KEY = "cs77_color";
-      var ACCENT = {
-        yellow: "#ffe14a",
-        red: "#e31337",
-        blue: "#5ac8ff",
-        magenta: "#ff2bd6",
-        purple: "#7d4bc6",
-        orange: "#ff4d00",
-        green: "#00ff41"
-      };
+      // Settings chips. The painted accents are the rows in css/style.css.
       var COLORS = [
-        { id: "cyberspace", name: "Cyberspace", swatch: "linear-gradient(135deg, " + ACCENT.yellow + " 50%, " + ACCENT.red + " 50%)", ink: "#140f04" },
-        { id: "yellow", name: "Yellow", ink: "#140f04" },
+        { id: "cyberspace", name: "Cyberspace", swatch: "linear-gradient(135deg, #ffe14a 50%, #e31337 50%)", ink: "#140f04" },
+        { id: "yellow", name: "Yellow", swatch: "#ffe14a", ink: "#140f04" },
         { id: "red", name: "Red", swatch: "#ef4444", ink: "#140f04" },
-        { id: "blue", name: "Blue", ink: "#06283a" },
-        { id: "magenta", name: "Magenta", ink: "#2a0022" },
+        { id: "blue", name: "Blue", swatch: "#5ac8ff", ink: "#06283a" },
+        { id: "magenta", name: "Magenta", swatch: "#ff2bd6", ink: "#2a0022" },
         { id: "purple", name: "Purple", swatch: "#bb86fc", ink: "#140f04" },
-        { id: "orange", name: "Orange", ink: "#1a0e04" },
-        { id: "green", name: "Green", ink: "#041408" },
+        { id: "orange", name: "Orange", swatch: "#ff4d00", ink: "#1a0e04" },
+        { id: "green", name: "Green", swatch: "#00ff41", ink: "#041408" },
         { id: "gray", name: "Gray", swatch: "#9a9a9a", ink: "#070707" },
         { id: "bw", name: "Black & White", swatch: "linear-gradient(135deg, #000000 50%, #ffffff 50%)", ink: "#ffffff" }
       ];
@@ -94,10 +86,7 @@
       ];
       var COLOR_IDS = {};
       var i;
-      for (i = 0; i < COLORS.length; i++) {
-        if (!COLORS[i].swatch) COLORS[i].swatch = ACCENT[COLORS[i].id];
-        COLOR_IDS[COLORS[i].id] = COLORS[i];
-      }
+      for (i = 0; i < COLORS.length; i++) COLOR_IDS[COLORS[i].id] = COLORS[i];
 
       function themeOf(raw) {
         return raw === "light" ? "light" : "dark";
@@ -180,7 +169,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;0,6..72,700;1,6..72,400&family=Orbitron:wght@400;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/style.css?v=0.24.118">
+  <link rel="stylesheet" href="/css/style.css?v=0.24.120">
 </head>
 <body>
   <div class="scanlines"></div>
