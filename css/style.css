@@ -2946,6 +2946,11 @@ a.zap-tip-name:focus-visible {
   overflow: hidden;
 }
 
+/* j and k focus the card. The browser outline would draw a ring. */
+html:not(.is-embed) article.post-card:not(.embed-card):focus {
+  outline: none;
+}
+
 .card-hit {
   display: flex;
   flex-direction: column;
