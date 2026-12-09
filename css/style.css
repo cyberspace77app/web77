@@ -2944,7 +2944,6 @@ a.zap-tip-name:focus-visible {
   color: inherit;
   position: relative;
   overflow: hidden;
-  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .card-hit {
@@ -2969,41 +2968,9 @@ a.zap-tip-name:focus-visible {
   z-index: 0;
 }
 
-.post-card:hover,
-.post-card:focus {
-  border-color: var(--red-bright);
-  box-shadow: 0 0 0 1px var(--red-soft), var(--glow-red);
-  outline: none;
-}
-
-.post-card:hover::after {
-  opacity: 1;
-}
-
-/* A tap leaves :hover on. The red border and glow would stick. */
-@media (max-width: 720px) {
-  .post-card:hover {
-    border-color: var(--border);
-    box-shadow: none;
-  }
-
-  .post-card:hover::after {
-    opacity: 0;
-  }
-}
-
 .post-card.is-muted {
   padding: 1.15rem 1.35rem;
   gap: 0.65rem;
-}
-
-.post-card.is-muted:hover {
-  border-color: var(--border);
-  box-shadow: none;
-}
-
-.post-card.is-muted:hover::after {
-  opacity: 0;
 }
 
 .muted-notice {
@@ -5274,6 +5241,55 @@ html[data-theme="light"][data-color="yellow"] .profile-handle {
   max-width: 600px;
   margin-left: auto;
   margin-right: auto;
+}
+
+/* Desktop feed cards have no border. The avatar sits in a narrow left gutter
+   with the same gap to the card edge and to the username. The column grows by
+   that gutter so the text stays as wide as it was in the old 600px card. */
+@media (min-width: 721px) {
+  html:not(.is-embed) {
+    --card-avatar-size: 30px;
+    --card-avatar-gap: 1rem;
+    --feed-card-width: calc(600px + var(--card-avatar-size) + (2 * var(--card-avatar-gap)) - 1.55rem - 2px);
+  }
+
+  html:not(.is-embed) body:not(.is-profile):not(.is-dao) #view:has(.feed),
+  .is-profile .feed,
+  .is-profile .profile-nav:has(+ #profileSection .feed),
+  .is-community .community-nav:has(+ #communitySubpage .feed),
+  .is-profile #profileSection:has(.feed) > .loading-row,
+  .is-profile #profileSection:has(.feed) > .feed-actions,
+  .is-profile #profileSection:has(.feed) > .empty-state,
+  .is-community #communitySubpage:has(.feed) > .loading-row,
+  .is-community #communitySubpage:has(.feed) > .feed-actions,
+  .is-community #communitySubpage:has(.feed) > .empty-state {
+    max-width: var(--feed-card-width);
+  }
+
+  .is-profile .feed > .empty-state,
+  .is-community .feed > .empty-state {
+    max-width: none;
+  }
+
+  html:not(.is-embed) article.post-card:not(.embed-card) {
+    --card-avatar-hang: calc(var(--card-avatar-size) + var(--card-avatar-gap));
+    padding-left: calc(var(--card-avatar-gap) + var(--card-avatar-hang));
+    border: none;
+  }
+
+  html:not(.is-embed) article.post-card:not(.embed-card) .card-meta .author-link:has(.avatar) {
+    position: relative;
+  }
+
+  html:not(.is-embed) article.post-card:not(.embed-card) .card-meta .author-link .avatar {
+    position: absolute;
+    left: calc(-1 * var(--card-avatar-hang) - (36px - var(--card-avatar-size)) / 2);
+    width: 36px;
+    height: 36px;
+    top: 50%;
+    translate: 0 -50%;
+    z-index: 2;
+  }
 }
 
 .community-banner {
