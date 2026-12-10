@@ -1807,7 +1807,8 @@ html[data-theme="light"][data-color="yellow"] :is(
 }
 
 /* Colored light themes. Same chips, in the solid accent, with the Publish ink.
-   The border and the glow are set here. An unset variable would not fall back to the base rule. */
+   The border and the glow are set here. An unset variable would not fall back to the base rule.
+   Notification rows stay on the faint wash, with Gray, Black & White, and the dark themes. */
 html[data-theme="light"]:is(
   [data-color="red"],
   [data-color="blue"],
@@ -1827,8 +1828,6 @@ html[data-theme="light"]:is(
   .logo-dropdown-link:focus-visible,
   .session-account-link:hover,
   .session-account-link:focus-visible,
-  .session-notif:hover,
-  .session-notif:focus-within,
   .vote-voter:hover,
   .vote-voter:focus-visible,
   .comment-sort-item:hover,
@@ -1869,18 +1868,6 @@ html[data-theme="light"]:is(
 ) {
   color: var(--chip-ink);
   text-shadow: none;
-}
-
-/* Notification hover stays a pale wash. The row text keeps its own colors. */
-html[data-theme="light"]:is(
-  [data-color="red"],
-  [data-color="blue"],
-  [data-color="magenta"],
-  [data-color="purple"],
-  [data-color="orange"],
-  [data-color="green"]
-) :is(.session-notif:hover, .session-notif:focus-within) {
-  background: color-mix(in srgb, var(--red) 16%, white);
 }
 
 html[data-theme="light"]:is(
