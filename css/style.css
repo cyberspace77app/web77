@@ -3721,6 +3721,12 @@ a.article-community:hover {
   outline-offset: 2px;
 }
 
+.article-stats .vote-hit {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
 .article-stats .comment-count-link {
   color: var(--gray);
 }
@@ -10101,9 +10107,6 @@ html[data-theme="light"][data-color="yellow"] .scroll-top:hover {
   }
 
   .article-stats .vote-hit {
-    cursor: pointer;
-    touch-action: manipulation;
-    user-select: none;
     padding: 0.35rem 0.2rem;
     margin: -0.35rem -0.2rem;
   }

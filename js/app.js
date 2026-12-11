@@ -49728,14 +49728,10 @@ let CS77_FILTER_LOW_REP = 20;
           onVoteCountClick(countBtn, e.detail === 0);
           return;
         }
-        // Article header counts are plain text. A phone has no hover, so a tap
-        // opens the same up or down list. Desktop still uses hover.
+        // Article header counts are plain text. A tap opens the same up or
+        // down list that hover opens, on a phone and on a desktop.
         const articleCount = e.target.closest(".article-stats .vote-hit");
-        if (
-          articleCount &&
-          inInteractiveSurface(articleCount) &&
-          (isMobileViewport() || !hoverFine())
-        ) {
+        if (articleCount && inInteractiveSurface(articleCount)) {
           e.preventDefault();
           e.stopPropagation();
           onVoteCountClick(articleCount, e.detail === 0);
