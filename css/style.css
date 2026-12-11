@@ -10100,6 +10100,14 @@ html[data-theme="light"][data-color="yellow"] .scroll-top:hover {
     margin-left: 0;
   }
 
+  .article-stats .vote-hit {
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    padding: 0.35rem 0.2rem;
+    margin: -0.35rem -0.2rem;
+  }
+
   .comment-replies {
     --thread-pad: 0.7rem;
     margin-left: 0.5rem;
