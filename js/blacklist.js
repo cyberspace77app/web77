@@ -19,8 +19,8 @@ var cs77_blacklist_posts = [
 ];
 
 var Cs77Blacklist = (function () {
-  var MODERATION_MESSAGE = "content hidden by the blacklist";
-  var HIVEIO_MESSAGE = "content hidden due to spam, phishing, or identity theft";
+  var MOD_MESSAGE = "content hidden by the blacklist";
+  var MOD_HIVEIO_MESSAGE = "content hidden due to spam, phishing, or identity theft";
 
   function normUser(name) {
     return HiveApi.accountName(name);
@@ -68,9 +68,9 @@ var Cs77Blacklist = (function () {
 
   function reasonMessage(reason) {
     var text = String(reason == null ? "" : reason).trim();
-    if (text.toLowerCase() === "hiveio") return HIVEIO_MESSAGE;
+    if (text.toLowerCase() === "hiveio") return MOD_HIVEIO_MESSAGE;
     if (text) return text;
-    return MODERATION_MESSAGE;
+    return MOD_MESSAGE;
   }
 
   function findIn(list, match) {
