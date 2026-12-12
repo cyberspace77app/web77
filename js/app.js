@@ -4794,15 +4794,18 @@ let CS77_FILTER_LOW_REP = 20;
     if (!node || !node.author) return false;
     if (isOwnAuthor(node.author)) return false;
     if (isMutedRevealed(node.author, node.permlink)) return false;
-    return isLowReputation(node.author_reputation) || isModerated(node);
+    return isLowReputation(node.author_reputation) || isModerated(node) || postBlacklistGated(node);
   }
 
   function mutedNoticeHtml(kind, node) {
     const label = kind === "comment" ? "show comment" : "show post";
-    const reason = isLowReputation(node && node.author_reputation)
-      ? "content hidden due to low reputation"
-      : "content hidden due to moderation";
-    return `<p class="muted-notice"><span>${reason}</span><button type="button" class="show-muted">${label}</button></p>`;
+    const collapse = postBlacklistEntry(node);
+    const reason = collapse
+      ? collapse.message
+      : isLowReputation(node && node.author_reputation)
+        ? "content hidden due to low reputation"
+        : "content hidden due to moderation";
+    return `<p class="muted-notice"><span>${HiveMd.escapeHtml(reason)}</span><button type="button" class="show-muted">${label}</button></p>`;
   }
 
   function revealMuted(btn) {
@@ -4844,15 +4847,234 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function isBlacklistedPost(post, permlink) {
-    if (CS77_ENABLE_CONTENT_MODERATION)
-    {
-      if (typeof Cs77Blacklist === "undefined") return false;
-      if (post && typeof post === "object") {
-        return Cs77Blacklist.post(post.author, post.permlink);
-      }
-      return Cs77Blacklist.post(post, permlink);
+    if (!CS77_ENABLE_CONTENT_MODERATION || typeof Cs77Blacklist === "undefined") return false;
+    if (post && typeof post === "object") return Cs77Blacklist.post(post.author, post.permlink);
+    return Cs77Blacklist.post(post, permlink);
+  }
+
+  // hide:false keeps the user on screen and collapses the post or comment.
+  // A revealed item and the signed-in author's own content stay open.
+  function postBlacklistEntry(post, permlink) {
+    if (!CS77_ENABLE_CONTENT_MODERATION) return null;
+    if (typeof Cs77Blacklist === "undefined" || typeof Cs77Blacklist.postCollapse !== "function") return null;
+    let author = post;
+    let link = permlink;
+    if (post && typeof post === "object") {
+      author = post.author;
+      link = post.permlink;
     }
-    else return false;
+    if (!author || isOwnAuthor(author) || isMutedRevealed(author, link)) return null;
+    return Cs77Blacklist.postCollapse(author, link);
+  }
+
+  function postBlacklistGated(post, permlink) {
+    return Boolean(postBlacklistEntry(post, permlink));
+  }
+
+  function postViewGated(post) {
+    return postBlacklistGated(post) || postNsfwGated(post);
+  }
+
+  // Set once the hiveio list has been copied into the blacklist. Restored
+  // post snapshots are checked again so a list that arrived later still applies.
+  let hiveioListApplied = false;
+
+  function cardPostIn(items, author, permlink) {
+    const list = items || [];
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      if (!item) continue;
+      if (samePostId(item, author, permlink)) return item;
+      if (item.original_entry && samePostId(item.original_entry, author, permlink)) return item;
+    }
+    if (samePostId(currentPost, author, permlink)) return currentPost;
+    return null;
+  }
+
+  function forgetListedCard(items, author, permlink) {
+    if (!Array.isArray(items)) return;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+      if (!item) continue;
+      const shown = cardDisplayPost(item) || item;
+      if (samePostId(item, author, permlink) || samePostId(shown, author, permlink)) {
+        items.splice(i, 1);
+      }
+    }
+  }
+
+  function mutedNoticeText(el) {
+    const span = el && el.querySelector(":scope > .muted-notice span");
+    return span ? span.textContent : "";
+  }
+
+  function expectedMuteText(kind, node) {
+    const probe = document.createElement("div");
+    probe.innerHTML = mutedNoticeHtml(kind, node);
+    const span = probe.querySelector("span");
+    return span ? span.textContent : "";
+  }
+
+  function dismissMenuInside(el) {
+    const open = document.querySelector(".content-more.is-open");
+    if (open && el && el.contains(open)) closeContentMore();
+  }
+
+  function cardHardHidden(post, author, permlink) {
+    if (post && isBlacklistedPost(post)) return true;
+    const shown = post && cardDisplayPost(post);
+    if (shown && shown !== post && isBlacklistedPost(shown)) return true;
+    if (!post && isBlacklistedPost(author, permlink)) return true;
+    return false;
+  }
+
+  function applyBlacklistToCards(scope, items) {
+    if (!scope || !scope.querySelectorAll) return;
+    const cards = Array.from(scope.querySelectorAll("article.post-card"));
+    cards.forEach((card) => {
+      if (!card.parentNode) return;
+      const author = card.getAttribute("data-author");
+      const permlink = card.getAttribute("data-permlink");
+      if (!author || !permlink) return;
+      const post = cardPostIn(items, author, permlink);
+      if (cardHardHidden(post, author, permlink)) {
+        dismissMenuInside(card);
+        forgetListedCard(items, author, permlink);
+        const wrap = card.closest(".feed-item") || card;
+        wrap.remove();
+        return;
+      }
+      const shown = (post && cardDisplayPost(post)) || post;
+      const want = shown ? isMutedHidden(shown) : postBlacklistGated(author, permlink);
+      const muted = card.classList.contains("is-muted");
+      if (want === muted) {
+        if (!want || !shown) return;
+        if (mutedNoticeText(card) === expectedMuteText("post", shown)) return;
+      }
+      if (!post && !want) return;
+      dismissMenuInside(card);
+      replaceFeedCard(card, post || { author, permlink });
+    });
+  }
+
+  function commentNestDepth(el) {
+    let depth = 0;
+    let parent = el.parentElement;
+    while (parent) {
+      if (parent.classList && parent.classList.contains("comment")) depth += 1;
+      parent = parent.parentElement;
+    }
+    return depth;
+  }
+
+  function repaintLoadedComment(el, node) {
+    const html = String(renderComment(node) || "").trim();
+    if (!html) {
+      el.remove();
+      return;
+    }
+    const wrap = document.createElement("div");
+    wrap.innerHTML = html;
+    const next = wrap.firstElementChild;
+    if (!next) {
+      el.remove();
+      return;
+    }
+    el.replaceWith(next);
+    mountCommentPolls(next);
+  }
+
+  function applyBlacklistToComments(scope) {
+    if (!scope || !scope.querySelectorAll) return false;
+    const comments = Array.from(scope.querySelectorAll("article.comment"));
+    comments.sort((a, b) => commentNestDepth(a) - commentNestDepth(b));
+    let changed = false;
+    comments.forEach((el) => {
+      if (!el.parentNode) return;
+      const author = el.getAttribute("data-author");
+      const permlink = el.getAttribute("data-permlink");
+      if (!author || !permlink) return;
+      const node = findContentNode(author, permlink);
+      if (isBlacklistedPost(node || author, node ? undefined : permlink)) {
+        dismissMenuInside(el);
+        el.remove();
+        changed = true;
+        return;
+      }
+      const want = node ? isMutedHidden(node) : postBlacklistGated(author, permlink);
+      const muted = el.classList.contains("is-muted");
+      if (want === muted) {
+        if (!want || !node) return;
+        if (mutedNoticeText(el) === expectedMuteText("comment", node)) return;
+      }
+      if (!node) return;
+      dismissMenuInside(el);
+      repaintLoadedComment(el, node);
+      changed = true;
+    });
+    if (changed) restoreCommentDraft();
+    return changed;
+  }
+
+  function applyBlacklistToOpenPost() {
+    if (!postLayer.open) return;
+    const root = currentPost;
+    if (!root || !root.author || !root.permlink) return;
+    if (isBlacklistedPost(root)) {
+      currentPost = null;
+      setPageMeta("Not found — CyberSpace77");
+      paintPostMessage(notFoundHtml("This post was blacklisted."));
+      return;
+    }
+    const article = activeArticle();
+    if (!article) return;
+    const bodyEl = article.querySelector(":scope > .post-body");
+    if (!bodyEl) return;
+    const gated = postBlacklistGated(root);
+    const holding = Boolean(bodyEl.querySelector(".blacklist-hold"));
+    if (gated) {
+      const entry = postBlacklistEntry(root);
+      const message = (entry && entry.message) || "content hidden due to moderation";
+      const label = bodyEl.querySelector(".blacklist-hold .nsfw-hold-label");
+      if (!holding || !label || label.textContent !== message) {
+        bodyEl.innerHTML = blacklistPostHoldHtml(root);
+      }
+      return;
+    }
+    if (!holding) return;
+    if (postNsfwGated(root)) {
+      bodyEl.innerHTML = nsfwPostHoldHtml();
+      return;
+    }
+    const paint = () => {
+      if (!bodyEl.isConnected) return;
+      const source = currentPost || root;
+      if (!source || postBlacklistGated(source) || postNsfwGated(source)) return;
+      bodyEl.innerHTML = HiveMd.renderMarkdown(source.body || "");
+    };
+    if (HiveMd.markdownReady()) paint();
+    else HiveMd.whenMarkdownReady().then(paint, paint);
+  }
+
+  function applyLoadedBlacklist() {
+    hiveioListApplied = true;
+    applyBlacklistToOpenPost();
+    applyBlacklistToCards(document, feedState.items);
+    feedParks.forEach((park) => {
+      if (!park || !park.holder) return;
+      applyBlacklistToCards(park.holder, park.feed && park.feed.items);
+      applyBlacklistToComments(park.holder);
+    });
+    applyBlacklistToComments(document);
+  }
+
+  // Copy any saved hiveio list before the first feed paint, then refresh it.
+  function startHiveioBlacklist() {
+    if (!CS77_ENABLE_CONTENT_MODERATION) return;
+    if (typeof Cs77Blacklist === "undefined" || typeof Cs77Blacklist.refreshHiveio !== "function") return;
+    Cs77Blacklist.refreshHiveio(true).then((applied) => {
+      if (applied) applyLoadedBlacklist();
+    }, () => {});
   }
 
   function isRootPost(post) {
@@ -6719,6 +6941,12 @@ let CS77_FILTER_LOW_REP = 20;
 
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    const blacklistBtn = eventElement(e.target);
+    if (blacklistBtn && blacklistBtn.closest(".blacklist-reveal")) {
+      e.preventDefault();
+      revealBlacklistPost();
       return;
     }
     const nsfwBtn = eventElement(e.target);
@@ -14052,6 +14280,24 @@ let CS77_FILTER_LOW_REP = 20;
     </div>`;
   }
 
+  function blacklistPostHoldHtml(post) {
+    const entry = postBlacklistEntry(post);
+    const message = (entry && entry.message) || "content hidden due to moderation";
+    const label = post && isRootPost(post) ? "Show post" : "Show comment";
+    return `<div class="nsfw-hold blacklist-hold">
+      <p class="nsfw-hold-label">${HiveMd.escapeHtml(message)}</p>
+      <div class="nsfw-hold-actions">
+        <button type="button" class="blacklist-reveal">${label}</button>
+      </div>
+    </div>`;
+  }
+
+  function articleBodyHtml(root) {
+    if (postBlacklistGated(root)) return blacklistPostHoldHtml(root);
+    if (postNsfwGated(root)) return nsfwPostHoldHtml();
+    return HiveMd.renderMarkdown(root.body || "");
+  }
+
   function positiveDim(value) {
     const match = /^(\d{1,5})(?:\.\d+)?(?:px)?$/.exec(String(value || "").trim());
     if (!match) return 0;
@@ -14166,6 +14412,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   function revealNsfwHold(hold) {
     if (!hold || !hold.querySelector) return;
+    if (hold.classList.contains("blacklist-hold")) return;
     if (hold.classList.contains("nsfw-hold-post")) {
       revealGatedPost();
       return;
@@ -14195,14 +14442,18 @@ let CS77_FILTER_LOW_REP = 20;
     });
   }
 
+  function bodyHasHold(el) {
+    return Boolean(el && el.querySelector && el.querySelector(".nsfw-hold-post, .blacklist-hold"));
+  }
+
   function revealGatedPost() {
     const article = activeArticle();
     const root = currentPost;
     if (!article || !root || !postLayer.open) return;
     const bodyEl = article.querySelector(":scope > .post-body");
-    if (bodyEl && bodyEl.querySelector(".nsfw-hold-post")) {
+    if (bodyEl && bodyHasHold(bodyEl)) {
       const paint = () => {
-        if (!bodyEl.isConnected || !bodyEl.querySelector(".nsfw-hold-post")) return;
+        if (!bodyEl.isConnected || !bodyHasHold(bodyEl)) return;
         const source = currentPost || root;
         bodyEl.innerHTML = HiveMd.renderMarkdown((source && source.body) || "");
       };
@@ -14210,6 +14461,43 @@ let CS77_FILTER_LOW_REP = 20;
       else HiveMd.whenMarkdownReady().then(paint, paint);
     }
     ensurePostComments();
+  }
+
+  function revealMatchingMutedCards(author, permlink) {
+    const name = String(author || "").replace(/^@/, "").toLowerCase();
+    const link = String(permlink || "").toLowerCase();
+    if (!name || !link) return;
+    const scopes = [document];
+    feedParks.forEach((park) => {
+      if (park && park.holder) scopes.push(park.holder);
+    });
+    scopes.forEach((scope) => {
+      if (!scope.querySelectorAll) return;
+      scope.querySelectorAll("article.post-card.is-muted").forEach((card) => {
+        const cardAuthor = String(card.getAttribute("data-author") || "")
+          .replace(/^@/, "")
+          .toLowerCase();
+        const cardLink = String(card.getAttribute("data-permlink") || "").toLowerCase();
+        if (cardAuthor !== name || cardLink !== link) return;
+        const post = findLoadedPost(author, permlink) || currentPost;
+        if (post) replaceFeedCard(card, post);
+      });
+    });
+  }
+
+  function revealBlacklistPost() {
+    const root = currentPost;
+    if (root) {
+      markMutedRevealed(root.author, root.permlink);
+      revealMatchingMutedCards(root.author, root.permlink);
+    }
+    if (root && postNsfwGated(root)) {
+      const article = activeArticle();
+      const bodyEl = article && article.querySelector(":scope > .post-body");
+      if (bodyEl) bodyEl.innerHTML = nsfwPostHoldHtml();
+      return;
+    }
+    revealGatedPost();
   }
 
   function ensurePostComments() {
@@ -20328,7 +20616,7 @@ let CS77_FILTER_LOW_REP = 20;
           submitLabel: "Comment",
         })
       : "";
-    const gated = postNsfwGated(root);
+    const gated = postViewGated(root);
     const commentsBody = gated
       ? ""
       : options.commentsHtml != null
@@ -20350,7 +20638,7 @@ let CS77_FILTER_LOW_REP = 20;
           </div>
         </div>
         ${articleTagsHtml(root)}
-        <div class="post-body">${gated ? nsfwPostHoldHtml() : HiveMd.renderMarkdown(root.body || "")}</div>
+        <div class="post-body">${articleBodyHtml(root)}</div>
         ${pollShellHtml(root)}
         <div class="post-stats-bar" id="stats">
           ${voteControlHtml(root, "pills")}
@@ -20815,7 +21103,7 @@ let CS77_FILTER_LOW_REP = 20;
     paintArticleTitle(article, root);
     if (String((prev && prev.body) || "") !== String(root.body || "")) {
       const bodyEl = article.querySelector(":scope > .post-body");
-      if (bodyEl && !bodyEl.querySelector(".nsfw-hold-post")) {
+      if (bodyEl && !bodyHasHold(bodyEl)) {
         bodyEl.innerHTML = HiveMd.renderMarkdown(root.body || "");
       }
     }
@@ -20912,6 +21200,10 @@ let CS77_FILTER_LOW_REP = 20;
     }
     replaySaved(pv);
     restoreCommentDraft();
+    if (hiveioListApplied) {
+      applyBlacklistToOpenPost();
+      applyBlacklistToComments(pv);
+    }
     return true;
   }
 
@@ -21473,17 +21765,24 @@ let CS77_FILTER_LOW_REP = 20;
     postLayer.author = a;
     postLayer.permlink = p;
     const snap = postSnaps.get(historyNavId());
-    const snapGated = Boolean(snap && String(snap.html).indexOf("nsfw-hold-post") !== -1);
-    // A gated snapshot stays hidden while NSFW is off. Turning it on skips
-    // that placeholder so the body and comments render. Any other snapshot
-    // is the page the reader left, with or without NSFW.
-    const useSnap = !options.fresh && Boolean(snap && snap.html) && (!snapGated || !showNsfwContent());
+    const snapHtml = snap && snap.html ? String(snap.html) : "";
+    const snapNsfw = snapHtml.indexOf("nsfw-hold-post") !== -1;
+    const snapBlacklist = snapHtml.indexOf("blacklist-hold") !== -1;
+    // An NSFW snapshot stays hidden while NSFW is off. Turning it on skips
+    // that placeholder so the body and comments render. A blacklist snapshot
+    // stays hidden until this post is shown. Any other snapshot is the page
+    // the reader left.
+    const useSnap =
+      !options.fresh &&
+      Boolean(snapHtml) &&
+      (!snapNsfw || !showNsfwContent()) &&
+      (!snapBlacklist || !isMutedRevealed(a, p));
     // Overlap the CDN scripts with the discussion request. A cached body waits
     // so author HTML is not inserted before DOMPurify is loaded. A gated body
     // is only the placeholder, so it can paint before those scripts load.
     const markdownReady = HiveMd.whenMarkdownReady();
     const known = findLoadedPost(a, p);
-    const gated = postNsfwGated(known);
+    const gated = postViewGated(known);
     let restoreScroll = null;
     // A history return keeps the scroll from when this entry was left.
     // A fresh open still follows #comments or a comment link.
@@ -21530,13 +21829,13 @@ let CS77_FILTER_LOW_REP = 20;
       });
     };
     if (!pendingNow && !options.fresh) {
-      finishAnchor(!shown.querySelector(".nsfw-hold-post"));
+      finishAnchor(!shown.querySelector(".nsfw-hold-post, .blacklist-hold"));
       return;
     }
 
     // An unknown post may be NSFW. Load that post alone before the thread
     // so a gated body does not download its comments.
-    if (!known || postNsfwGated(known)) {
+    if (!known || postViewGated(known)) {
       let preview = known && (known.title || known.body) ? known : null;
       if (!preview) {
         try {
@@ -21546,7 +21845,7 @@ let CS77_FILTER_LOW_REP = 20;
         }
         if (!postStill(gen, a, p)) return;
       }
-      if (preview && postNsfwGated(preview)) {
+      if (preview && postViewGated(preview)) {
         if (!activeArticle() || options.fresh) {
           await prepareAvatars([preview.author]);
           if (!postStill(gen, a, p)) return;
@@ -21564,7 +21863,7 @@ let CS77_FILTER_LOW_REP = 20;
       const discussionPromise = HiveApi.getDiscussion(a, p, observer());
       if (!useSnap && !activeArticle()) {
         const cachedNow = findLoadedPost(a, p);
-        if (cachedNow && !postNsfwGated(cachedNow) && (cachedNow.title || cachedNow.body)) {
+        if (cachedNow && !postViewGated(cachedNow) && (cachedNow.title || cachedNow.body)) {
           markdownReady.then(async () => {
             if (!postStill(gen, a, p) || activeArticle()) return;
             await prepareAvatars([cachedNow.author]);
@@ -21580,7 +21879,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (!postStill(gen, a, p)) return;
       setNodeLabel();
       const root = buildCommentTree(discussion, a, p);
-      if (root && postNsfwGated(root)) {
+      if (root && postViewGated(root)) {
         await prepareAvatars([root.author]);
         if (!postStill(gen, a, p)) return;
         paintKeptArticle(root, {
@@ -46765,7 +47064,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (rec.title != null) paintArticleTitle(article, currentPost || { title: rec.title });
       if (rec.body != null) {
         const bodyEl = article.querySelector(":scope > .post-body");
-        if (bodyEl && !bodyEl.querySelector(".nsfw-hold-post")) {
+        if (bodyEl && !bodyHasHold(bodyEl)) {
           const paint = () => {
             if (!bodyEl.isConnected) return;
             bodyEl.innerHTML = HiveMd.renderMarkdown(rec.body || "");
@@ -49443,6 +49742,7 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function boot() {
+    startHiveioBlacklist();
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     if (window.cs77FontSize) window.cs77FontSize.apply(window.cs77FontSize.read());
     if (window.cs77Theme) {

@@ -702,11 +702,11 @@
     return '<div class="card-video embed-file">' + html + "</div>";
   }
 
-  function embedMetaHtml(post) {
+  function embedMetaHtml(post, opts) {
     var name = String(post.author || "").replace(/^@/, "");
     var rep = Math.floor(HiveMd.displayReputation(post.author_reputation));
-    var avatar = Avatars.html(name, "small");
-    var community = embedCommunityHtml(post);
+    var avatar = opts && opts.avatar === false ? "" : Avatars.html(name, "small");
+    var community = opts && opts.community === false ? "" : embedCommunityHtml(post);
     return (
       '<div class="card-meta"><span class="embed-meta"><span class="author-link">' +
       avatar +
@@ -867,9 +867,37 @@
     return false;
   }
 
+  function blacklistCollapse(post) {
+    if (!CS77_ENABLE_CONTENT_MODERATION) return null;
+    if (!post || typeof Cs77Blacklist === "undefined" || typeof Cs77Blacklist.postCollapse !== "function") {
+      return null;
+    }
+    return Cs77Blacklist.postCollapse(post.author, post.permlink);
+  }
+
+  function embedCollapsedHtml(post, message) {
+    var href = HiveMd.escapeHtml(embedOpenUrl(post));
+    var author = HiveMd.escapeHtml(post.author || "");
+    var permlink = HiveMd.escapeHtml(post.permlink || "");
+    return (
+      '<a class="post-card embed-card is-muted" href="' +
+      href +
+      '" target="_blank" rel="noopener noreferrer" data-author="' +
+      author +
+      '" data-permlink="' +
+      permlink +
+      '">' +
+      embedMetaHtml(post, { avatar: false, community: false }) +
+      '<p class="muted-notice"><span>' +
+      HiveMd.escapeHtml(message || "content hidden due to moderation") +
+      "</span></p></a>"
+    );
+  }
+
   var embedGen = 0;
   var embedSizeObserver = null;
   var embedSizeLast = 0;
+  var embedLoaded = null;
 
   function postEmbedSize() {
     if (!document.documentElement.classList.contains("is-embed") || window.parent === window) return;
@@ -951,6 +979,7 @@
       return;
     }
     if (!post || !post.author || !post.permlink || isBlacklistedPost(post)) {
+      embedLoaded = post && post.author ? post : null;
       setTitle("Not found — CyberSpace77");
       paint(
         embedMessageHtml(
@@ -961,10 +990,56 @@
       );
       return;
     }
+    embedLoaded = post;
+    var collapse = blacklistCollapse(post);
+    if (collapse) {
+      setTitle("CyberSpace77");
+      paint(embedCollapsedHtml(post, collapse.message));
+      return;
+    }
     setTitle(embedTitleText(post) + " — CyberSpace77");
     await Avatars.prepare([post.author]);
     if (gen !== embedGen) return;
+    if (isBlacklistedPost(post)) {
+      setTitle("Not found — CyberSpace77");
+      paint(embedMessageHtml(name, link, "This post is not available."));
+      return;
+    }
+    collapse = blacklistCollapse(post);
+    if (collapse) {
+      setTitle("CyberSpace77");
+      paint(embedCollapsedHtml(post, collapse.message));
+      return;
+    }
     paint(embedCardHtml(post));
+  }
+
+  function applyEmbedBlacklist() {
+    var post = embedLoaded;
+    var route = parseEmbedRoute();
+    if (!post || !route || post.author !== route.author || post.permlink !== route.permlink) return;
+    var view = document.getElementById("view");
+    if (isBlacklistedPost(post)) {
+      var unavailable = view && view.querySelector(".embed-status");
+      if (unavailable && unavailable.textContent === "This post is not available.") return;
+      setTitle("Not found — CyberSpace77");
+      paint(embedMessageHtml(post.author, post.permlink, "This post is not available."));
+      return;
+    }
+    var collapse = blacklistCollapse(post);
+    if (!collapse) return;
+    var card = view && view.querySelector(".post-card");
+    if (card && card.classList.contains("is-muted")) return;
+    setTitle("CyberSpace77");
+    paint(embedCollapsedHtml(post, collapse.message));
+  }
+
+  function startEmbedBlacklist() {
+    if (!CS77_ENABLE_CONTENT_MODERATION) return;
+    if (typeof Cs77Blacklist === "undefined" || typeof Cs77Blacklist.refreshHiveio !== "function") return;
+    Cs77Blacklist.refreshHiveio(true).then(function (applied) {
+      if (applied) applyEmbedBlacklist();
+    }, function () {});
   }
 
   function boot() {
@@ -979,6 +1054,7 @@
       paint(embedMessageHtml("", "", "This post could not be found."));
       return;
     }
+    startEmbedBlacklist();
     renderEmbed(route.author, route.permlink);
   }
 

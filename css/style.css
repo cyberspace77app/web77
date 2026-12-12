@@ -3452,6 +3452,15 @@ a.community:hover {
   color: var(--gray);
 }
 
+.blacklist-hold .nsfw-hold-label {
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  line-height: 1.5;
+  letter-spacing: 0;
+  max-width: 34rem;
+  color: var(--gray-dim);
+}
+
 .nsfw-hold-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3460,7 +3469,8 @@ a.community:hover {
 }
 
 .nsfw-reveal,
-.nsfw-always {
+.nsfw-always,
+.blacklist-reveal {
   appearance: none;
   margin: 0;
   padding: 0.42rem 0.8rem;
@@ -3477,14 +3487,16 @@ a.community:hover {
 }
 
 .nsfw-reveal:hover,
-.nsfw-always:hover {
+.nsfw-always:hover,
+.blacklist-reveal:hover {
   color: var(--yellow);
   border-color: var(--yellow);
   text-shadow: var(--glow-yellow);
 }
 
 .nsfw-reveal:focus-visible,
-.nsfw-always:focus-visible {
+.nsfw-always:focus-visible,
+.blacklist-reveal:focus-visible {
   outline: 1px solid var(--yellow);
   outline-offset: 2px;
 }
