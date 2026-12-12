@@ -20,7 +20,7 @@ var cs77_blacklist_posts = [
 
 var Cs77Blacklist = (function () {
   var MOD_MESSAGE = "content hidden by the blacklist";
-  var MOD_HIVEIO_MESSAGE = "content hidden due to spam, phishing, or identity theft";
+  var MOD_HIVEIO_MESSAGE = "content hidden due to scams, phishing, or identity theft";
 
   function normUser(name) {
     return HiveApi.accountName(name);
