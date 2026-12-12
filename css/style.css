@@ -9210,7 +9210,7 @@ body:has(#supportersOverlay:not([hidden])) {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  background-color: var(--yellow);
+  background-color: var(--gray);
   -webkit-mask: url("../assets/logo.svg") center / contain no-repeat;
   mask: url("../assets/logo.svg") center / contain no-repeat;
   animation: spin 1.6s linear infinite;
