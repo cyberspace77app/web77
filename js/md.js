@@ -1452,9 +1452,19 @@
     if (!path) return null;
     const t = url.searchParams.get("t") || "";
     const start = /^\d{1,6}$/.test(t) ? t : "";
+    // view=shorts is the shorts-viewer hint on a watch or embed address.
+    // The player stays the normal embed. The frame is the 9:16 portrait box.
+    // autoplay and referral params stay off the player. The plain address
+    // keeps the hint so a pasted iframe still comes back portrait.
+    const short = String(url.searchParams.get("view") || "").trim().toLowerCase() === "shorts";
     const src = "https://odysee.com/$/embed/" + path + (start ? "?t=" + start : "");
-    const plain = "https://odysee.com/" + path + (start ? "?t=" + start : "");
-    return { src: src, plain: plain, title: "Odysee" };
+    let plainQuery = "";
+    if (short) plainQuery += "view=shorts";
+    if (start) plainQuery += (plainQuery ? "&" : "") + "t=" + start;
+    const plain = "https://odysee.com/" + path + (plainQuery ? "?" + plainQuery : "");
+    const info = { src: src, plain: plain, title: "Odysee" };
+    if (short) info.kind = "portrait";
+    return info;
   }
 
   function skatehypeId(parts) {
