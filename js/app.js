@@ -2576,7 +2576,10 @@ let CS77_FILTER_LOW_REP = 20;
     if (!wrap || !pill) return;
     downvotePreview.add(postKey(author, permlink));
     syncDownvotePills(author, permlink, state.downCount);
-    showDownvoteSlider(pill);
+    // The slider anchors to the footer pill. From the title stats that pill
+    // can sit below a long article, so dock it when it would be off screen.
+    const fromArticleStats = Boolean(moreRoot.closest(".article-stats"));
+    showDownvoteSlider(pill, fromArticleStats ? { dockWhenHidden: true } : null);
   }
 
   function syncVoteButtons(author, permlink, state) {
@@ -2860,7 +2863,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   function placeVoteSlider(btn, panel) {
     const rect = btn.getBoundingClientRect();
-    const keyboardDock =
+    const dockWhenHidden =
       openSlider &&
       openSlider.panel === panel &&
       openSlider.dockWhenHidden;
@@ -2877,9 +2880,10 @@ let CS77_FILTER_LOW_REP = 20;
       panel.style.left = Math.max(8, Math.round(maxRight - box.width)) + "px";
     }
     if (panel.getBoundingClientRect().left < 8) panel.style.left = "8px";
-    // A partly visible arrow still anchors the panel under itself, which can
-    // leave the panel below the fold. Keyboard upvote docks it instead.
-    if (keyboardDock && !votePanelFits(panel)) dockVoteSlider(panel);
+    // A partly visible control still anchors the panel under itself, which can
+    // leave the panel below the fold. The keyboard upvote, and a downvote
+    // opened from the article title stats, dock it at the bottom instead.
+    if (dockWhenHidden && !votePanelFits(panel)) dockVoteSlider(panel);
   }
 
   function repositionOpenSlider(e) {
@@ -4056,8 +4060,8 @@ let CS77_FILTER_LOW_REP = 20;
     queueReblog(author, permlink, Boolean(openReblog && openReblog.already));
   }
 
-  function showVotePanel(btn, mode) {
-    const dockWhenHidden = feedKeyDockSlider;
+  function showVotePanel(btn, mode, opts) {
+    const dockWhenHidden = Boolean(feedKeyDockSlider || (opts && opts.dockWhenHidden));
     feedKeyDockSlider = false;
     hideVoteSlider();
     const wrap = btn && btn.closest(".vote-wrap");
@@ -4155,8 +4159,8 @@ let CS77_FILTER_LOW_REP = 20;
     showVotePanel(btn, "up");
   }
 
-  function showDownvoteSlider(btn) {
-    showVotePanel(btn, "down");
+  function showDownvoteSlider(btn, opts) {
+    showVotePanel(btn, "down", opts);
   }
 
   function readOpenSliderPercent(mode) {
