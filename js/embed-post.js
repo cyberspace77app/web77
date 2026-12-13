@@ -1042,6 +1042,53 @@
     }, function () {});
   }
 
+  function prefersReducedMotion() {
+    return Boolean(
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  // Same hex as the header logo. Horizontal pointer movement turns it while
+  // the pointer is over the card. Leaving snaps it back through the CSS transition.
+  function bindEmbedLogoSpin() {
+    var card = null;
+    var angle = 0;
+
+    function logoOf(root) {
+      return root ? root.querySelector(".embed-mark-logo") : null;
+    }
+
+    document.addEventListener("pointerover", function (e) {
+      var next = e.target.closest ? e.target.closest(".embed-card") : null;
+      if (!next || next === card) return;
+      card = next;
+      angle = 0;
+      var logo = logoOf(card);
+      if (logo && !prefersReducedMotion()) logo.classList.add("is-spinning");
+    });
+
+    document.addEventListener("pointermove", function (e) {
+      if (!card || prefersReducedMotion()) return;
+      if (!card.contains(e.target)) return;
+      var logo = logoOf(card);
+      if (!logo) return;
+      angle += e.movementX;
+      logo.style.transform = "rotate(" + angle + "deg)";
+    });
+
+    document.addEventListener("pointerout", function (e) {
+      if (!card) return;
+      var next = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest(".embed-card") : null;
+      if (next === card) return;
+      var logo = logoOf(card);
+      card = null;
+      angle = 0;
+      if (!logo) return;
+      logo.classList.remove("is-spinning");
+      logo.style.transform = "rotate(0deg)";
+    });
+  }
+
   function boot() {
     if (!window.HiveApi || !window.HiveMd) {
       setTitle("CyberSpace77");
@@ -1057,6 +1104,8 @@
     startEmbedBlacklist();
     renderEmbed(route.author, route.permlink);
   }
+
+  bindEmbedLogoSpin();
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
