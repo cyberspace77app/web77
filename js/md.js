@@ -1278,40 +1278,8 @@
     );
   }
 
-  // A /shorts/ id is not the embed id. oEmbed maps it to a different
-  // /embed/ id, and Rumble does not send CORS, so
-  // embeds.cyberspace77.com/rumble-embed.php does that lookup. A short
-  // starts portrait. An /embed/ address is a player immediately. A watch
-  // page stays a link.
-  function rumbleShortId(path) {
-    const match = /^\/shorts\/(v[0-9a-z]{4,16})$/i.exec(path || "");
-    return match ? match[1].toLowerCase() : "";
-  }
-
-  function rumbleShortPage(id) {
-    return "https://rumble.com/shorts/" + id;
-  }
-
-  function rumbleLookupPage(url) {
-    const shortId = rumbleShortId(trimmedPath(url));
-    return shortId ? rumbleShortPage(shortId) : "";
-  }
-
-  function rumblePlaceholder(page, portrait) {
-    const href = escapeHtml(page);
-    return (
-      '<div class="embed' +
-      (portrait ? " embed-portrait" : "") +
-      '" data-rumble="' +
-      href +
-      '"><a href="' +
-      href +
-      '">' +
-      href +
-      "</a></div>"
-    );
-  }
-
+  // Only an /embed/ address is a player. A short id is not the embed id,
+  // and a watch page is not either, so both stay links.
   function rumbleFromUrl(href) {
     const url = httpUrl(href);
     if (!url) return null;
@@ -1321,14 +1289,9 @@
     if (!path || path.length > 300 || path.indexOf("..") !== -1) return null;
     if (/[<>"'\\\s]/.test(path)) return null;
     const embed = /^\/embed\/([a-z0-9]{4,20}(?:\.[a-z0-9]{4,20})?)$/i.exec(path);
-    if (embed) {
-      const src = "https://rumble.com/embed/" + embed[1].toLowerCase() + "/";
-      return { src: src, plain: src, title: "Rumble" };
-    }
-    const shortId = rumbleShortId(path);
-    if (!shortId) return null;
-    const plain = rumbleShortPage(shortId);
-    return { plain: plain, title: "Rumble", kind: "portrait", resolve: "short" };
+    if (!embed) return null;
+    const src = "https://rumble.com/embed/" + embed[1].toLowerCase() + "/";
+    return { src: src, plain: src, title: "Rumble" };
   }
 
   function peerTime(value) {
@@ -2353,8 +2316,6 @@
           const hosted = hostedVideoFromUrl(url);
           if (hosted && hosted.src) {
             html = iframeEmbedHtml(hosted.src, hosted.title, hosted.kind, hosted.sandbox);
-          } else if (hosted && hosted.resolve && hosted.plain) {
-            html = rumblePlaceholder(hosted.plain, hosted.kind === "portrait");
           } else {
             const imgur = imgurPostFromUrl(url);
             if (imgur) html = imgurEmbedHtml(imgur);
@@ -3189,96 +3150,6 @@
     }
   }
 
-  // A short's public id is not the player id. The embeds host asks Rumble's
-  // oEmbed endpoint and returns the /embed/ address. A miss becomes a link.
-  const rumbleLooks = new Map();
-
-  function rumbleHostOk(url) {
-    const host = bareHost(url);
-    return host === "rumble.com" || host === "www.rumble.com";
-  }
-
-  function rumbleLookup(page) {
-    const pending = rumbleLooks.get(page);
-    if (pending) return pending;
-    const job = fetch(HOSTED_EMBED_ORIGIN + "/rumble-embed.php?url=" + encodeURIComponent(page), { credentials: "omit" })
-      .then(function (res) {
-        return res && res.ok ? res.json() : null;
-      })
-      .then(function (data) {
-        const src = data && data.src;
-        if (!trustedPlayerSrc(src)) {
-          rumbleLooks.delete(page);
-          return null;
-        }
-        const w = Number(data.w);
-        const h = Number(data.h);
-        const sized = w > 0 && h > 0;
-        return { src: src, wide: sized ? w >= h : null };
-      })
-      .catch(function () {
-        rumbleLooks.delete(page);
-        return null;
-      });
-    rumbleLooks.set(page, job);
-    return job;
-  }
-
-  function rumbleFailed(box) {
-    if (!box || !box.isConnected || !box.parentNode) return;
-    const href = box.getAttribute("data-rumble") || "";
-    const url = httpUrl(href);
-    if (!url || !rumbleHostOk(url) || !rumbleLookupPage(url)) {
-      box.remove();
-      return;
-    }
-    const p = document.createElement("p");
-    const a = document.createElement("a");
-    a.href = href;
-    a.textContent = href;
-    p.appendChild(a);
-    box.parentNode.replaceChild(p, box);
-  }
-
-  function fillRumble(box, info) {
-    if (!box || !box.isConnected || box.getAttribute("data-rumble-ready")) return;
-    if (!info || !trustedPlayerSrc(info.src)) {
-      rumbleFailed(box);
-      return;
-    }
-    box.setAttribute("data-rumble-ready", "1");
-    if (!frameLocked(box) && info.wide === true) box.classList.remove("embed-portrait");
-    if (!frameLocked(box) && info.wide === false) box.classList.add("embed-portrait");
-    const card = box.closest && box.closest(".card-video");
-    if (card && !card.getAttribute("data-player")) card.setAttribute("data-player", "rumble");
-    const allow = card ? "autoplay; fullscreen; picture-in-picture" : "fullscreen; picture-in-picture";
-    box.innerHTML =
-      '<iframe src="' +
-      escapeHtml(info.src) +
-      '" allow="' +
-      allow +
-      '" allowfullscreen loading="lazy" title="Rumble"></iframe>';
-  }
-
-  function watchRumble(root) {
-    if (typeof fetch !== "function") return;
-    const scope = root && root.querySelectorAll ? root : document;
-    const boxes = scope.querySelectorAll("[data-rumble]");
-    for (let i = 0; i < boxes.length; i++) {
-      const box = boxes[i];
-      if (box.getAttribute("data-rumble-ready") || box.getAttribute("data-rumble-fetch")) continue;
-      const page = box.getAttribute("data-rumble") || "";
-      const url = httpUrl(page);
-      const lookup = url && rumbleHostOk(url) ? rumbleLookupPage(url) : "";
-      if (!lookup) continue;
-      box.setAttribute("data-rumble-fetch", "1");
-      rumbleLookup(lookup).then(function (info) {
-        if (info) fillRumble(box, info);
-        else rumbleFailed(box);
-      });
-    }
-  }
-
   if (typeof document !== "undefined") {
     ensureThreeSpeakPlayer();
     ensureHostedEmbedSize();
@@ -3297,7 +3168,6 @@
         watchSkatehypeFrames(document);
         watchThreeSpeakFrames(document);
         watchPeerFrames(document);
-        watchRumble(document);
       };
       const queueSkateOrient = function () {
         if (skateOrientQueued) return;
