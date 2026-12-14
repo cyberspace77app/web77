@@ -337,6 +337,9 @@ let CS77_FILTER_LOW_REP = 20;
   const payoutByKey = new Map();
   const contentByKey = new Map();
   let pendingCommentsScroll = false;
+  // c on a feed card. author/permlink whose comment box should take focus
+  // once that post's comments section is on screen.
+  let focusCommentKey = "";
   let pendingPublish = false;
   let publishDest = { type: "blog", name: "", title: "My cyberspace" };
   // Set when this visit picks Publish in. A blog publish clears the saved
@@ -5146,6 +5149,31 @@ let CS77_FILTER_LOW_REP = 20;
     const input = rootCommentComposerInput();
     if (!input) return false;
     input.focus({ preventScroll: true });
+    return true;
+  }
+
+  function commentFocusKey(author, permlink) {
+    const name = String(author || "")
+      .replace(/^@/, "")
+      .toLowerCase();
+    const link = String(permlink || "");
+    if (!name || !link) return "";
+    return name + "/" + link;
+  }
+
+  function commentKeyFocusPending() {
+    return Boolean(
+      focusCommentKey &&
+        postLayer.open &&
+        focusCommentKey === commentFocusKey(postLayer.author, postLayer.permlink)
+    );
+  }
+
+  function finishCommentKeyFocus() {
+    if (!commentKeyFocusPending()) return false;
+    const section = document.getElementById("comments");
+    if (section && commentsAreShowing()) focusRootCommentComposer();
+    focusCommentKey = "";
     return true;
   }
 
@@ -20672,6 +20700,14 @@ let CS77_FILTER_LOW_REP = 20;
     const pv = postViewEl();
     if (!pv) return;
     pv.innerHTML = html;
+    const markup = String(html || "");
+    if (
+      focusCommentKey &&
+      markup.indexOf("loading-row") === -1 &&
+      markup.indexOf('id="comments"') === -1
+    ) {
+      focusCommentKey = "";
+    }
     focusOpenPost();
   }
 
@@ -21586,6 +21622,7 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function suspendPostLayer(opts) {
+    focusCommentKey = "";
     if (!postLayer.open) return;
     stopCommentJump();
     rememberPostSnap();
@@ -21691,9 +21728,11 @@ let CS77_FILTER_LOW_REP = 20;
 
   function settlePostAnchor(opts, commentsReady) {
     if (!postLayer.open) return;
+    const fromKey = commentKeyFocusPending();
     const jumpComments =
       Boolean(opts && opts.jumpComments) ||
-      (!HASH_ROUTING && location.hash === "#comments");
+      (!HASH_ROUTING && location.hash === "#comments") ||
+      fromKey;
     const anchor =
       (opts && opts.anchor) || commentHashFromLocation();
     if (jumpComments) {
@@ -21702,6 +21741,7 @@ let CS77_FILTER_LOW_REP = 20;
       // reader has already scrolled away.
       scrollToComments("auto");
       armPostAnchorJump(() => document.getElementById("comments"));
+      if (fromKey) finishCommentKeyFocus();
       return;
     }
     if (!anchor) return;
@@ -21722,6 +21762,12 @@ let CS77_FILTER_LOW_REP = 20;
       .toLowerCase();
     const p = String(permlink || "");
     const options = opts || {};
+    // A title click must not inherit a c meant for another open.
+    // c pressed while this open is already in flight is set later, so it
+    // still lands in the comment box when the article paints.
+    if (focusCommentKey && (focusCommentKey !== commentFocusKey(a, p) || !options.jumpComments)) {
+      focusCommentKey = "";
+    }
     const layer = postLayerEl();
     const pv = postViewEl();
     if (!layer || !pv) {
@@ -21792,6 +21838,7 @@ let CS77_FILTER_LOW_REP = 20;
     // A fresh open still follows #comments or a comment link.
     // An account switch keeps the reader where they were on this post.
     const keepPlace = Boolean(options.held && useSnap) || reloadingOpen;
+    if (keepPlace) focusCommentKey = "";
     const paintKeptArticle = (node, articleOpts) => {
       const y = reloadingOpen ? scrollYNow() : null;
       const painted = paintArticle(node, articleOpts);
@@ -21900,6 +21947,7 @@ let CS77_FILTER_LOW_REP = 20;
           paintPostMessage(notFoundHtml("This post could not be found on Hive."));
         } else {
           fillCommentList(commentsErrorHtml("Couldn't load comments."));
+          finishCommentKeyFocus();
         }
         return;
       }
@@ -21937,6 +21985,7 @@ let CS77_FILTER_LOW_REP = 20;
         paintPostMessage(notFoundHtml(msg || "Could not load this post."));
       } else {
         fillCommentList(commentsErrorHtml(msg));
+        finishCommentKeyFocus();
       }
     }
   }
@@ -48611,6 +48660,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (!keepPost) currentPost = null;
     pendingCommentsScroll = false;
+    focusCommentKey = "";
 
     if (r.name !== "publish") publishNavPushed = false;
 
@@ -49643,6 +49693,66 @@ let CS77_FILTER_LOW_REP = 20;
     return true;
   }
 
+  function postCommentsStillLoading() {
+    if (!postLayer.open || commentsAreShowing()) return false;
+    const pv = document.getElementById("postView");
+    return Boolean(pv && pv.querySelector(".loading-row"));
+  }
+
+  // Open the current post's comments and focus the new-comment box.
+  // A post that is already open only scrolls there, the same as the first
+  // mobile press on Publish.
+  function feedKeyComments() {
+    if (document.body.classList.contains("is-post-open")) {
+      if (commentsAreShowing() && document.getElementById("comments")) {
+        setSessionMenuOpen(false);
+        setAccountMenuOpen(false);
+        closeLogoMenu();
+        if (openSlider) hideVoteSlider();
+        closeCommentSort();
+        closeContentMore();
+        hideZapTips();
+        focusCommentKey = "";
+        scrollToComments();
+        focusRootCommentComposer();
+        return true;
+      }
+      if (postCommentsStillLoading()) {
+        const key = commentFocusKey(postLayer.author, postLayer.permlink);
+        if (!key) return false;
+        setSessionMenuOpen(false);
+        setAccountMenuOpen(false);
+        closeLogoMenu();
+        if (openSlider) hideVoteSlider();
+        focusCommentKey = key;
+        return true;
+      }
+      return false;
+    }
+    const items = feedKeyItems();
+    if (!items.length) return false;
+    const item = feedKeyLocked(items) || feedKeyCurrentItem(items);
+    if (!item) return false;
+    const card = item.querySelector("article.post-card");
+    const hit = card && card.querySelector("a.card-hit");
+    const href = hit && hit.getAttribute("href");
+    if (!href) return false;
+    const key = commentFocusKey(card.getAttribute("data-author"), card.getAttribute("data-permlink"));
+    setSessionMenuOpen(false);
+    setAccountMenuOpen(false);
+    closeLogoMenu();
+    if (openSlider) hideVoteSlider();
+    pendingCommentsScroll = true;
+    focusCommentKey = key;
+    navigate(href);
+    if (parseRoute().name !== "post") {
+      focusCommentKey = "";
+      pendingCommentsScroll = false;
+      return false;
+    }
+    return true;
+  }
+
   // Same path as the Search link. A Search page that is already open keeps its tab.
   function feedKeySearch() {
     setSessionMenuOpen(false);
@@ -49672,6 +49782,7 @@ let CS77_FILTER_LOW_REP = 20;
       key !== "z" &&
       key !== "n" &&
       key !== "p" &&
+      key !== "c" &&
       key !== "enter"
     ) {
       return;
@@ -49693,6 +49804,12 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (key === "p") {
       if (!feedKeyPublish()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (key === "c") {
+      if (e.repeat || !feedKeyComments()) return;
       e.preventDefault();
       e.stopPropagation();
       return;
