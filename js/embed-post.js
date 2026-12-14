@@ -1048,11 +1048,13 @@
     );
   }
 
-  // Same hex as the header logo. Horizontal pointer movement turns it while
-  // the pointer is over the card. Leaving snaps it back through the CSS transition.
+  // Same hex as the header logo, at about a third of that speed.
+  // Horizontal pointer movement turns it while the pointer is over the card.
+  // Leaving snaps it back through the CSS transition.
   function bindEmbedLogoSpin() {
     var card = null;
     var angle = 0;
+    var spin = 1 / 3;
 
     function logoOf(root) {
       return root ? root.querySelector(".embed-mark-logo") : null;
@@ -1072,7 +1074,7 @@
       if (!card.contains(e.target)) return;
       var logo = logoOf(card);
       if (!logo) return;
-      angle += e.movementX;
+      angle += e.movementX * spin;
       logo.style.transform = "rotate(" + angle + "deg)";
     });
 
