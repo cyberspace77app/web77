@@ -1231,6 +1231,12 @@
       }
       return !url.hash;
     }
+    if (host === "player.bilibili.com") return bilibiliPlayerSrcOk(url);
+    if (host === "embed.nicovideo.jp") return niconicoPlayerSrcOk(url);
+    if (host === "vk.com") return vkPlayerSrcOk(url);
+    if (host === "rutube.ru") return rutubePlayerSrcOk(url);
+    if (host === "vod.sooplive.com") return soopPlayerSrcOk(url);
+    if (host === "open.douyin.com") return douyinPlayerSrcOk(url);
     return false;
   }
 
@@ -1255,21 +1261,28 @@
     return !blocked[slug.toLowerCase()];
   }
 
-  function iframeEmbedHtml(src, title, kind, sandbox) {
+  function iframeEmbedHtml(src, title, kind, sandbox, referrer) {
     if (!trustedPlayerSrc(src)) return "";
     let cls = "embed";
-    if (kind === "portrait") cls += " embed-portrait";
+    if (kind === "portrait" || kind === "douyin") cls += " embed-portrait";
+    if (kind === "douyin") cls += " embed-douyin";
+    else if (kind === "douyin-wide") cls += " embed-douyin-wide";
     else if (kind === "twitch") cls += " embed-twitch";
     const sand = sandbox
       ? ' sandbox="allow-same-origin allow-scripts allow-popups allow-forms"'
       : "";
+    const ref = referrer ? ' referrerpolicy="' + escapeHtml(referrer) + '"' : "";
+    const scroll = kind === "douyin" || kind === "douyin-wide" ? ' scrolling="no"' : "";
     return (
       '<div class="' +
       cls +
       '">' +
       '<iframe src="' +
       escapeHtml(src) +
-      '" allow="fullscreen; picture-in-picture"' +
+      '"' +
+      ref +
+      scroll +
+      ' allow="fullscreen; picture-in-picture"' +
       sand +
       ' allowfullscreen loading="lazy" title="' +
       escapeHtml(title || "Video") +
@@ -1611,6 +1624,408 @@
     return { plain: "https://www.instagram.com/reel/" + code + "/", title: "Instagram" };
   }
 
+  // A positive integer with no leading zero. maxDigits includes the first digit.
+  function embedInt(value, maxDigits) {
+    const v = String(value || "").trim();
+    const cap = maxDigits > 1 ? maxDigits - 1 : 0;
+    if (!new RegExp("^[1-9]\\d{0," + cap + "}$").test(v)) return "";
+    return v;
+  }
+
+  // Seconds, or 1h2m3s. The players below take a whole number of seconds.
+  function clockSeconds(value) {
+    const direct = embedInt(value, 6);
+    if (direct) return direct;
+    const m = /^(?:(\d{1,3})h)?(?:(\d{1,3})m)?(?:(\d{1,3})s)?$/i.exec(String(value || "").trim());
+    if (!m || (!m[1] && !m[2] && !m[3])) return "";
+    const sec = Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
+    if (sec < 1 || sec > 999999) return "";
+    return String(sec);
+  }
+
+  function onlyQueryKeys(url, allowed) {
+    const keys = Array.from(url.searchParams.keys());
+    for (let i = 0; i < keys.length; i++) {
+      if (!allowed[keys[i]]) return false;
+    }
+    return !url.hash;
+  }
+
+  // Official player: player.bilibili.com/player.html?bvid= or ?aid= or
+  // ?episodeId= / ?seasonId=. A watch page does not say portrait or landscape.
+  // Bilibili's view API only allows its own origin, so the frame stays 16:9
+  // unless the address sets orientation or both dimensions. p is the part.
+  function bilibiliPlayerSrcOk(url) {
+    if ((url.pathname || "/") !== "/player.html") return false;
+    if (!onlyQueryKeys(url, { bvid: 1, aid: 1, episodeId: 1, seasonId: 1, p: 1, t: 1 })) return false;
+    const bvid = url.searchParams.get("bvid") || "";
+    const aid = url.searchParams.get("aid") || "";
+    const episodeId = url.searchParams.get("episodeId") || "";
+    const seasonId = url.searchParams.get("seasonId") || "";
+    const present = [bvid, aid, episodeId, seasonId].filter(Boolean);
+    if (present.length !== 1) return false;
+    if (bvid && !/^BV[0-9A-Za-z]{10}$/.test(bvid)) return false;
+    if (aid && !embedInt(aid, 16)) return false;
+    if (episodeId && !embedInt(episodeId, 12)) return false;
+    if (seasonId && !embedInt(seasonId, 12)) return false;
+    const p = url.searchParams.get("p");
+    if (p != null && !embedInt(p, 4)) return false;
+    const t = url.searchParams.get("t");
+    if (t != null && !embedInt(t, 6)) return false;
+    return true;
+  }
+
+  function bilibiliPack(info) {
+    let query = "";
+    if (info.bvid) query = "bvid=" + info.bvid;
+    else if (info.aid) query = "aid=" + info.aid;
+    else if (info.episodeId) query = "episodeId=" + info.episodeId;
+    else if (info.seasonId) query = "seasonId=" + info.seasonId;
+    else return null;
+    const ugc = !!(info.bvid || info.aid);
+    if (ugc && info.p) query += "&p=" + info.p;
+    if (info.t) query += "&t=" + info.t;
+    const src = "https://player.bilibili.com/player.html?" + query;
+    let plain = "https://www.bilibili.com";
+    if (info.bvid) plain += "/video/" + info.bvid;
+    else if (info.aid) plain += "/video/av" + info.aid;
+    else if (info.episodeId) plain += "/bangumi/play/ep" + info.episodeId;
+    else plain += "/bangumi/play/ss" + info.seasonId;
+    const extra = [];
+    if (ugc && info.p) extra.push("p=" + info.p);
+    if (info.t) extra.push("t=" + info.t);
+    if (extra.length) plain += "?" + extra.join("&");
+    return { src: src, plain: plain, title: "Bilibili" };
+  }
+
+  function bilibiliFromUrl(href) {
+    const url = httpUrl(href);
+    if (!url) return null;
+    const host = bareHost(url);
+    const known =
+      host === "bilibili.com" ||
+      host === "www.bilibili.com" ||
+      host === "m.bilibili.com" ||
+      host === "player.bilibili.com" ||
+      host === "b23.tv" ||
+      host === "www.b23.tv";
+    if (!known) return null;
+    const path = trimmedPath(url);
+    if (!path || path.length > 300 || path.indexOf("..") !== -1) return null;
+    const info = {
+      p: embedInt(url.searchParams.get("p") || url.searchParams.get("page"), 4),
+      t: clockSeconds(url.searchParams.get("t")),
+    };
+    if (host === "player.bilibili.com") {
+      if (path !== "/player.html") return null;
+      const bvid = url.searchParams.get("bvid") || "";
+      if (/^BV[0-9A-Za-z]{10}$/.test(bvid)) info.bvid = bvid;
+      else if (embedInt(url.searchParams.get("aid"), 16)) info.aid = embedInt(url.searchParams.get("aid"), 16);
+      else if (embedInt(url.searchParams.get("episodeId"), 12)) {
+        info.episodeId = embedInt(url.searchParams.get("episodeId"), 12);
+      } else if (embedInt(url.searchParams.get("seasonId"), 12)) {
+        info.seasonId = embedInt(url.searchParams.get("seasonId"), 12);
+      } else return null;
+      return bilibiliPack(info);
+    }
+    if (host === "b23.tv" || host === "www.b23.tv") {
+      if (/^\/BV[0-9A-Za-z]{10}$/.test(path)) info.bvid = path.slice(1);
+      else {
+        const av = /^\/av([1-9]\d{0,15})$/i.exec(path);
+        if (!av) return null;
+        info.aid = av[1];
+      }
+      return bilibiliPack(info);
+    }
+    // /en/video/ is the same watch page. The language segment is two letters,
+    // or a code such as zh-Hans. The id after it is unchanged.
+    const watchPath = path.replace(/^\/[a-z]{2}(?:-[a-z]{2,8})?(?=\/)/i, "");
+    const video = /^\/video\/(.+)$/i.exec(watchPath);
+    if (video) {
+      const rest = video[1];
+      if (/^BV[0-9A-Za-z]{10}$/.test(rest)) info.bvid = rest;
+      else {
+        const av = /^av([1-9]\d{0,15})$/i.exec(rest);
+        if (!av) return null;
+        info.aid = av[1];
+      }
+      return bilibiliPack(info);
+    }
+    const bangumi = /^\/bangumi\/play\/(ep|ss)([1-9]\d{0,11})$/i.exec(watchPath);
+    if (!bangumi) return null;
+    if (bangumi[1].toLowerCase() === "ep") info.episodeId = bangumi[2];
+    else info.seasonId = bangumi[2];
+    return bilibiliPack(info);
+  }
+
+  // The share snippet is a script. That script writes this iframe, which is
+  // the player we can use. A channel, a live page, and a user page stay links.
+  // The thumb API has no picture size and no cross-origin header, so the
+  // frame stays 16:9 unless the address sets one.
+  function niconicoIdOk(id) {
+    return /^(?:sm|nm|so)[1-9]\d{0,11}$/.test(String(id || ""));
+  }
+
+  function niconicoPlayerSrcOk(url) {
+    const path = trimmedPath(url);
+    if (!niconicoIdOk(path.slice("/watch/".length))) return false;
+    if (!onlyQueryKeys(url, { from: 1 })) return false;
+    const from = url.searchParams.get("from");
+    if (from != null && !embedInt(from, 6)) return false;
+    return path === "/watch/" + path.slice("/watch/".length);
+  }
+
+  function niconicoFromUrl(href) {
+    const url = httpUrl(href);
+    if (!url) return null;
+    const host = bareHost(url);
+    const path = trimmedPath(url);
+    if (!path || path.length > 300 || path.indexOf("..") !== -1) return null;
+    let raw = "";
+    if (host === "nico.ms" || host === "www.nico.ms") {
+      if (path.indexOf("/", 1) !== -1) return null;
+      raw = path.slice(1);
+    } else if (
+      host === "nicovideo.jp" ||
+      host === "www.nicovideo.jp" ||
+      host === "sp.nicovideo.jp" ||
+      host === "embed.nicovideo.jp"
+    ) {
+      const watch = /^\/watch\/([^/]+)(?:\/script)?$/i.exec(path);
+      if (!watch) return null;
+      raw = watch[1];
+    } else {
+      return null;
+    }
+    const id = String(raw || "").toLowerCase();
+    if (!niconicoIdOk(id)) return null;
+    const from = clockSeconds(url.searchParams.get("from") || url.searchParams.get("t"));
+    const src = "https://embed.nicovideo.jp/watch/" + id + (from ? "?from=" + from : "");
+    const plain = "https://www.nicovideo.jp/watch/" + id + (from ? "?from=" + from : "");
+    return { src: src, plain: plain, title: "Niconico" };
+  }
+
+  // vk.com/video_ext.php?oid=&id= is the widget. A public video plays without
+  // hash. hash and access_key are the private key when the address has one.
+  // /clip is a vertical clip. A normal /video page does not say its shape, and
+  // the widget URL does not either, so that frame stays 16:9.
+  function vkHostOk(host) {
+    return (
+      host === "vk.com" ||
+      host === "www.vk.com" ||
+      host === "m.vk.com" ||
+      host === "vk.ru" ||
+      host === "www.vk.ru" ||
+      host === "m.vk.ru" ||
+      host === "vkvideo.ru" ||
+      host === "www.vkvideo.ru" ||
+      host === "m.vkvideo.ru"
+    );
+  }
+
+  function vkToken(token) {
+    const m = /^(video|clip)(-?(?:[1-9]\d{0,14}))_([1-9]\d{0,14})$/i.exec(String(token || ""));
+    if (!m) return null;
+    return { clip: m[1].toLowerCase() === "clip", oid: m[2], id: m[3] };
+  }
+
+  function vkStart(value) {
+    const t = twitchTime(value);
+    if (!t || t === "0s") return "";
+    return t;
+  }
+
+  function vkPlayerSrcOk(url) {
+    if ((url.pathname || "/") !== "/video_ext.php") return false;
+    if (!onlyQueryKeys(url, { oid: 1, id: 1, hash: 1, t: 1 })) return false;
+    const oid = url.searchParams.get("oid") || "";
+    const id = url.searchParams.get("id") || "";
+    if (!/^-?(?:[1-9]\d{0,14})$/.test(oid) || !/^[1-9]\d{0,14}$/.test(id)) return false;
+    const hash = url.searchParams.get("hash");
+    if (hash != null && !/^[A-Za-z0-9]{8,64}$/.test(hash)) return false;
+    const t = url.searchParams.get("t");
+    if (t != null && (!t || t !== twitchTime(t) || t === "0s")) return false;
+    return true;
+  }
+
+  function vkFromUrl(href) {
+    const url = httpUrl(href);
+    if (!url) return null;
+    const host = bareHost(url);
+    if (!vkHostOk(host)) return null;
+    const path = trimmedPath(url);
+    if (!path || path.length > 400 || path.indexOf("..") !== -1) return null;
+    let token = null;
+    if (path === "/video_ext.php") {
+      const oid = url.searchParams.get("oid") || "";
+      const id = url.searchParams.get("id") || "";
+      if (!/^-?(?:[1-9]\d{0,14})$/.test(oid) || !/^[1-9]\d{0,14}$/.test(id)) return null;
+      token = { clip: false, oid: oid, id: id };
+    } else {
+      const parts = path.split("/").filter(Boolean);
+      if (parts.length >= 1 && parts.length <= 3) token = vkToken(parts[parts.length - 1]);
+      if (!token) {
+        const z = url.searchParams.get("z") || "";
+        const zm = /^(video|clip)-?(?:[1-9]\d{0,14})_[1-9]\d{0,14}/i.exec(z);
+        if (zm) token = vkToken(zm[0]);
+      }
+    }
+    if (!token) return null;
+    const hashRaw = url.searchParams.get("hash") || url.searchParams.get("access_key") || "";
+    const hash = /^[A-Za-z0-9]{8,64}$/.test(hashRaw) ? hashRaw : "";
+    const t = vkStart(url.searchParams.get("t") || "");
+    let src = "https://vk.com/video_ext.php?oid=" + token.oid + "&id=" + token.id;
+    if (hash) src += "&hash=" + hash;
+    if (t) src += "&t=" + t;
+    const site = host.indexOf("vkvideo.ru") !== -1 ? "https://vkvideo.ru" : host.indexOf("vk.ru") !== -1 ? "https://vk.ru" : "https://vk.com";
+    let plain = site + "/" + (token.clip ? "clip" : "video") + token.oid + "_" + token.id;
+    const extra = [];
+    if (hash) extra.push("hash=" + hash);
+    if (t) extra.push("t=" + t);
+    if (extra.length) plain += "?" + extra.join("&");
+    const out = { src: src, plain: plain, title: "VK Video" };
+    if (token.clip) out.kind = "portrait";
+    return out;
+  }
+
+  // play/embed/{32 hex}. Shorts use that same player. Rutube only documents
+  // them inside the horizontal player, and the video API does not send a
+  // cross-origin header, so only a /shorts/ address starts portrait.
+  // p is the key for a video that is shared by link.
+  function rutubePlayerSrcOk(url) {
+    if (!/^\/play\/embed\/[0-9a-f]{32}$/.test(trimmedPath(url))) return false;
+    if (!onlyQueryKeys(url, { p: 1, t: 1 })) return false;
+    const key = url.searchParams.get("p");
+    if (key != null && !/^[A-Za-z0-9_-]{8,64}$/.test(key)) return false;
+    const t = url.searchParams.get("t");
+    if (t != null && !embedInt(t, 6)) return false;
+    return true;
+  }
+
+  function rutubeFromUrl(href) {
+    const url = httpUrl(href);
+    if (!url) return null;
+    const host = bareHost(url);
+    if (host !== "rutube.ru" && host !== "www.rutube.ru" && host !== "m.rutube.ru") return null;
+    const path = trimmedPath(url);
+    const match = /^\/(video(?:\/private)?|play\/embed|shorts)\/([0-9a-f]{32})$/i.exec(path);
+    if (!match) return null;
+    const id = match[2].toLowerCase();
+    const short = match[1].toLowerCase() === "shorts";
+    const keyRaw = url.searchParams.get("p") || "";
+    const key = /^[A-Za-z0-9_-]{8,64}$/.test(keyRaw) ? keyRaw : "";
+    const t = clockSeconds(url.searchParams.get("t"));
+    let src = "https://rutube.ru/play/embed/" + id;
+    const q = [];
+    if (key) q.push("p=" + key);
+    if (t) q.push("t=" + t);
+    if (q.length) src += "?" + q.join("&");
+    let plain = "https://rutube.ru/";
+    if (short) plain += "shorts/" + id + "/";
+    else if (match[1].toLowerCase() === "video/private" || key) plain += "video/private/" + id + "/";
+    else plain += "video/" + id + "/";
+    const extra = [];
+    if (key) extra.push("p=" + key);
+    if (t) extra.push("t=" + t);
+    if (extra.length) plain += "?" + extra.join("&");
+    const out = { src: src, plain: plain, title: "Rutube" };
+    if (short) out.kind = "portrait";
+    return out;
+  }
+
+  // VOD player. vod.sooplive.co.kr redirects here. Catch is the vertical
+  // short. A live channel on play.sooplive.com stays a link. Chat stays off
+  // so the frame is the video. autoPlay stays off.
+  function soopPlayerSrcOk(url) {
+    if (!/^\/player\/\d{5,12}\/embed$/.test(trimmedPath(url))) return false;
+    if (url.searchParams.get("autoPlay") !== "false" || url.searchParams.get("showChat") !== "false") return false;
+    return onlyQueryKeys(url, { autoPlay: 1, showChat: 1 });
+  }
+
+  function soopFromUrl(href) {
+    const url = httpUrl(href);
+    if (!url) return null;
+    const host = bareHost(url);
+    const known =
+      host === "vod.sooplive.com" ||
+      host === "vod.sooplive.co.kr" ||
+      host === "sooplive.com" ||
+      host === "www.sooplive.com" ||
+      host === "sooplive.co.kr" ||
+      host === "www.sooplive.co.kr";
+    if (!known) return null;
+    const path = trimmedPath(url);
+    const player = /^\/player\/(\d{5,12})(?:\/(embed|catch))?$/i.exec(path);
+    const legacy = /^\/player\/station\/(\d{5,12})$/i.exec(path);
+    if (!player && !legacy) return null;
+    const id = player ? player[1] : legacy[1];
+    const catchVideo = !!(player && player[2] && player[2].toLowerCase() === "catch");
+    const src = "https://vod.sooplive.com/player/" + id + "/embed?autoPlay=false&showChat=false";
+    const plain = "https://vod.sooplive.com/player/" + id + (catchVideo ? "/catch" : "");
+    const out = { src: src, plain: plain, title: "SOOP" };
+    if (catchVideo) out.kind = "portrait";
+    return out;
+  }
+
+  // open.douyin.com/player/video?vid=&autoplay=0. The id is the number in
+  // /video/{id} or modal_id. A v.douyin.com short code has no id and stays a
+  // link. The picture-size API returns width and height and sends no
+  // cross-origin header, so a plain URL cannot be sorted here. Under 730px
+  // the player uses its phone box, 324 by 720, unless mode=pc is set. A
+  // landscape hint asks for that wide player. The frame for the phone box
+  // is the same 324 by 720, scaled down when the column is narrower. The
+  // player wants the parent address as the referrer.
+  function douyinIdOk(id) {
+    return /^[1-9]\d{14,21}$/.test(String(id || ""));
+  }
+
+  function douyinPlayerSrcOk(url) {
+    if ((url.pathname || "/") !== "/player/video") return false;
+    if (url.searchParams.get("autoplay") !== "0" || !douyinIdOk(url.searchParams.get("vid"))) return false;
+    const mode = url.searchParams.get("mode");
+    if (mode && mode !== "pc") return false;
+    const allowed = { vid: 1, autoplay: 1 };
+    if (mode) allowed.mode = 1;
+    return onlyQueryKeys(url, allowed);
+  }
+
+  function douyinFromUrl(href) {
+    const url = httpUrl(href);
+    if (!url) return null;
+    const host = bareHost(url);
+    const path = trimmedPath(url);
+    if (!path || path.length > 400 || path.indexOf("..") !== -1) return null;
+    let id = "";
+    if (host === "open.douyin.com") {
+      if (path !== "/player/video") return null;
+      id = url.searchParams.get("vid") || "";
+    } else if (
+      host === "douyin.com" ||
+      host === "www.douyin.com" ||
+      host === "m.douyin.com" ||
+      host === "iesdouyin.com" ||
+      host === "www.iesdouyin.com" ||
+      host === "v.douyin.com" ||
+      host === "www.v.douyin.com"
+    ) {
+      const watch = /^\/(?:share\/)?video\/(\d{15,22})$/.exec(path);
+      if (watch) id = watch[1];
+      else id = url.searchParams.get("modal_id") || "";
+    } else {
+      return null;
+    }
+    if (!douyinIdOk(id)) return null;
+    const hint = videoFrameHint(href);
+    const landscape = !!(hint && hint.orient === "landscape");
+    return {
+      src: "https://open.douyin.com/player/video?vid=" + id + "&autoplay=0" + (landscape ? "&mode=pc" : ""),
+      plain: "https://www.douyin.com/video/" + id,
+      title: "Douyin",
+      kind: landscape ? "douyin-wide" : "douyin",
+      referrer: "unsafe-url",
+    };
+  }
+
   function hostedVideoFromUrl(href) {
     return (
       rumbleFromUrl(href) ||
@@ -1620,6 +2035,12 @@
       skatehypeFromUrl(href) ||
       tiktokFromUrl(href) ||
       twitchFromUrl(href) ||
+      bilibiliFromUrl(href) ||
+      niconicoFromUrl(href) ||
+      vkFromUrl(href) ||
+      rutubeFromUrl(href) ||
+      soopFromUrl(href) ||
+      douyinFromUrl(href) ||
       instagramFromUrl(href)
     );
   }
@@ -2295,7 +2716,9 @@
   // taller than it is wide. The player then posts 3speak-player-ready, and that
   // picture replaces the thumbnail. peertube.tv and blurt.media start as the
   // responsive 16:9 frame and follow the video's aspect ratio once the API
-  // answers. The other hosted players are landscape. A wider Skate Hype preview
+  // answers. A VK clip, a Rutube short, a SOOP Catch, and a Douyin video start
+  // portrait. Bilibili, Niconico, a normal VK video, a Rutube video, and a SOOP
+  // VOD stay landscape. A wider Skate Hype preview
   // image drops the portrait frame. An Instagram Reel stays a link. An Imgur
   // post is a sandboxed frame on embeds.cyberspace77.com. A direct
   // i.imgur.com picture or video is not a post. ?orientation= or ?w= and ?h=
@@ -2315,7 +2738,7 @@
         else {
           const hosted = hostedVideoFromUrl(url);
           if (hosted && hosted.src) {
-            html = iframeEmbedHtml(hosted.src, hosted.title, hosted.kind, hosted.sandbox);
+            html = iframeEmbedHtml(hosted.src, hosted.title, hosted.kind, hosted.sandbox, hosted.referrer);
           } else {
             const imgur = imgurPostFromUrl(url);
             if (imgur) html = imgurEmbedHtml(imgur);
@@ -2395,7 +2818,14 @@
   function stampEmbedFrame(html, url) {
     const hint = videoFrameHint(url);
     if (!hint) return html;
-    return String(html || "").replace(/<div class="embed[^"]*"/, "<div " + embedBoxAttrs(hint.orient, true));
+    let next = String(html || "").replace(/<div class="embed[^"]*"/, "<div " + embedBoxAttrs(hint.orient, true));
+    if (!/open\.douyin\.com\/player\/video/.test(next)) return next;
+    if (hint.orient === "landscape") {
+      next = next.replace('class="embed"', 'class="embed embed-douyin-wide"');
+    } else if (hint.orient === "portrait") {
+      next = next.replace('class="embed embed-portrait"', 'class="embed embed-portrait embed-douyin"');
+    }
+    return next;
   }
 
   // A pasted player is rewritten to a canonical watch URL. That rewrite drops

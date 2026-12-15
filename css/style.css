@@ -4378,6 +4378,47 @@ html[data-theme="light"][data-color="cyberspace"] :is(
   }
 }
 
+/* Douyin's phone player is a fixed 324 by 720 page. The iframe stays that
+   size so the player lays out once, then scales into the column. A landscape
+   hint uses the wide player, which adds 35px of controls under the 16:9 picture. */
+.post-body .embed.embed-portrait.embed-douyin,
+.comment-body .embed.embed-portrait.embed-douyin,
+.post-card .embed.embed-portrait.embed-douyin {
+  width: min(100%, 324px);
+  aspect-ratio: 324 / 720;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+.post-body .embed.embed-portrait.embed-douyin iframe,
+.comment-body .embed.embed-portrait.embed-douyin iframe,
+.post-card .embed.embed-portrait.embed-douyin iframe {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: 324px;
+  height: 720px;
+  border: 0;
+  border-radius: 0;
+  transform: scale(calc(100cqi / 324px));
+  transform-origin: top left;
+}
+
+@media (max-width: 720px) {
+  .post-body .embed.embed-portrait.embed-douyin,
+  .comment-body .embed.embed-portrait.embed-douyin,
+  .post-card .embed.embed-portrait.embed-douyin {
+    width: min(100%, 324px, calc(78svh * 324 / 720));
+  }
+}
+
+.post-body .embed.embed-douyin-wide,
+.comment-body .embed.embed-douyin-wide,
+.post-card .embed.embed-douyin-wide {
+  height: 0;
+  padding-bottom: calc(56.25% + 35px);
+}
+
 .post-body .embed.embed-square,
 .comment-body .embed.embed-square,
 .post-card .embed.embed-square {

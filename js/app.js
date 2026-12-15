@@ -14651,6 +14651,8 @@ let CS77_FILTER_LOW_REP = 20;
     if (/skatehype\.com\/ifplay\.php/i.test(s)) return "skatehype";
     if (/tiktok\.com\/player\//i.test(s)) return "tiktok";
     if (/player\.twitch\.tv\/|clips\.twitch\.tv\/embed/i.test(s)) return "twitch";
+    if (/embed\.nicovideo\.jp\/watch\//i.test(s)) return "niconico";
+    if (/rutube\.ru\/play\/embed\//i.test(s)) return "rutube";
     // Imgur's player is a sandboxed frame. It is not a feed autoplay target.
     if (/class="imgur-embed"/.test(s)) return "";
     if (/<iframe\b/i.test(s)) return "iframe";
@@ -14693,6 +14695,29 @@ let CS77_FILTER_LOW_REP = 20;
     if (kind === "twitch") {
       url.searchParams.set("muted", "true");
       if (!url.searchParams.get("autoplay")) url.searchParams.set("autoplay", "false");
+      return url.toString();
+    }
+    if (kind === "niconico") {
+      // jsapi opens play, pause, and mute. Autoplay stays off the address so
+      // the clip waits until it is the one in view.
+      url.searchParams.set("jsapi", "1");
+      url.searchParams.set("playerId", "1");
+      url.searchParams.delete("autoplay");
+      return url.toString();
+    }
+    if (kind === "rutube") {
+      // autostartmute is the player's mute. autoplay=false overrides a
+      // server autostart so player:play is what starts the clip.
+      url.searchParams.set("autostartmute", "true");
+      url.searchParams.set("autoplay", "false");
+      return url.toString();
+    }
+    if (kind === "dtube") {
+      // muted=1 lets play() start without a click. Autoplay stays off so the
+      // clip waits until it is the one in view. The player posts dtube:ready
+      // only when the first CDN load succeeds, so the card cannot rely on it.
+      url.searchParams.set("muted", "1");
+      url.searchParams.delete("autoplay");
       return url.toString();
     }
     return src;
@@ -14840,6 +14865,80 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
+  let feedEmbedListening = false;
+
+  function feedPlayerMessageData(raw) {
+    if (typeof raw === "string") {
+      try {
+        return JSON.parse(raw);
+      } catch (err) {
+        return null;
+      }
+    }
+    return raw && typeof raw === "object" ? raw : null;
+  }
+
+  function niconicoPlayerId(iframe) {
+    try {
+      const src = iframe && iframe.getAttribute ? iframe.getAttribute("src") || "" : "";
+      return new URL(src, location.href).searchParams.get("playerId") || "1";
+    } catch (err) {
+      return "1";
+    }
+  }
+
+  function postNiconico(iframe, eventName, data) {
+    const msg = {
+      eventName: eventName,
+      sourceConnectorType: 1,
+      playerId: niconicoPlayerId(iframe),
+    };
+    if (data) msg.data = data;
+    postFeedPlayer(iframe, msg);
+  }
+
+  function postRutube(iframe, type) {
+    postFeedPlayer(iframe, JSON.stringify({ type: type, data: {} }));
+  }
+
+  // Niconico, Rutube, and DTube drop a play that arrives before the player
+  // exists. The ready notice is the moment a muted play will stick. DTube
+  // sends that notice only after its first CDN load; a fallback load resets
+  // an earlier play and stays quiet, so those cards retry for longer. A
+  // notice for a card that is no longer the current one does not start it.
+  function ensureFeedEmbedChannel() {
+    if (feedEmbedListening || typeof window === "undefined") return;
+    feedEmbedListening = true;
+    window.addEventListener("message", onFeedEmbedMessage);
+  }
+
+  function onFeedEmbedMessage(e) {
+    if (!e || !e.source) return;
+    const data = feedPlayerMessageData(e.data);
+    if (!data) return;
+    const origin = e.origin || "";
+    let readyKind = "";
+    if (origin === "https://embed.nicovideo.jp" && data.eventName === "loadComplete") readyKind = "niconico";
+    else if (origin === "https://rutube.ru" && data.type === "player:ready") readyKind = "rutube";
+    else if (origin === "https://play.d.tube" && data.type === "dtube:ready") readyKind = "dtube";
+    else return;
+    const frame = peerFrameFromSource(e.source);
+    const box = frame && frame.closest && frame.closest(".card-video");
+    if (!box || box !== feedVideoCurrent || feedVideoKind(box) !== readyKind) return;
+    if (readyKind === "niconico") {
+      postNiconico(frame, "mute", { mute: true });
+      postNiconico(frame, "play");
+      return;
+    }
+    if (readyKind === "dtube") {
+      postFeedPlayer(frame, { type: "dtube:mute" });
+      postFeedPlayer(frame, { type: "dtube:play" });
+      return;
+    }
+    postRutube(frame, "player:mute");
+    postRutube(frame, "player:play");
+  }
+
   function feedPlayerUrl(src, params) {
     const url = new URL(src, location.href);
     Object.keys(params).forEach((key) => {
@@ -14932,6 +15031,40 @@ let CS77_FILTER_LOW_REP = 20;
       }
       return;
     }
+    if (kind === "niconico") {
+      // Mute has no query flag. The ready notice mutes again, because a play
+      // sent before loadComplete is dropped and the later retry would be heard.
+      ensureFeedEmbedChannel();
+      if (action === "play") {
+        if (mute) postNiconico(iframe, "mute", { mute: true });
+        postNiconico(iframe, "play");
+      } else {
+        postNiconico(iframe, "pause");
+      }
+      return;
+    }
+    if (kind === "rutube") {
+      // player:mute is a no-op when autostartmute already muted the clip.
+      ensureFeedEmbedChannel();
+      if (action === "play") {
+        if (mute) postRutube(iframe, "player:mute");
+        postRutube(iframe, "player:play");
+      } else {
+        postRutube(iframe, "player:pause");
+      }
+      return;
+    }
+    if (kind === "dtube") {
+      // The player only reads an object whose type starts with dtube:.
+      ensureFeedEmbedChannel();
+      if (action === "play") {
+        if (mute) postFeedPlayer(iframe, { type: "dtube:mute" });
+        postFeedPlayer(iframe, { type: "dtube:play" });
+      } else {
+        postFeedPlayer(iframe, { type: "dtube:pause" });
+      }
+      return;
+    }
     if (action === "play") {
       if (mute) {
         postFeedPlayer(iframe, { type: "mute" });
@@ -15013,9 +15146,12 @@ let CS77_FILTER_LOW_REP = 20;
     run();
     if (kind === "file") armFileVideoPlay(box);
     if (FEED_SWAP_PARAMS[kind]) return;
+    // DTube's fallback CDN load finishes after the usual retries and does not
+    // post dtube:ready, so a play that landed during that load is lost.
+    const delays = kind === "dtube" ? [300, 900, 1800, 4000, 8000] : [300, 900, 1800];
     feedVideoTimers.set(
       box,
-      [300, 900, 1800].map((delay) => setTimeout(run, delay))
+      delays.map((delay) => setTimeout(run, delay))
     );
   }
 
@@ -15088,6 +15224,7 @@ let CS77_FILTER_LOW_REP = 20;
   function watchFeedVideos() {
     if (feedVideoWatchStarted || typeof MutationObserver !== "function" || !document.body) return;
     feedVideoWatchStarted = true;
+    ensureFeedEmbedChannel();
     const observer = new MutationObserver(() => {
       queueFeedVideoSync();
     });
