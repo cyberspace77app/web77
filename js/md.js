@@ -1237,6 +1237,7 @@
     if (host === "rutube.ru") return rutubePlayerSrcOk(url);
     if (host === "vod.sooplive.com") return soopPlayerSrcOk(url);
     if (host === "open.douyin.com") return douyinPlayerSrcOk(url);
+    if (host === "chzzk.naver.com") return chzzkPlayerSrcOk(url);
     return false;
   }
 
@@ -2026,6 +2027,53 @@
     };
   }
 
+  // Clip player: chzzk.naver.com/embed/clip/{id}. The watch address is
+  // /clips/{id}. A replay (/video/) and a live channel have no player route
+  // and refuse frames from outside Naver, so they stay links. The published
+  // snippet is 16:9. The clip id does not say portrait, so the frame stays
+  // 16:9 unless the address sets orientation or both dimensions. currentTime
+  // or t becomes start, in seconds. The embed posts ready and play, and it
+  // only accepts a command from its own origin, so a parent cannot pause it.
+  function chzzkIdOk(id) {
+    return /^[A-Za-z0-9]{10}$/.test(String(id || ""));
+  }
+
+  function chzzkPlayerSrcOk(url) {
+    if (!/^\/embed\/clip\/[A-Za-z0-9]{10}$/.test(trimmedPath(url))) return false;
+    const start = url.searchParams.get("start");
+    if (start != null && !embedInt(start, 6)) return false;
+    const end = url.searchParams.get("end");
+    if (end != null && !embedInt(end, 6)) return false;
+    return onlyQueryKeys(url, { start: 1, end: 1 });
+  }
+
+  function chzzkFromUrl(href) {
+    const url = httpUrl(href);
+    if (!url) return null;
+    const host = bareHost(url);
+    if (host !== "chzzk.naver.com" && host !== "www.chzzk.naver.com" && host !== "m.chzzk.naver.com") return null;
+    const path = trimmedPath(url);
+    const match = /^\/(?:embed\/clip(?:-donation)?|clips)\/([A-Za-z0-9]{10})$/.exec(path);
+    if (!match || !chzzkIdOk(match[1])) return null;
+    const id = match[1];
+    const start =
+      clockSeconds(url.searchParams.get("currentTime")) ||
+      clockSeconds(url.searchParams.get("t")) ||
+      clockSeconds(url.searchParams.get("start"));
+    const end = embedInt(url.searchParams.get("end"), 6);
+    let src = "https://chzzk.naver.com/embed/clip/" + id;
+    const q = [];
+    if (start) q.push("start=" + start);
+    if (end) q.push("end=" + end);
+    if (q.length) src += "?" + q.join("&");
+    let plain = "https://chzzk.naver.com/clips/" + id;
+    const extra = [];
+    if (start) extra.push("currentTime=" + start);
+    if (end) extra.push("end=" + end);
+    if (extra.length) plain += "?" + extra.join("&");
+    return { src: src, plain: plain, title: "CHZZK" };
+  }
+
   function hostedVideoFromUrl(href) {
     return (
       rumbleFromUrl(href) ||
@@ -2041,6 +2089,7 @@
       rutubeFromUrl(href) ||
       soopFromUrl(href) ||
       douyinFromUrl(href) ||
+      chzzkFromUrl(href) ||
       instagramFromUrl(href)
     );
   }
@@ -2717,8 +2766,8 @@
   // picture replaces the thumbnail. peertube.tv and blurt.media start as the
   // responsive 16:9 frame and follow the video's aspect ratio once the API
   // answers. A VK clip, a Rutube short, a SOOP Catch, and a Douyin video start
-  // portrait. Bilibili, Niconico, a normal VK video, a Rutube video, and a SOOP
-  // VOD stay landscape. A wider Skate Hype preview
+  // portrait. Bilibili, Niconico, a normal VK video, a Rutube video, a SOOP
+  // VOD, and a CHZZK clip stay landscape. A wider Skate Hype preview
   // image drops the portrait frame. An Instagram Reel stays a link. An Imgur
   // post is a sandboxed frame on embeds.cyberspace77.com. A direct
   // i.imgur.com picture or video is not a post. ?orientation= or ?w= and ?h=

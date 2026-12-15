@@ -14611,14 +14611,16 @@ let CS77_FILTER_LOW_REP = 20;
     return HiveMd.directImageUrl(raw, cardThumbWidth());
   }
 
-  // Rumble, Odysee, and Twitch have no pause command that keeps the place.
-  // They start from a muted autoplay URL and stop when the original player
-  // address is restored. peertube.tv and blurt.media share the PeerTube embed
-  // channel, so those cards pause in place.
+  // Rumble, Odysee, Twitch, and CHZZK have no pause command that keeps the
+  // place. They start from a muted autoplay URL and stop when the original
+  // player address is restored. CHZZK's embed only accepts commands from
+  // chzzk.naver.com, and the only command is setVolume. peertube.tv and
+  // blurt.media share the PeerTube embed channel, so those cards pause in place.
   const FEED_SWAP_PARAMS = {
     rumble: { autoplay: "2" },
     odysee: { autoplay: "true" },
     twitch: { autoplay: "true", muted: "true" },
+    chzzk: { autoplay: "1", muted: "1" },
   };
   let feedVideoCurrent = null;
   let feedVideoSyncQueued = false;
@@ -14653,6 +14655,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (/player\.twitch\.tv\/|clips\.twitch\.tv\/embed/i.test(s)) return "twitch";
     if (/embed\.nicovideo\.jp\/watch\//i.test(s)) return "niconico";
     if (/rutube\.ru\/play\/embed\//i.test(s)) return "rutube";
+    if (/chzzk\.naver\.com\/embed\/clip\//i.test(s)) return "chzzk";
     // Imgur's player is a sandboxed frame. It is not a feed autoplay target.
     if (/class="imgur-embed"/.test(s)) return "";
     if (/<iframe\b/i.test(s)) return "iframe";
@@ -14716,6 +14719,13 @@ let CS77_FILTER_LOW_REP = 20;
       // muted=1 lets play() start without a click. Autoplay stays off so the
       // clip waits until it is the one in view. The player posts dtube:ready
       // only when the first CDN load succeeds, so the card cannot rely on it.
+      url.searchParams.set("muted", "1");
+      url.searchParams.delete("autoplay");
+      return url.toString();
+    }
+    if (kind === "chzzk") {
+      // muted=1 is on the resting address. autoplay=1 is added only while
+      // the card is the one in view, then the resting address comes back.
       url.searchParams.set("muted", "1");
       url.searchParams.delete("autoplay");
       return url.toString();
