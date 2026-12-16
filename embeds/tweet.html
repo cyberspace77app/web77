@@ -100,8 +100,15 @@
         if (shell.style.overflow !== "hidden") shell.style.overflow = "hidden";
       }
 
+      // The video lives in X's nested frame. While it is fullscreen this
+      // document's width follows the screen, and rebuilding the post would
+      // close the video. Desktop fullscreen does not resize this frame.
+      function fullscreenOpen() {
+        return !!(document.fullscreenElement || document.webkitFullscreenElement);
+      }
+
       function postSize() {
-        if (window.parent === window || !rendered) return;
+        if (window.parent === window || !rendered || fullscreenOpen()) return;
         fitWidth();
         var height = measure();
         if (height < 1 || height === lastHeight) return;
@@ -198,14 +205,19 @@
         miss("This post could not be embedded.");
       } else {
         mount();
-        window.addEventListener("resize", function () {
+        function scheduleWidthCheck() {
           clearTimeout(widthTimer);
+          if (fullscreenOpen()) return;
           widthTimer = setTimeout(function () {
+            if (fullscreenOpen()) return;
             var width = Math.round(window.innerWidth || 0);
             if (widthSettled(width)) return;
             mount();
           }, 200);
-        });
+        }
+        window.addEventListener("resize", scheduleWidthCheck);
+        document.addEventListener("fullscreenchange", scheduleWidthCheck);
+        document.addEventListener("webkitfullscreenchange", scheduleWidthCheck);
         if (typeof ResizeObserver === "function") {
           new ResizeObserver(function () {
             postSize();

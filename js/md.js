@@ -2101,7 +2101,7 @@
   // page changes.
   const HOSTED_EMBED_ORIGIN = "https://embeds.cyberspace77.com";
   const HOSTED_EMBED_SANDBOX =
-    "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
+    "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-fullscreen";
   const HOSTED_EMBED_SIZE = {
     "cs77-x-size": {
       selector: "iframe.tweet-frame",
@@ -2161,7 +2161,7 @@
       "tweet-frame",
       "data-tweet-id",
       id,
-      HOSTED_EMBED_ORIGIN + "/tweet.html?v=6&id=" + id + "&theme=" + embedColorMode(),
+      HOSTED_EMBED_ORIGIN + "/tweet.html?v=7&id=" + id + "&theme=" + embedColorMode(),
       "Post on X",
       "fullscreen; picture-in-picture"
     );
