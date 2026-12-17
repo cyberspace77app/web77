@@ -3901,6 +3901,47 @@ a.tag:hover {
   overflow: hidden;
 }
 
+#joinSavedField > .settings-note {
+  margin-bottom: 0.4rem;
+}
+
+button.join-download {
+  display: block;
+  width: fit-content;
+  margin: 0 0 0.95rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--yellow);
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+}
+
+button.join-download:hover,
+button.join-download:focus-visible {
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
+}
+
+button.join-download:focus {
+  outline: none;
+}
+
+button.join-download:focus-visible {
+  outline: 1px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+button.join-download:disabled {
+  opacity: 0.45;
+  cursor: default;
+  text-shadow: none;
+}
+
 .tags-fav-list,
 .tags-suggest-list {
   display: flex;

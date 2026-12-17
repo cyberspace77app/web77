@@ -1,8 +1,8 @@
 <?php
 /**
  * Copy to creator.php. That file is gitignored.
- * active_key is the base64 value from assets/intern/hive-active-key.html.
- * CS77_KEY is the same static string typed into that page. Leave both empty here.
+ * active_key is the base64 value from assets/intern/html/encrypt-active-key.html.
+ * CS77_KEY is the same static string on that page. Leave both empty here.
  *
  * PoWVerify is the /join proof of work. The browser runs a short environment
  * check, then searches for a hidden counter with PBKDF2/SHA-256.

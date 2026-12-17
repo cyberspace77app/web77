@@ -23,6 +23,8 @@
     powVerifyExpires: 0,
     verifyText: "",
     verifyKind: "",
+    savedName: "",
+    savedPassword: "",
   };
 
   function $(id) {
@@ -253,6 +255,7 @@
       "</div>" +
       '<div class="settings-field" id="joinSavedField" hidden>' +
       '<p class="settings-note">The username is permanent. CyberSpace77 does not store the password.</p>' +
+      '<button type="button" class="join-download" id="joinDownload">Download password</button>' +
       '<label class="cyber-toggle">' +
       '<input id="joinSaved" type="checkbox">' +
       '<span class="cyber-toggle-track" aria-hidden="true"></span>' +
@@ -737,6 +740,10 @@
       setStatus("The password is missing. Reload this page.", true);
       return;
     }
+    if (!passwordFileReady(name, password)) {
+      setStatus("The password file is not saved. Download the password first.", true);
+      return;
+    }
     if (!saved) {
       setStatus("Backup confirmation is off. Confirm that you have securely saved the username and password.", true);
       return;
@@ -862,6 +869,176 @@
     }
   }
 
+  function passwordFile(name, password, keys) {
+    return (
+      "Please be very careful with your password and private keys.\n" +
+      "If you lose your password, you will not be able to access your account.\n" +
+      "Nobody can help you recover the password.\n" +
+      "\n" +
+      "Your Hive account\n" +
+      "\n" +
+      "Username: " + name + "\n" +
+      "Password: " + password + "\n" +
+      "\n" +
+      "Your private keys\n" +
+      "\n" +
+      "Owner:   " + keys.owner + "\n" +
+      "Active:  " + keys.active + "\n" +
+      "Posting: " + keys.posting + "\n" +
+      "Memo:    " + keys.memo + "\n" +
+      "\n" +
+      "What those keys are used for\n" +
+      "\n" +
+      "Owner:   Change the password, change keys, recover the account\n" +
+      "Active:  Transfer funds, power up and down, vote for witnesses and proposals\n" +
+      "Posting: Post, comment, vote, reblog, follow, edit the profile\n" +
+      "Memo:    Send and view encrypted messages on transfers\n"
+    );
+  }
+
+  async function roleWifs(name, password) {
+    var roles = ["owner", "active", "posting", "memo"];
+    var out = { owner: "", active: "", posting: "", memo: "" };
+    var i;
+    if (!global.cs77Auth || typeof cs77Auth.pairFromLogin !== "function") {
+      throw new Error("The password file could not be saved.");
+    }
+    try {
+      for (i = 0; i < roles.length; i++) {
+        var pair = await cs77Auth.pairFromLogin(name, password, roles[i]);
+        out[roles[i]] = pair && pair.wif ? String(pair.wif) : "";
+        if (pair) {
+          pair.wif = "";
+          pair.pub = "";
+        }
+        if (!out[roles[i]]) throw new Error("The password file could not be saved.");
+      }
+      return out;
+    } finally {
+      password = "";
+    }
+  }
+
+  function markPasswordFile(name, password) {
+    state.savedName = name;
+    state.savedPassword = password;
+  }
+
+  function passwordFileReady(name, password) {
+    return Boolean(password) && state.savedName === name && state.savedPassword === password;
+  }
+
+  function clearWifs(keys) {
+    if (!keys) return;
+    keys.owner = "";
+    keys.active = "";
+    keys.posting = "";
+    keys.memo = "";
+  }
+
+  function saveBlob(text, filename) {
+    var url = "";
+    try {
+      var blob = new Blob([text], { type: "text/plain" });
+      url = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      return true;
+    } catch (err) {
+      return false;
+    } finally {
+      if (url) {
+        window.setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 1500);
+      }
+    }
+  }
+
+  async function downloadPassword() {
+    var button = $("joinDownload");
+    if (button && button.disabled) return;
+    var name = normalizeName(($("joinName") || {}).value);
+    var password = String(($("joinKey") || {}).value || "");
+    if (!name) {
+      setStatus("The username is missing.", true);
+      return;
+    }
+    if (!nameOk(name)) {
+      setStatus(invalidNameText(), true);
+      return;
+    }
+    if (!password) {
+      setStatus("The password is missing. Reload this page.", true);
+      return;
+    }
+    if (button) button.disabled = true;
+    var filename = "cyberspace-backup-" + name + ".txt";
+    var picked = null;
+    if (typeof window.showSaveFilePicker === "function") {
+      try {
+        picked = window.showSaveFilePicker({
+          id: "cs77-join-password",
+          suggestedName: filename,
+          types: [{ description: "Text file", accept: { "text/plain": [".txt"] } }],
+        });
+      } catch (err) {
+        picked = null;
+      }
+    }
+    var keysJob = roleWifs(name, password);
+    var keys = null;
+    var text = "";
+    try {
+      var handle = null;
+      if (picked) {
+        try {
+          handle = await picked;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          handle = null;
+        }
+      }
+      keys = await keysJob;
+      keysJob = null;
+      text = passwordFile(name, password, keys);
+      if (handle) {
+        var writable = await handle.createWritable();
+        try {
+          await writable.write(text);
+        } finally {
+          await writable.close();
+        }
+        markPasswordFile(name, password);
+        setStatus("Password file saved.", false);
+        return;
+      }
+      if (!saveBlob(text, filename)) setStatus("The password file could not be saved.", true);
+      else {
+        markPasswordFile(name, password);
+        setStatus("Password file saved.", false);
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      setStatus("The password file could not be saved.", true);
+    } finally {
+      text = "";
+      password = "";
+      if (keysJob) {
+        keys = await keysJob.catch(function () {
+          return keys;
+        });
+      }
+      clearWifs(keys);
+      if (button && button.isConnected) button.disabled = false;
+    }
+  }
+
   function bind() {
     var form = $("joinForm");
     if (form) form.addEventListener("submit", submitJoin);
@@ -889,6 +1066,8 @@
         copyValue($("joinKey"), keyCopy);
       });
     }
+    var download = $("joinDownload");
+    if (download) download.addEventListener("click", downloadPassword);
     var verify = $("joinVerify");
     if (verify) verify.addEventListener("click", startVerify);
     var login = $("joinLogin");
@@ -905,6 +1084,8 @@
     state.verifyKind = "";
     state.verifying = false;
     state.password = "";
+    state.savedName = "";
+    state.savedPassword = "";
     state.created = "";
     state.pending = false;
     if (host && typeof host.setPageMeta === "function") {
