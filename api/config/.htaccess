@@ -1,7 +1,12 @@
-# The creator key and OAuth secrets are included by PHP. They are not pages.
+# The creator key and encrypt-active-key.html stay in this directory. They are not pages.
 <IfModule mod_authz_core.c>
   Require all denied
 </IfModule>
 <IfModule !mod_authz_core.c>
   Deny from all
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^encrypt-active-key\.html$ - [F,L,NC]
 </IfModule>

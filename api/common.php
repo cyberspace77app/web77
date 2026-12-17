@@ -1,7 +1,8 @@
 <?php
 /**
  * Shared config, PoWVerify proof of work, and account-creation log for /join.
- * The creator key stays in a gitignored file under config/.
+ * The encrypted creator active key stays in a gitignored file under config/.
+ * CS77_KEY below decrypts that key. config/encrypt-active-key.html uses the same string.
  */
 
 declare(strict_types=1);
@@ -15,6 +16,7 @@ if (PHP_SAPI !== "cli") {
     }
 }
 
+const CS77_KEY = 'Y209WCP7NbeqkqvXVPoMEgiUcNYBkDQ6ycZukaGqjKw';
 const CS77_PoWVerify_TTL = 600;
 const CS77_PoWVerify_KEYS = [
     "agent",
@@ -65,6 +67,45 @@ function cs77_api_name_ok(string $name): bool
     return true;
 }
 
+function cs77_api_require_creator(string $file): mixed
+{
+    $source = file_get_contents($file);
+    if (!is_string($source)) {
+        return null;
+    }
+    if (!preg_match("/const\\s+CS77_KEY\\s*=/", $source)) {
+        return require $file;
+    }
+    // Older copies defined CS77_KEY beside the ciphertext. This file owns that constant.
+    $source = preg_replace(
+        "/const\\s+CS77_KEY\\s*=\\s*(?:\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')\\s*;/",
+        "",
+        $source,
+        1
+    );
+    if (!is_string($source)) {
+        return null;
+    }
+    $tmp = tempnam(sys_get_temp_dir(), "cs77");
+    if (!is_string($tmp)) {
+        return null;
+    }
+    $php = $tmp . ".php";
+    if (!@rename($tmp, $php)) {
+        @unlink($tmp);
+        return null;
+    }
+    if (file_put_contents($php, $source) === false) {
+        @unlink($php);
+        return null;
+    }
+    try {
+        return require $php;
+    } finally {
+        @unlink($php);
+    }
+}
+
 function cs77_api_creator(): ?array
 {
     static $loaded = false;
@@ -77,7 +118,7 @@ function cs77_api_creator(): ?array
     if (!is_file($file)) {
         return null;
     }
-    $data = require $file;
+    $data = cs77_api_require_creator($file);
     if (!is_array($data) || !defined("CS77_KEY") || !is_string(CS77_KEY) || trim(CS77_KEY) === "") {
         return null;
     }
