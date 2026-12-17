@@ -1,0 +1,4 @@
+# The signing libraries are included by PHP. They are not web pages.
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>

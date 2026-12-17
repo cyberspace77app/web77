@@ -1,0 +1,7 @@
+# Archived account-creation logs stay on the server.
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Deny from all
+</IfModule>

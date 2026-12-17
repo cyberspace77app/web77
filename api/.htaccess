@@ -1,0 +1,13 @@
+# Account creation endpoints live here. Config and logs do not.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(config|logs|vendor)(/|$) - [F,L]
+</IfModule>
+
+<IfModule mod_authz_core.c>
+  <FilesMatch "\.(example\.php|md)$">
+    Require all denied
+  </FilesMatch>
+</IfModule>

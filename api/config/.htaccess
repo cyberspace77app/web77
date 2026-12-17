@@ -1,0 +1,7 @@
+# The creator key and OAuth secrets are included by PHP. They are not pages.
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Deny from all
+</IfModule>
