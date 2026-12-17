@@ -4,7 +4,9 @@
 **/__pycache__/
 **/Corel Auto-Preserve/
 test/
-api/config/creator.php
+api/config/account.php
+api/config/pow.key
+api/config/*.tmp
 api/logs/*
 !api/logs/.htaccess
 !api/logs/archive/

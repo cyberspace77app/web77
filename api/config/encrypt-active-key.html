@@ -80,7 +80,7 @@
     <main id="view">
       <section class="join">
         <h2 class="join-title">Encrypt Active Key</h2>
-        <p>Encrypt or decrypt the creator active key on this computer. The static key is CS77_KEY from api/common.php, and it is filled in below. Paste the encrypted result into active_key.</p>
+        <p>Encrypt or decrypt the creator active key on this computer. Paste CS77_KEY from api/common.php into Static key. Paste the encrypted result into active_key.</p>
         <p>This page stays in the browser. Nothing is uploaded. A saved active key loads from the API config on this computer.</p>
         <form class="settings-form key-tool" id="keyForm" autocomplete="off" novalidate>
           <div class="settings-field">
@@ -125,9 +125,7 @@
     (function () {
       "use strict";
 
-      var STATIC_KEY = "Y209WCP7NbeqkqvXVPoMEgiUcNYBkDQ6ycZukaGqjKw";
       var statusEl = document.getElementById("status");
-      document.getElementById("staticKey").value = STATIC_KEY;
 
       function setStatus(message, isError) {
         statusEl.textContent = message || "";
@@ -200,7 +198,7 @@
       async function preload() {
         var response;
         try {
-          response = await fetch("/api/config/creator.php", { cache: "no-store" });
+          response = await fetch("/api/config/account.php", { cache: "no-store" });
         } catch (err) {
           return;
         }
@@ -217,7 +215,8 @@
         if (!stored) stored = phpString(text, "'active_key'");
         var active = document.getElementById("activeKey");
         if (!stored) return;
-        var secret = STATIC_KEY;
+        var secret = document.getElementById("staticKey").value;
+        if (!secret) return;
         if (stored.charAt(0) === "5") {
           active.value = stored;
           setStatus("Loaded the active key from the API config.", false);

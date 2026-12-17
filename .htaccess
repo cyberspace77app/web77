@@ -17,6 +17,9 @@
   RewriteEngine On
   RewriteBase /
 
+  RewriteRule ^(?:\.git|api/(?:config|logs|vendor))(?:/|$) - [F,L,NC]
+  RewriteRule ^api/(?:common|tx)\.php$ - [F,L,NC]
+
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]

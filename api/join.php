@@ -3,6 +3,8 @@
  * /join status, PoWVerify challenge, and account creation.
  * The browser sends public keys. The master password never arrives here.
  * The account log stores the UTC time and the username.
+ * A reservation holds the daily slot and the solved proof while the chain
+ * broadcast runs. The broadcast itself does not hold the log lock.
  */
 
 declare(strict_types=1);
@@ -34,12 +36,14 @@ function cs77_api_gate(): array
     $message = $paused ? "Account creation is paused." : "";
     $dailyLimit = $config["daily_limit"] ?? 10;
     try {
-        $counts = cs77_api_with_lock(false, static function (): array {
+        $counts = cs77_api_with_lock(static function (): array {
             return cs77_api_counts(cs77_api_read_log());
         });
     } catch (Throwable $err) {
         error_log("[cs77 join] could not read the account log");
-        $counts = ["daily" => 0];
+        $paused = true;
+        $message = "Account creation is paused.";
+        $counts = ["daily" => $dailyLimit];
     }
     if (!$paused && $config !== null) {
         try {
@@ -104,7 +108,7 @@ function cs77_api_challenge(): void
 function cs77_api_post(): void
 {
     $body = cs77_api_body();
-    $company = trim((string)($body["company"] ?? ""));
+    $company = trim(cs77_api_text($body, "company"));
     if ($company !== "") {
         cs77_api_json(["ok" => true]);
     }
@@ -112,14 +116,14 @@ function cs77_api_post(): void
     if ($config === null) {
         cs77_api_json(["ok" => false, "error" => "Account creation is paused."], 503);
     }
-    $name = strtolower(trim((string)($body["username"] ?? "")));
+    $name = strtolower(trim(cs77_api_text($body, "username")));
     if (!cs77_api_name_ok($name)) {
         cs77_api_json(["ok" => false, "error" => "The username is not correct."], 400);
     }
-    $owner = (string)($body["owner"] ?? "");
-    $active = (string)($body["active"] ?? "");
-    $posting = (string)($body["posting"] ?? "");
-    $memo = (string)($body["memo"] ?? "");
+    $owner = cs77_api_text($body, "owner");
+    $active = cs77_api_text($body, "active");
+    $posting = cs77_api_text($body, "posting");
+    $memo = cs77_api_text($body, "memo");
     try {
         tx_pubkey_bytes($owner);
         tx_pubkey_bytes($active);
@@ -128,8 +132,8 @@ function cs77_api_post(): void
     } catch (HiveUserException $err) {
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 400);
     }
-    $payload = $body["powVerify"] ?? "";
-    if (!is_string($payload)) {
+    $payload = cs77_api_text($body, "powVerify");
+    if ($payload === "") {
         cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
     }
     try {
@@ -144,41 +148,139 @@ function cs77_api_post(): void
     if ($opened["error"] !== "") {
         cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
     }
+    $wif = "";
     try {
-        $wif = cs77_api_decrypt_active($config["active_key"]);
-    } catch (Throwable $err) {
-        error_log("[cs77 join] creator key could not be opened");
-        cs77_api_json(["ok" => false, "error" => "Account creation is paused."], 503);
-    }
-    try {
-        cs77_api_with_lock(true, static function () use ($config, $opened, $name, $owner, $active, $posting, $memo, $wif): void {
-            cs77_api_rotate($config["log_max_bytes"]);
-            $counts = cs77_api_counts(cs77_api_read_log());
-            if ($counts["daily"] >= $config["daily_limit"]) {
-                throw new HiveUserException("Account creation is full for today.");
-            }
-            if (cs77_api_powVerify_seen($opened["signature"])) {
-                throw new HiveUserException("Verification did not pass. Verify again.");
-            }
+        try {
+            $wif = cs77_api_decrypt_active($config["active_key"]);
+        } catch (Throwable $err) {
+            error_log("[cs77 join] creator key could not be opened");
+            cs77_api_json(["ok" => false, "error" => "Account creation is paused."], 503);
+        }
+        $signature = (string)$opened["signature"];
+        $expires = (int)$opened["expires"];
+        cs77_api_reserve($config, $name, $signature, $expires);
+        $landed = false;
+        $uncertain = false;
+        $failure = null;
+        try {
             tx_create_account($config["creator"], $name, $owner, $active, $posting, $memo, $wif);
-            try {
-                cs77_api_powVerify_remember($opened["signature"], $opened["expires"]);
-            } catch (Throwable $err) {
-                error_log("[cs77 join] account created but the verification could not be stored");
+            $landed = true;
+        } catch (HiveUserException $err) {
+            $failure = $err;
+            $seen = cs77_api_creation_result($name, $posting);
+            if ($seen === "missing" && $err->getMessage() === "The username is already taken.") {
+                usleep(400000);
+                $seen = cs77_api_creation_result($name, $posting);
             }
-            try {
-                cs77_api_append_log($name);
-            } catch (Throwable $err) {
-                error_log("[cs77 join] account created but the log line was not written");
+            if ($seen === "ours") {
+                $landed = true;
+            } elseif ($seen === "unknown" || ($seen === "missing" && $err->getMessage() === "The username is already taken.")) {
+                $uncertain = true;
             }
-        });
+        } catch (Throwable $err) {
+            $failure = $err;
+            $seen = cs77_api_creation_result($name, $posting);
+            if ($seen === "ours") {
+                $landed = true;
+            } elseif ($seen === "other") {
+                $failure = new HiveUserException("The username is already taken.");
+            } else {
+                $uncertain = true;
+                error_log("[cs77 join] account creation failed");
+            }
+        }
+        if ($landed) {
+            cs77_api_finish($name, $signature, true);
+            cs77_api_json(["ok" => true]);
+        }
+        if (!$uncertain) {
+            cs77_api_finish($name, $signature, false);
+        }
+        if ($uncertain) {
+            cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
+        }
+        $message = $failure instanceof HiveUserException ? $failure->getMessage() : "Could not create the account.";
+        cs77_api_json(["ok" => false, "error" => $message], $failure instanceof HiveUserException ? 400 : 502);
     } catch (HiveUserException $err) {
         cs77_api_json(["ok" => false, "error" => $err->getMessage()], 400);
     } catch (Throwable $err) {
         error_log("[cs77 join] account creation failed");
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 502);
     } finally {
-        $wif = str_repeat("\0", strlen($wif));
+        if ($wif !== "") {
+            $wif = str_repeat("\0", strlen($wif));
+        }
     }
-    cs77_api_json(["ok" => true]);
+}
+
+function cs77_api_reserve(array $config, string $name, string $signature, int $expires): void
+{
+    cs77_api_with_lock(static function () use ($config, $name, $signature, $expires): void {
+        cs77_api_rotate($config["log_max_bytes"]);
+        $counts = cs77_api_counts(cs77_api_read_log());
+        if ($counts["daily"] >= $config["daily_limit"]) {
+            throw new HiveUserException("Account creation is full for today.");
+        }
+        if (cs77_api_powVerify_seen($signature)) {
+            throw new HiveUserException("Verification did not pass. Verify again.");
+        }
+        if (cs77_api_pending_name($name)) {
+            throw new HiveUserException("The username is already taken.");
+        }
+        cs77_api_powVerify_remember($signature, $expires);
+        try {
+            cs77_api_pending_add($signature, $expires, $name);
+        } catch (Throwable $err) {
+            try {
+                cs77_api_powVerify_forget($signature);
+            } catch (Throwable $ignore) {
+            }
+            throw $err;
+        }
+    });
+}
+
+function cs77_api_finish(string $name, string $signature, bool $created): void
+{
+    try {
+        cs77_api_with_lock(static function () use ($name, $signature, $created): void {
+            if ($created) {
+                if (!cs77_api_logged_today($name)) {
+                    cs77_api_append_log($name);
+                }
+                cs77_api_pending_release($signature);
+                return;
+            }
+            cs77_api_pending_release($signature);
+            cs77_api_powVerify_forget($signature);
+        });
+    } catch (Throwable $err) {
+        error_log($created
+            ? "[cs77 join] account created but the log line was not written"
+            : "[cs77 join] the reservation could not be released");
+    }
+}
+
+function cs77_api_creation_result(string $name, string $posting): string
+{
+    try {
+        $account = tx_account($name);
+    } catch (Throwable $err) {
+        return "unknown";
+    }
+    if (!is_array($account)) {
+        return "missing";
+    }
+    $created = strtotime((string)($account["created"] ?? "") . " UTC");
+    $now = time();
+    $fresh = $created !== false && $created >= $now - 600 && $created <= $now + 180;
+    $auths = $account["posting"]["key_auths"] ?? null;
+    if ($fresh && is_array($auths)) {
+        foreach ($auths as $auth) {
+            if (is_array($auth) && isset($auth[0]) && (string)$auth[0] === $posting) {
+                return "ours";
+            }
+        }
+    }
+    return "other";
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Copy to creator.php. That file is gitignored.
+ * Copy to account.php. That file is gitignored.
  * active_key is the base64 value from api/config/encrypt-active-key.html.
  *
  * PoWVerify is the /join proof of work. The browser runs a short environment
@@ -10,6 +10,8 @@
  * guess takes at that cost. About 13 ms matches cost 100000 on a current desktop.
  * Raise the seconds to slow account creation. If solves finish much faster
  * or slower, adjust guess_ms. Phones take longer than this desktop guess.
+ * The PoWVerify HMAC key is the generated file api/config/pow.key.
+ * It is not CS77_KEY.
  */
 
 declare(strict_types=1);

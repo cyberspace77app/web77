@@ -379,8 +379,7 @@
         credentials: "same-origin",
         headers: { accept: "application/json" },
       });
-      var text = await res.text();
-      data = JSON.parse(text);
+      data = await readJson(res);
     } catch (err) {
       data = null;
     }
@@ -590,6 +589,10 @@
     if (!cryptoOk()) {
       throw new Error("This browser could not run the check.");
     }
+    var prefixBytes = hexToBytes(prefix);
+    if (!prefixBytes || prefixBytes.length !== 16) {
+      throw new Error("Verification did not start. Try again.");
+    }
     var password = new Uint8Array(nonce.length + 4 + stamp.length);
     password.set(nonce, 0);
     password.set(stamp, nonce.length + 4);
@@ -607,7 +610,7 @@
         throw new Error("Verification did not finish. Try again.");
       }
       view.setUint32(nonce.length, counter, false);
-      var key = await crypto.subtle.importKey("raw", password.slice(0), "PBKDF2", false, ["deriveBits"]);
+      var key = await crypto.subtle.importKey("raw", password, "PBKDF2", false, ["deriveBits"]);
       var bits = await crypto.subtle.deriveBits(
         {
           name: "PBKDF2",
@@ -618,9 +621,17 @@
         key,
         256
       );
-      var hex = bytesToHex(new Uint8Array(bits));
-      if (hex.indexOf(prefix) === 0) {
-        return { counter: counter, derivedKey: hex };
+      var derived = new Uint8Array(bits);
+      var matched = true;
+      var b;
+      for (b = 0; b < prefixBytes.length; b++) {
+        if (derived[b] !== prefixBytes[b]) {
+          matched = false;
+          break;
+        }
+      }
+      if (matched) {
+        return { counter: counter, derivedKey: bytesToHex(derived) };
       }
       counter += 1;
     }
@@ -666,7 +677,6 @@
       state.powVerifyExpires = Number(data.challenge.parameters && data.challenge.parameters.expires) || 0;
       setVerifyNote("Verified.", "ok");
     } catch (err) {
-      stopWatch();
       if (gen !== state.gen || token !== state.verifyToken || !still() || (err && err.powVerifyStop)) return;
       state.powVerify = "";
       state.powVerifyExpires = 0;
@@ -799,6 +809,7 @@
         }),
       });
       var data = await readJson(res);
+      if (gen !== state.gen || !still()) return;
       if (!data) throw new Error("Could not create the account.");
       if (data.ok !== true) {
         var message = data.error || "Could not create the account.";
@@ -963,6 +974,7 @@
   async function downloadPassword() {
     var button = $("joinDownload");
     if (button && button.disabled) return;
+    var gen = state.gen;
     var name = normalizeName(($("joinName") || {}).value);
     var password = String(($("joinKey") || {}).value || "");
     if (!name) {
@@ -1006,6 +1018,7 @@
       }
       keys = await keysJob;
       keysJob = null;
+      if (gen !== state.gen || !still()) return;
       text = passwordFile(name, password, keys);
       if (handle) {
         var writable = await handle.createWritable();
@@ -1014,6 +1027,7 @@
         } finally {
           await writable.close();
         }
+        if (gen !== state.gen || !still()) return;
         markPasswordFile(name, password);
         setStatus("Password file saved.", false);
         return;

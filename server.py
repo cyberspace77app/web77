@@ -26,6 +26,23 @@ CRAWLER_UA = re.compile(
 )
 
 
+def blocked_target(target):
+    """Secrets and PHP includes are not static files. join.php stays for Apache."""
+    try:
+        rel = target.resolve().relative_to(ROOT).as_posix().lower()
+    except ValueError:
+        return True
+    if rel == ".git" or rel.startswith(".git/"):
+        return True
+    if rel in {"api/config", "api/logs", "api/vendor"}:
+        return True
+    if rel.startswith("api/config/") or rel.startswith("api/logs/") or rel.startswith("api/vendor/"):
+        return True
+    if rel.startswith("api/") and rel.endswith(".php"):
+        return True
+    return False
+
+
 def is_embed_path(path):
     raw = path or "/"
     if len(raw) > 1:
@@ -86,32 +103,65 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
         return True
 
-    def do_GET(self):
+    def classify(self):
+        """Return deny, missing, a static file path, or the app route."""
         parsed = urllib.parse.urlparse(self.path)
         raw = urllib.parse.unquote(parsed.path)
         stripped = strip_prefix(raw)
         if stripped is None:
-            self.send_error(404)
-            return
+            return "missing", None
         rel = stripped.lstrip("/")
         qs = parsed.query
+        suffix = ("?" + qs) if qs else ""
         if rel:
             target = (ROOT / rel).resolve()
             try:
                 target.relative_to(ROOT)
             except ValueError:
-                self.send_error(403)
-                return
+                return "deny", None
             if target.is_file():
-                self.path = "/" + rel + (("?" + qs) if qs else "")
-                return super().do_GET()
-        if self.is_crawler() and self.serve_crawler(stripped or "/", qs):
+                if blocked_target(target):
+                    return "deny", None
+                return "file", "/" + rel + suffix
+        return "app", (stripped or "/", qs, suffix)
+
+    def do_GET(self):
+        kind, detail = self.classify()
+        if kind == "missing":
+            self.send_error(404)
+            return
+        if kind == "deny":
+            self.send_error(403)
+            return
+        if kind == "file":
+            self.path = detail
+            return super().do_GET()
+        stripped, qs, suffix = detail
+        if self.is_crawler() and self.serve_crawler(stripped, qs):
             return
         if is_embed_path(stripped):
-            self.path = "/embed.html" + (("?" + qs) if qs else "")
+            self.path = "/embed.html" + suffix
             return super().do_GET()
-        self.path = "/index.html" + (("?" + qs) if qs else "")
+        self.path = "/index.html" + suffix
         return super().do_GET()
+
+    def do_HEAD(self):
+        kind, detail = self.classify()
+        if kind == "missing":
+            self.send_error(404)
+            return
+        if kind == "deny":
+            self.send_error(403)
+            return
+        if kind == "file":
+            self.path = detail
+            return super().do_HEAD()
+        stripped, _qs, suffix = detail
+        if is_embed_path(stripped):
+            self.path = "/embed.html" + suffix
+        else:
+            self.path = "/index.html" + suffix
+        return super().do_HEAD()
 
     def handle(self):
         try:

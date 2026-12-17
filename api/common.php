@@ -2,7 +2,13 @@
 /**
  * Shared config, PoWVerify proof of work, and account-creation log for /join.
  * The encrypted creator active key stays in a gitignored file under config/.
- * CS77_KEY below decrypts that key. config/encrypt-active-key.html uses the same string.
+ * CS77_KEY below decrypts that key. Paste it into config/encrypt-active-key.html.
+ * PoWVerify signatures use api/config/pow.key. That file is generated on the
+ * server and is not CS77_KEY.
+ *
+ * One lock covers the account log, the in-flight reservation file, and the
+ * used-signature file. Those rewrites land by rename. The chain broadcast
+ * stays outside the lock.
  */
 
 declare(strict_types=1);
@@ -18,6 +24,7 @@ if (PHP_SAPI !== "cli") {
 
 const CS77_KEY = 'Y209WCP7NbeqkqvXVPoMEgiUcNYBkDQ6ycZukaGqjKw';
 const CS77_PoWVerify_TTL = 600;
+const CS77_RESERVE_SECONDS = 180;
 const CS77_PoWVerify_KEYS = [
     "agent",
     "automation",
@@ -95,6 +102,7 @@ function cs77_api_require_creator(string $file): mixed
         @unlink($tmp);
         return null;
     }
+    @chmod($php, 0600);
     if (file_put_contents($php, $source) === false) {
         @unlink($php);
         return null;
@@ -114,7 +122,7 @@ function cs77_api_creator(): ?array
         return $config;
     }
     $loaded = true;
-    $file = __DIR__ . "/config/creator.php";
+    $file = __DIR__ . "/config/account.php";
     if (!is_file($file)) {
         return null;
     }
@@ -146,29 +154,43 @@ function cs77_api_body(): array
     if ($length > 16384) {
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 413);
     }
-    $type = strtolower((string)($_SERVER["CONTENT_TYPE"] ?? ""));
-    if (!str_starts_with($type, "application/json")) {
+    $type = strtolower(trim((string)($_SERVER["CONTENT_TYPE"] ?? "")));
+    $media = trim(explode(";", $type, 2)[0]);
+    if ($media !== "application/json") {
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 415);
     }
     $raw = file_get_contents("php://input");
     if (!is_string($raw) || strlen($raw) > 16384) {
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 400);
     }
-    $data = json_decode($raw, true);
+    $data = json_decode($raw, true, 16);
     if (!is_array($data)) {
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 400);
     }
     return $data;
 }
 
-function cs77_api_log_path(): string
+function cs77_api_text(array $body, string $key): string
 {
-    return __DIR__ . "/logs/account-creation.log";
+    if (!array_key_exists($key, $body) || !is_string($body[$key])) {
+        return "";
+    }
+    return $body[$key];
 }
 
-function cs77_api_with_lock(bool $exclusive, callable $fn)
+function cs77_api_log_dir(): string
 {
-    $dir = __DIR__ . "/logs";
+    return __DIR__ . "/logs";
+}
+
+function cs77_api_log_path(): string
+{
+    return cs77_api_log_dir() . "/account-creation.log";
+}
+
+function cs77_api_with_lock(callable $fn)
+{
+    $dir = cs77_api_log_dir();
     if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
         throw new RuntimeException("log");
     }
@@ -176,15 +198,116 @@ function cs77_api_with_lock(bool $exclusive, callable $fn)
     if ($handle === false) {
         throw new RuntimeException("log");
     }
+    $locked = false;
     try {
-        if (!flock($handle, $exclusive ? LOCK_EX : LOCK_SH)) {
+        $deadline = microtime(true) + 8;
+        do {
+            $locked = flock($handle, LOCK_EX | LOCK_NB);
+            if ($locked) {
+                break;
+            }
+            usleep(20000);
+        } while (microtime(true) < $deadline);
+        if (!$locked) {
             throw new RuntimeException("log");
         }
+        cs77_api_logs_prepare();
         return $fn();
     } finally {
-        flock($handle, LOCK_UN);
+        if ($locked) {
+            flock($handle, LOCK_UN);
+        }
         fclose($handle);
     }
+}
+
+function cs77_api_logs_prepare(): void
+{
+    $dir = cs77_api_log_dir();
+    foreach (["/account-creation.pending", "/powVerify-used.log"] as $name) {
+        $path = $dir . $name;
+        $bak = $path . ".bak";
+        clearstatcache(true, $path);
+        clearstatcache(true, $bak);
+        if (!is_file($path) && is_file($bak)) {
+            @rename($bak, $path);
+        } elseif (is_file($bak)) {
+            @unlink($bak);
+        }
+    }
+    $temps = glob($dir . "/*.tmp");
+    if (!is_array($temps)) {
+        return;
+    }
+    foreach ($temps as $tmp) {
+        if (is_file($tmp)) {
+            @unlink($tmp);
+        }
+    }
+}
+
+function cs77_api_read_lines(string $path): array
+{
+    clearstatcache(true, $path);
+    if (!is_file($path)) {
+        return [];
+    }
+    $lines = file($path, FILE_IGNORE_NEW_LINES);
+    return is_array($lines) ? $lines : [];
+}
+
+function cs77_api_write_atomic(string $path, string $contents): void
+{
+    $tmp = $path . "." . bin2hex(random_bytes(8)) . ".tmp";
+    $handle = fopen($tmp, "wb");
+    if ($handle === false) {
+        throw new RuntimeException("log");
+    }
+    $stored = false;
+    try {
+        $length = strlen($contents);
+        if ($length !== 0 && fwrite($handle, $contents) !== $length) {
+            throw new RuntimeException("log");
+        }
+        if (!fflush($handle) || (function_exists("fsync") && !fsync($handle))) {
+            throw new RuntimeException("log");
+        }
+        $stored = true;
+    } finally {
+        fclose($handle);
+        if (!$stored) {
+            @unlink($tmp);
+        }
+    }
+    if (!cs77_api_replace_file($tmp, $path)) {
+        @unlink($tmp);
+        throw new RuntimeException("log");
+    }
+}
+
+function cs77_api_replace_file(string $tmp, string $path): bool
+{
+    clearstatcache(true, $path);
+    if (!is_file($path)) {
+        return @rename($tmp, $path);
+    }
+    if (DIRECTORY_SEPARATOR !== "\\") {
+        return @rename($tmp, $path);
+    }
+    $bak = $path . ".bak";
+    clearstatcache(true, $bak);
+    if (is_file($bak) && !@unlink($bak)) {
+        return false;
+    }
+    if (!@rename($path, $bak)) {
+        return false;
+    }
+    if (!@rename($tmp, $path)) {
+        @rename($bak, $path);
+        return false;
+    }
+    @unlink($bak);
+    return true;
 }
 
 function cs77_api_parse_line(string $line): ?array
@@ -213,16 +336,8 @@ function cs77_api_parse_line(string $line): ?array
 
 function cs77_api_read_log(): array
 {
-    $path = cs77_api_log_path();
-    if (!is_file($path)) {
-        return [];
-    }
-    $lines = file($path, FILE_IGNORE_NEW_LINES);
-    if (!is_array($lines)) {
-        return [];
-    }
     $rows = [];
-    foreach ($lines as $line) {
+    foreach (cs77_api_read_lines(cs77_api_log_path()) as $line) {
         $row = cs77_api_parse_line((string)$line);
         if ($row !== null) {
             $rows[] = $row;
@@ -234,6 +349,7 @@ function cs77_api_read_log(): array
 function cs77_api_rotate(int $maxBytes): void
 {
     $path = cs77_api_log_path();
+    clearstatcache(true, $path);
     if (!is_file($path) || filesize($path) <= $maxBytes) {
         return;
     }
@@ -245,7 +361,7 @@ function cs77_api_rotate(int $maxBytes): void
     if ($newest === gmdate("Y-m-d")) {
         return;
     }
-    $archive = __DIR__ . "/logs/archive";
+    $archive = cs77_api_log_dir() . "/archive";
     if (!is_dir($archive) && !mkdir($archive, 0750, true) && !is_dir($archive)) {
         error_log("[cs77 join] could not open the log archive");
         return;
@@ -269,12 +385,35 @@ function cs77_api_counts(array $rows): array
 {
     $today = gmdate("Y-m-d");
     $daily = 0;
+    $logged = [];
     foreach ($rows as $row) {
-        if ($row["date"] === $today) {
-            $daily++;
+        if (($row["date"] ?? "") !== $today) {
+            continue;
         }
+        $daily++;
+        $logged[(string)($row["username"] ?? "")] = true;
+    }
+    $now = time();
+    foreach (cs77_api_pending_rows() as $pending) {
+        $username = (string)$pending["username"];
+        if ($now - (int)$pending["reserved"] >= CS77_RESERVE_SECONDS || isset($logged[$username])) {
+            continue;
+        }
+        $logged[$username] = true;
+        $daily++;
     }
     return ["daily" => $daily];
+}
+
+function cs77_api_logged_today(string $username): bool
+{
+    $today = gmdate("Y-m-d");
+    foreach (cs77_api_read_log() as $row) {
+        if ($row["date"] === $today && $row["username"] === $username) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function cs77_api_append_log(string $username): void
@@ -282,11 +421,97 @@ function cs77_api_append_log(string $username): void
     if (!cs77_api_name_ok($username)) {
         throw new RuntimeException("log");
     }
-    $line = gmdate("Y-m-d H:i:s") . " UTC " . $username . "\n";
-    $written = file_put_contents(cs77_api_log_path(), $line, FILE_APPEND);
-    if ($written === false) {
+    $payload = gmdate("Y-m-d H:i:s") . " UTC " . $username . "\n";
+    $handle = fopen(cs77_api_log_path(), "ab");
+    if ($handle === false) {
         throw new RuntimeException("log");
     }
+    try {
+        if (fwrite($handle, $payload) !== strlen($payload) || !fflush($handle)) {
+            throw new RuntimeException("log");
+        }
+        if (function_exists("fsync") && !fsync($handle)) {
+            throw new RuntimeException("log");
+        }
+    } finally {
+        fclose($handle);
+    }
+}
+
+function cs77_api_pending_path(): string
+{
+    return cs77_api_log_dir() . "/account-creation.pending";
+}
+
+function cs77_api_pending_rows(): array
+{
+    $rows = [];
+    foreach (cs77_api_read_lines(cs77_api_pending_path()) as $line) {
+        $parts = explode(" ", (string)$line);
+        if (
+            count($parts) !== 4 ||
+            !preg_match("/^\\d+$/", $parts[0]) ||
+            !preg_match("/^\\d+$/", $parts[1]) ||
+            !cs77_api_powVerify_hex($parts[2], 32) ||
+            !cs77_api_name_ok($parts[3])
+        ) {
+            continue;
+        }
+        $rows[] = [
+            "reserved" => (int)$parts[0],
+            "expires" => (int)$parts[1],
+            "signature" => $parts[2],
+            "username" => $parts[3],
+        ];
+    }
+    return $rows;
+}
+
+function cs77_api_pending_write(array $rows): void
+{
+    $now = time();
+    $lines = [];
+    foreach ($rows as $row) {
+        if ($now - (int)$row["reserved"] >= CS77_RESERVE_SECONDS) {
+            continue;
+        }
+        $lines[] = $row["reserved"] . " " . $row["expires"] . " " . $row["signature"] . " " . $row["username"];
+    }
+    cs77_api_write_atomic(cs77_api_pending_path(), $lines ? implode("\n", $lines) . "\n" : "");
+}
+
+function cs77_api_pending_name(string $username): bool
+{
+    $now = time();
+    foreach (cs77_api_pending_rows() as $row) {
+        if ($row["username"] === $username && $now - (int)$row["reserved"] < CS77_RESERVE_SECONDS) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function cs77_api_pending_add(string $signature, int $expires, string $username): void
+{
+    $rows = cs77_api_pending_rows();
+    $rows[] = [
+        "reserved" => time(),
+        "expires" => $expires,
+        "signature" => $signature,
+        "username" => $username,
+    ];
+    cs77_api_pending_write($rows);
+}
+
+function cs77_api_pending_release(string $signature): void
+{
+    $rows = [];
+    foreach (cs77_api_pending_rows() as $row) {
+        if ($row["signature"] !== $signature) {
+            $rows[] = $row;
+        }
+    }
+    cs77_api_pending_write($rows);
 }
 
 function cs77_api_powVerify_config(array $data): array
@@ -319,12 +544,64 @@ function cs77_api_powVerify_config(array $data): array
     ];
 }
 
-function cs77_api_powVerify_mac(string $label): string
+function cs77_api_pow_secret(): string
 {
-    if (!defined("CS77_KEY") || !is_string(CS77_KEY) || CS77_KEY === "") {
+    static $secret = "";
+    if ($secret !== "") {
+        return $secret;
+    }
+    $path = __DIR__ . "/config/pow.key";
+    if (is_file($path)) {
+        $stored = strtolower(trim((string)file_get_contents($path)));
+        if (!preg_match("/^[0-9a-f]{64}$/", $stored)) {
+            throw new RuntimeException("key");
+        }
+        $secret = $stored;
+        return $secret;
+    }
+    $dir = __DIR__ . "/config";
+    if (!is_dir($dir)) {
         throw new RuntimeException("key");
     }
-    return hash_hmac("sha256", $label, CS77_KEY, true);
+    $created = bin2hex(random_bytes(32));
+    $tmp = $path . "." . bin2hex(random_bytes(4)) . ".tmp";
+    $handle = fopen($tmp, "wb");
+    if ($handle === false) {
+        throw new RuntimeException("key");
+    }
+    $written = false;
+    try {
+        if (fwrite($handle, $created . "\n") !== 65 || !fflush($handle)) {
+            throw new RuntimeException("key");
+        }
+        if (function_exists("fsync") && !fsync($handle)) {
+            throw new RuntimeException("key");
+        }
+        $written = true;
+    } finally {
+        fclose($handle);
+        if (!$written) {
+            @unlink($tmp);
+        }
+    }
+    @chmod($tmp, 0600);
+    if (!@rename($tmp, $path)) {
+        @unlink($tmp);
+        $existing = strtolower(trim((string)file_get_contents($path)));
+        if (!preg_match("/^[0-9a-f]{64}$/", $existing)) {
+            throw new RuntimeException("key");
+        }
+        $secret = $existing;
+        return $secret;
+    }
+    @chmod($path, 0600);
+    $secret = $created;
+    return $secret;
+}
+
+function cs77_api_powVerify_mac(string $label): string
+{
+    return hash_hmac("sha256", $label, cs77_api_pow_secret(), true);
 }
 
 function cs77_api_powVerify_json(array $parameters): string
@@ -444,7 +721,7 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
     if (!is_string($raw) || strlen($raw) > 8192) {
         return $fail;
     }
-    $data = json_decode($raw, true);
+    $data = json_decode($raw, true, 16);
     if (!is_array($data)) {
         return $fail;
     }
@@ -540,22 +817,14 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
 
 function cs77_api_powVerify_path(): string
 {
-    return __DIR__ . "/logs/powVerify-used.log";
+    return cs77_api_log_dir() . "/powVerify-used.log";
 }
 
 function cs77_api_powVerify_rows(): array
 {
-    $path = cs77_api_powVerify_path();
-    if (!is_file($path)) {
-        return [];
-    }
-    $lines = file($path, FILE_IGNORE_NEW_LINES);
-    if (!is_array($lines)) {
-        return [];
-    }
     $now = time();
     $rows = [];
-    foreach ($lines as $line) {
+    foreach (cs77_api_read_lines(cs77_api_powVerify_path()) as $line) {
         $parts = explode(" ", (string)$line);
         if (count($parts) !== 2 || !preg_match("/^\\d+$/", $parts[0]) || !cs77_api_powVerify_hex($parts[1], 32)) {
             continue;
@@ -569,10 +838,27 @@ function cs77_api_powVerify_rows(): array
     return $rows;
 }
 
+function cs77_api_powVerify_write(array $rows): void
+{
+    $lines = [];
+    foreach ($rows as $signature => $expires) {
+        $lines[] = $expires . " " . $signature;
+    }
+    cs77_api_write_atomic(cs77_api_powVerify_path(), $lines ? implode("\n", $lines) . "\n" : "");
+}
+
 function cs77_api_powVerify_seen(string $signature): bool
 {
-    $rows = cs77_api_powVerify_rows();
-    return isset($rows[$signature]);
+    if (isset(cs77_api_powVerify_rows()[$signature])) {
+        return true;
+    }
+    $now = time();
+    foreach (cs77_api_pending_rows() as $row) {
+        if ($row["signature"] === $signature && $now - (int)$row["reserved"] < CS77_RESERVE_SECONDS) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function cs77_api_powVerify_remember(string $signature, int $expires): void
@@ -582,14 +868,20 @@ function cs77_api_powVerify_remember(string $signature, int $expires): void
     }
     $rows = cs77_api_powVerify_rows();
     $rows[$signature] = $expires;
-    $lines = [];
-    foreach ($rows as $known => $knownExpires) {
-        $lines[] = $knownExpires . " " . $known;
+    cs77_api_powVerify_write($rows);
+}
+
+function cs77_api_powVerify_forget(string $signature): void
+{
+    if (!cs77_api_powVerify_hex($signature, 32)) {
+        return;
     }
-    $written = file_put_contents(cs77_api_powVerify_path(), implode("\n", $lines) . "\n");
-    if ($written === false) {
-        throw new RuntimeException("powVerify");
+    $rows = cs77_api_powVerify_rows();
+    if (!isset($rows[$signature])) {
+        return;
     }
+    unset($rows[$signature]);
+    cs77_api_powVerify_write($rows);
 }
 
 function cs77_api_decrypt_active(string $stored): string
