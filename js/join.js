@@ -2,6 +2,7 @@
  * Join page. /join creates one Hive account for the whole ecosystem.
  * The master password stays in the browser. The server receives public keys.
  * Step 2 runs PoWVerify: browser checks, then a PBKDF2/SHA-256 proof of work.
+ * The proof is bound to the username. Changing that name clears it.
  * The whole form is shown when the page opens, including the password.
  * Create stays available. If verification is not complete, Create explains that.
  */
@@ -23,6 +24,7 @@
     status: null,
     powVerify: "",
     powVerifyExpires: 0,
+    powVerifyName: "",
     verifyText: "",
     verifyKind: "",
     verifySeconds: 0,
@@ -779,6 +781,28 @@
     root.style.scrollBehavior = previous;
   }
 
+  function forgetProof() {
+    state.powVerify = "";
+    state.powVerifyExpires = 0;
+    state.powVerifyName = "";
+  }
+
+  function dropVerifiedName() {
+    if (!state.powVerify) return;
+    forgetProof();
+    clearVerifyProgress();
+    setVerifyNote("The username changed. Verify again.", "bad");
+    var statusEl = $("joinStatus");
+    var statusText = statusEl ? statusEl.textContent : "";
+    if (
+      statusText === "Verification is not complete yet." ||
+      statusText === "Verification is missing. Verify first." ||
+      statusText === "Verification expired. Verify again."
+    ) {
+      setStatus("", false);
+    }
+  }
+
   async function startVerify(event) {
     if (state.pending || state.verifying || state.powVerify) return;
     if (state.status && !state.liveOnly && !creationOpen()) {
@@ -821,14 +845,20 @@
       if (problem) throw new Error(problem);
       var stamp = await powVerifyStamp(report);
       if (gen !== state.gen || token !== state.verifyToken || !still()) return;
-      var res = await fetch("/api/join.php?challenge=1&stamp=" + stamp, {
+      var res = await fetch("/api/join.php?challenge=1", {
+        method: "POST",
         credentials: "same-origin",
-        headers: { accept: "application/json" },
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ username: name, stamp: stamp }),
       });
       var data = await readJson(res);
       if (gen !== state.gen || token !== state.verifyToken || !still()) return;
       if (!data || data.ok !== true || !data.challenge) {
         throw new Error((data && data.error) || "Verification did not start. Try again.");
+      }
+      var boundName = data.challenge.parameters && data.challenge.parameters.username;
+      if (boundName !== name) {
+        throw new Error("Verification did not start. Try again.");
       }
       var alive = function () {
         return gen === state.gen && token === state.verifyToken && still();
@@ -839,6 +869,7 @@
       if (!alive()) return;
       state.powVerify = encodePayload({ challenge: data.challenge, solution: solution, browser: report });
       state.powVerifyExpires = Number(data.challenge.parameters && data.challenge.parameters.expires) || 0;
+      state.powVerifyName = name;
       var blocked = state.verifyText;
       setVerifyNote("", "");
       var statusEl = $("joinStatus");
@@ -854,8 +885,7 @@
       }
     } catch (err) {
       if (gen !== state.gen || token !== state.verifyToken || !still() || (err && err.powVerifyStop)) return;
-      state.powVerify = "";
-      state.powVerifyExpires = 0;
+      forgetProof();
       setVerifyNote((err && err.message) || "Verification did not pass. Try again.", "bad");
     } finally {
       stopWatch();
@@ -931,13 +961,14 @@
       setStatus(invalidNameText(), true);
       return;
     }
-    if (!state.liveOnly && !state.powVerify) {
+    if (!state.liveOnly && (!state.powVerify || state.powVerifyName !== name)) {
+      if (state.powVerify) dropVerifiedName();
       rejectUnverified();
       return;
     }
     if (state.powVerifyExpires && state.powVerifyExpires <= Date.now() / 1000) {
-      state.powVerify = "";
-      state.powVerifyExpires = 0;
+      forgetProof();
+      clearVerifyProgress();
       setVerifyNote("Verification expired. Verify again.", "bad");
       setStatus("Verification expired. Verify again.", true);
       paintSecret();
@@ -1015,8 +1046,8 @@
       if (data.ok !== true) {
         var message = data.error || "Could not create the account.";
         if (/^Verification /.test(message)) {
-          state.powVerify = "";
-          state.powVerifyExpires = 0;
+          forgetProof();
+          clearVerifyProgress();
           setVerifyNote(message, "bad");
         }
         throw new Error(message);
@@ -1264,6 +1295,7 @@
         var next = normalizeName(name.value);
         if (name.value !== next) name.value = next;
         storeName(next);
+        if (state.powVerify && next !== state.powVerifyName) dropVerifiedName();
         scheduleNameCheck();
       });
     }
@@ -1295,6 +1327,7 @@
     var gen = state.gen;
     state.powVerify = "";
     state.powVerifyExpires = 0;
+    state.powVerifyName = "";
     state.verifyText = "";
     state.verifyKind = "";
     state.verifying = false;

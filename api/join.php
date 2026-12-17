@@ -18,8 +18,11 @@ header("Cache-Control: no-store");
 header("X-Content-Type-Options: nosniff");
 
 $method = strtoupper((string)($_SERVER["REQUEST_METHOD"] ?? "GET"));
-if ($method === "GET" && array_key_exists("challenge", $_GET)) {
+if ($method === "POST" && array_key_exists("challenge", $_GET)) {
     cs77_api_challenge();
+}
+if ($method === "GET" && array_key_exists("challenge", $_GET)) {
+    cs77_api_json(["ok" => false, "error" => "Verification did not start. Try again."], 405);
 }
 if ($method === "GET") {
     cs77_api_status();
@@ -84,7 +87,12 @@ function cs77_api_challenge(): void
     if ($gate["daily_remaining"] <= 0) {
         cs77_api_json(["ok" => false, "error" => "Account creation is full for today."], 429);
     }
-    $stamp = strtolower(trim((string)($_GET["stamp"] ?? "")));
+    $body = cs77_api_body("Verification did not start. Try again.");
+    $name = strtolower(trim(cs77_api_text($body, "username")));
+    if (!cs77_api_name_ok($name)) {
+        cs77_api_json(["ok" => false, "error" => "The username is not correct."], 400);
+    }
+    $stamp = strtolower(trim(cs77_api_text($body, "stamp")));
     if (!cs77_api_powVerify_hex($stamp, 32) || !hash_equals(cs77_api_powVerify_passing_stamp(), $stamp)) {
         cs77_api_json(["ok" => false, "error" => "This browser could not run the check."], 400);
     }
@@ -93,7 +101,8 @@ function cs77_api_challenge(): void
             $gate["config"]["powVerify_cost"],
             $gate["config"]["powVerify_counter_min"],
             $gate["config"]["powVerify_counter_max"],
-            $stamp
+            $stamp,
+            $name
         );
     } catch (Throwable $err) {
         error_log("[cs77 join] could not prepare verification");
@@ -146,6 +155,10 @@ function cs77_api_post(): void
         cs77_api_json(["ok" => false, "error" => "Verification expired. Verify again."], 400);
     }
     if ($opened["error"] !== "") {
+        cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
+    }
+    $bound = isset($opened["username"]) && is_string($opened["username"]) ? $opened["username"] : "";
+    if ($bound === "" || strlen($bound) !== strlen($name) || !hash_equals($bound, $name)) {
         cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
     }
     $wif = "";

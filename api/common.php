@@ -4,7 +4,7 @@
  * The encrypted creator active key stays in a gitignored file under config/.
  * CS77_KEY below decrypts that key. Paste it into config/encrypt-active-key.html.
  * PoWVerify signatures use api/config/pow.key. That file is generated on the
- * server and is not CS77_KEY.
+ * server and is not CS77_KEY. The signed challenge includes the username.
  *
  * One lock covers the account log, the in-flight reservation file, and the
  * used-signature file. Those rewrites land by rename. The chain broadcast
@@ -148,24 +148,24 @@ function cs77_api_creator(): ?array
     return $config;
 }
 
-function cs77_api_body(): array
+function cs77_api_body(string $invalid = "Could not create the account."): array
 {
     $length = (int)($_SERVER["CONTENT_LENGTH"] ?? 0);
     if ($length > 16384) {
-        cs77_api_json(["ok" => false, "error" => "Could not create the account."], 413);
+        cs77_api_json(["ok" => false, "error" => $invalid], 413);
     }
     $type = strtolower(trim((string)($_SERVER["CONTENT_TYPE"] ?? "")));
     $media = trim(explode(";", $type, 2)[0]);
     if ($media !== "application/json") {
-        cs77_api_json(["ok" => false, "error" => "Could not create the account."], 415);
+        cs77_api_json(["ok" => false, "error" => $invalid], 415);
     }
     $raw = file_get_contents("php://input");
     if (!is_string($raw) || strlen($raw) > 16384) {
-        cs77_api_json(["ok" => false, "error" => "Could not create the account."], 400);
+        cs77_api_json(["ok" => false, "error" => $invalid], 400);
     }
     $data = json_decode($raw, true, 16);
     if (!is_array($data)) {
-        cs77_api_json(["ok" => false, "error" => "Could not create the account."], 400);
+        cs77_api_json(["ok" => false, "error" => $invalid], 400);
     }
     return $data;
 }
@@ -665,12 +665,13 @@ function cs77_api_powVerify_passing_stamp(): string
     return hash("sha256", cs77_api_powVerify_canon($browser));
 }
 
-function cs77_api_powVerify_create(int $cost, int $counter, int $limit, int $expiresAt, string $stamp): array
+function cs77_api_powVerify_create(int $cost, int $counter, int $limit, int $expiresAt, string $stamp, string $username): array
 {
     if (
         $cost < 10000 || $cost > 2000000 ||
         $counter < 0 || $counter > $limit || $limit < 1 || $limit > 200000 ||
-        $expiresAt < 1 || !cs77_api_powVerify_hex($stamp, 32)
+        $expiresAt < 1 || !cs77_api_powVerify_hex($stamp, 32) ||
+        !cs77_api_name_ok($username)
     ) {
         throw new RuntimeException("powVerify");
     }
@@ -694,6 +695,7 @@ function cs77_api_powVerify_create(int $cost, int $counter, int $limit, int $exp
         "prefix" => bin2hex(substr($derived, 0, 16)),
         "salt" => bin2hex($salt),
         "stamp" => $stamp,
+        "username" => $username,
     ];
     ksort($parameters, SORT_STRING);
     $signature = hash_hmac("sha256", cs77_api_powVerify_json($parameters), cs77_api_powVerify_mac("powVerify-challenge"));
@@ -703,12 +705,15 @@ function cs77_api_powVerify_create(int $cost, int $counter, int $limit, int $exp
     ];
 }
 
-function cs77_api_powVerify_issue(int $cost, int $counterMin, int $counterMax, string $stamp): array
+function cs77_api_powVerify_issue(int $cost, int $counterMin, int $counterMax, string $stamp, string $username): array
 {
     if (!cs77_api_powVerify_hex($stamp, 32) || !hash_equals(cs77_api_powVerify_passing_stamp(), $stamp)) {
         throw new RuntimeException("powVerify");
     }
-    return cs77_api_powVerify_create($cost, random_int($counterMin, $counterMax), $counterMax, time() + CS77_PoWVerify_TTL, $stamp);
+    if (!cs77_api_name_ok($username)) {
+        throw new RuntimeException("powVerify");
+    }
+    return cs77_api_powVerify_create($cost, random_int($counterMin, $counterMax), $counterMax, time() + CS77_PoWVerify_TTL, $stamp, $username);
 }
 
 function cs77_api_powVerify_open(string $payload, int $cost): array
@@ -745,6 +750,7 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
     $prefix = $parameters["prefix"] ?? null;
     $salt = $parameters["salt"] ?? null;
     $stamp = $parameters["stamp"] ?? null;
+    $username = $parameters["username"] ?? null;
     $counter = $solution["counter"] ?? null;
     $derivedKey = $solution["derivedKey"] ?? null;
     if (
@@ -757,6 +763,7 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
         !is_string($prefix) || !cs77_api_powVerify_hex($prefix, 16) ||
         !is_string($salt) || !cs77_api_powVerify_hex($salt, 16) ||
         !is_string($stamp) || !cs77_api_powVerify_hex($stamp, 32) ||
+        !is_string($username) || !cs77_api_name_ok($username) ||
         !is_int($counter) || $counter < 0 || $counter > $limit ||
         !is_string($derivedKey) || !cs77_api_powVerify_hex($derivedKey, 32)
     ) {
@@ -778,6 +785,7 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
         "prefix" => $prefix,
         "salt" => $salt,
         "stamp" => $stamp,
+        "username" => $username,
     ];
     ksort($signed, SORT_STRING);
     $expected = hash_hmac("sha256", cs77_api_powVerify_json($signed), cs77_api_powVerify_mac("powVerify-challenge"));
@@ -812,7 +820,7 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
     if (!is_string($derived) || !hash_equals($derived, $key)) {
         return $fail;
     }
-    return ["error" => "", "signature" => $signature, "expires" => $expiresAt];
+    return ["error" => "", "signature" => $signature, "expires" => $expiresAt, "username" => $username];
 }
 
 function cs77_api_powVerify_path(): string

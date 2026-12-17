@@ -48569,7 +48569,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (joinScriptPromise) return joinScriptPromise;
     joinScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/join.js?v=0.25.34";
+      script.src = "/js/join.js?v=0.25.35";
       script.async = true;
       script.onload = () => {
         if (window.JoinPage && typeof window.JoinPage.render === "function") resolve(window.JoinPage);
