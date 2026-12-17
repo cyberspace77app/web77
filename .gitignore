@@ -5,7 +5,6 @@
 **/Corel Auto-Preserve/
 test/
 api/config/creator.php
-api/config/oauth.php
 api/logs/*
 !api/logs/.htaccess
 !api/logs/archive/

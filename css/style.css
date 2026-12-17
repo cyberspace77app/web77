@@ -3872,20 +3872,25 @@ a.tag:hover {
   margin: 0 0 0.75rem;
 }
 
-.join-auth {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.join-auth .btn-ghost.is-on {
-  color: var(--yellow);
-  opacity: 1;
-}
-
-.join-auth .btn-ghost:disabled {
+#joinVerify:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+#joinVerifyNote {
+  margin-top: 0.75rem;
+}
+
+#joinVerifyNote:empty {
+  display: none;
+}
+
+#joinVerifyNote.is-ok {
+  color: var(--yellow);
+}
+
+#joinVerifyNote.is-bad {
+  color: var(--red-bright);
 }
 
 .join-honeypot {
@@ -3894,10 +3899,6 @@ a.tag:hover {
   width: 1px;
   height: 1px;
   overflow: hidden;
-}
-
-#joinAuthClear {
-  margin-top: 0.35rem;
 }
 
 .tags-fav-list,

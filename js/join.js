@@ -1,6 +1,7 @@
 /**
  * Join page. /join creates one Hive account for the whole ecosystem.
  * The master password stays in the browser. The server receives public keys.
+ * Step 2 runs PoWVerify: browser checks, then a PBKDF2/SHA-256 proof of work.
  */
 (function (global) {
   "use strict";
@@ -14,9 +15,14 @@
     password: "",
     created: "",
     pending: false,
+    verifying: false,
+    verifyToken: 0,
     liveOnly: false,
     status: null,
-    subject: "",
+    powVerify: "",
+    powVerifyExpires: 0,
+    verifyText: "",
+    verifyKind: "",
   };
 
   function $(id) {
@@ -96,13 +102,6 @@
     return "The username is not correct. Start with a letter. Use 3 to 16 characters, and keep each dotted part at least 3 characters.";
   }
 
-  function providerLabel(method) {
-    if (method === "x") return "X";
-    if (method === "google") return "Google";
-    if (method === "microsoft") return "Microsoft";
-    return "";
-  }
-
   function readStoredName() {
     try {
       return normalizeName(sessionStorage.getItem(NAME_KEY) || "");
@@ -127,6 +126,12 @@
     el.classList.toggle("is-error", Boolean(isError) && Boolean(msg));
   }
 
+  function setVerifyNote(text, kind) {
+    state.verifyText = text || "";
+    state.verifyKind = kind || "";
+    paintVerify();
+  }
+
   function paintNameStatus(kind, text) {
     var el = $("joinNameStatus");
     if (!el) return;
@@ -135,20 +140,18 @@
     el.classList.toggle("is-bad", kind === "taken" || kind === "invalid" || kind === "error");
   }
 
-  function sessionInfo() {
-    var status = state.status;
-    return status && status.session ? status.session : null;
-  }
-
-  function passwordAllowed() {
+  function creationOpen() {
     if (state.liveOnly) return true;
     var status = state.status;
     if (!status || status.paused) return false;
     if (typeof status.daily_remaining === "number" && status.daily_remaining <= 0) return false;
-    var session = sessionInfo();
-    if (!session) return false;
-    if (typeof session.remaining === "number" && session.remaining <= 0) return false;
     return true;
+  }
+
+  function passwordAllowed() {
+    if (state.liveOnly) return true;
+    if (!creationOpen()) return false;
+    return Boolean(state.powVerify);
   }
 
   function blockMessage() {
@@ -159,63 +162,35 @@
     if (typeof status.daily_remaining === "number" && status.daily_remaining <= 0) {
       return "Account creation is full for today.";
     }
-    var session = sessionInfo();
-    if (session && typeof session.remaining === "number" && session.remaining <= 0) {
-      return "This sign-in has already created 3 accounts.";
-    }
     return "";
   }
 
-  function paintAuth() {
-    var status = state.status || {};
-    var providers = status.providers || {};
-    var session = sessionInfo();
-    var buttons = document.querySelectorAll("#joinAuth [data-provider]");
-    var i;
-    for (i = 0; i < buttons.length; i++) {
-      var button = buttons[i];
-      var provider = button.getAttribute("data-provider");
-      var ready = state.liveOnly || providers[provider] === true;
-      button.disabled = state.pending || !ready;
-      button.classList.toggle("is-on", Boolean(session && session.method === provider));
-      button.title = ready ? "" : "Not set up";
+  function paintVerify() {
+    var button = $("joinVerify");
+    var note = $("joinVerifyNote");
+    if (button) {
+      button.hidden = Boolean(state.powVerify);
+      button.disabled = state.pending || state.verifying || (!state.liveOnly && !creationOpen());
+      button.textContent = state.verifying ? "Verifying…" : "Verify";
     }
-    var note = $("joinAuthNote");
     if (!note) return;
-    if (session) {
-      var label = providerLabel(session.method);
-      var email = String(session.email || "");
-      note.textContent = email
-        ? "Signed in with " + label + " as " + email + "."
-        : "Signed in with " + label + ".";
-      return;
-    }
-    if (state.liveOnly) {
-      note.textContent = "";
-      return;
-    }
-    var any = providers.x || providers.google || providers.microsoft;
-    note.textContent = any ? "" : "Sign-in is not set up yet.";
+    note.textContent = state.verifyText;
+    note.classList.toggle("is-ok", state.verifyKind === "ok");
+    note.classList.toggle("is-bad", state.verifyKind === "bad");
   }
 
   function paintSecret() {
     var show = passwordAllowed() && !state.created;
     var keyField = $("joinKeyField");
     var savedField = $("joinSavedField");
-    var privacyField = $("joinPrivacyField");
     var submit = $("joinSubmit");
     var key = $("joinKey");
     if (show && !state.password) state.password = randomMasterKey();
-    if (!show && !state.created) {
-      state.password = "";
-      var privacyBox = $("joinPrivacy");
-      if (privacyBox) privacyBox.checked = false;
-    }
+    if (!show && !state.created) state.password = "";
     var saveStep = $("joinSaveStep");
     if (saveStep) saveStep.hidden = !show && !state.created;
     if (keyField) keyField.hidden = !show && !state.created;
     if (savedField) savedField.hidden = !show;
-    if (privacyField) privacyField.hidden = !show;
     if (submit) submit.hidden = !show;
     if (key) key.value = state.password;
     var login = $("joinLogin");
@@ -232,14 +207,12 @@
   function paintLock() {
     var name = $("joinName");
     var saved = $("joinSaved");
-    var privacy = $("joinPrivacy");
     var login = $("joinLogin");
-    var busy = state.pending;
+    var busy = state.pending || state.verifying;
     if (name) name.disabled = busy || Boolean(state.created);
     if (saved) saved.disabled = busy;
-    if (privacy) privacy.disabled = busy;
     if (login) login.disabled = busy;
-    paintAuth();
+    paintVerify();
   }
 
   function shellHtml(name) {
@@ -262,16 +235,10 @@
       "</div>" +
       "</section>" +
       '<section class="join-step">' +
-      "<h3>2. Verify your account</h3>" +
-      '<div class="settings-field" id="joinAuthField">' +
-      '<p class="settings-label" id="joinAuthLabel">Sign in</p>' +
-      '<div class="join-auth" id="joinAuth" role="group" aria-labelledby="joinAuthLabel">' +
-      '<button type="button" class="btn-ghost" data-provider="x">X</button>' +
-      '<button type="button" class="btn-ghost" data-provider="google">Google</button>' +
-      '<button type="button" class="btn-ghost" data-provider="microsoft">Microsoft</button>' +
-      "</div>" +
-      '<p class="settings-note" id="joinAuthNote"></p>' +
-      '<button type="button" class="btn-ghost btn-compact" id="joinAuthClear" hidden>Use a different account</button>' +
+      "<h3>2. Verify this browser</h3>" +
+      '<div class="settings-field" id="joinVerifyField">' +
+      '<button type="button" class="btn-ghost" id="joinVerify" disabled>Verify</button>' +
+      '<p class="settings-note" id="joinVerifyNote"></p>' +
       "</div>" +
       '<p class="settings-note" id="joinBlock" hidden></p>' +
       "</section>" +
@@ -292,16 +259,6 @@
       '<span class="cyber-toggle-copy">' +
       '<span class="cyber-toggle-title">Backup confirmation</span>' +
       '<span class="cyber-toggle-sub">I have securely saved the username and password.</span>' +
-      "</span>" +
-      "</label>" +
-      "</div>" +
-      '<div class="settings-field" id="joinPrivacyField" hidden>' +
-      '<label class="cyber-toggle">' +
-      '<input id="joinPrivacy" type="checkbox">' +
-      '<span class="cyber-toggle-track" aria-hidden="true"></span>' +
-      '<span class="cyber-toggle-copy">' +
-      '<span class="cyber-toggle-title">Confirm privacy statement</span>' +
-      '<span class="cyber-toggle-sub">Account creation keeps a log of your sign-in method and email address.</span>' +
       "</span>" +
       "</label>" +
       "</div>" +
@@ -399,7 +356,7 @@
   function scheduleNameCheck() {
     window.clearTimeout(scheduleNameCheck.timer);
     scheduleNameCheck.timer = window.setTimeout(function () {
-      if (state.pending) return;
+      if (state.pending || state.verifying) return;
       checkName();
     }, 400);
   }
@@ -407,19 +364,6 @@
   function applyStatus(data) {
     state.liveOnly = false;
     state.status = data || {};
-    var session = sessionInfo();
-    var subject = session ? session.method + ":" + session.subject : "";
-    if (state.subject && subject && state.subject !== subject) {
-      state.password = "";
-      var saved = $("joinSaved");
-      if (saved) saved.checked = false;
-      var privacy = $("joinPrivacy");
-      if (privacy) privacy.checked = false;
-    }
-    state.subject = subject;
-    var clear = $("joinAuthClear");
-    if (clear) clear.hidden = !session;
-    paintAuth();
     paintSecret();
     var blocked = blockMessage();
     if (blocked && !state.created) setStatus(blocked, false);
@@ -438,45 +382,21 @@
       data = null;
     }
     if (gen !== state.gen || !still()) return;
-    if (!data || data.ok !== true || !data.providers) {
+    if (!data || data.ok !== true || typeof data.daily_remaining !== "number") {
       if (data && data.ok === false && data.error) {
         applyStatus({
           paused: true,
           message: String(data.error),
-          providers: data.providers || {},
-          session: null,
+          daily_remaining: 0,
         });
         return;
       }
       state.liveOnly = true;
       state.status = null;
-      paintAuth();
       paintSecret();
       return;
     }
     applyStatus(data);
-  }
-
-  function authQueryMessage() {
-    var params;
-    try {
-      params = new URLSearchParams(location.search);
-    } catch (err) {
-      return "";
-    }
-    var auth = params.get("auth");
-    if (!auth) return "";
-    params.delete("auth");
-    var next = params.toString();
-    var path = location.pathname + (next ? "?" + next : "") + location.hash;
-    try {
-      history.replaceState(history.state, "", path);
-    } catch (err) {
-      /* keep the query */
-    }
-    if (auth === "unconfigured") return "That sign-in is not set up.";
-    if (auth === "failed") return "Sign-in did not finish. Try again.";
-    return "";
   }
 
   async function readJson(res) {
@@ -488,38 +408,273 @@
     }
   }
 
-  async function clearSession() {
-    if (state.pending) return;
-    state.pending = true;
-    paintLock();
-    try {
-      await fetch("/api/join.php", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ action: "clear" }),
-      });
-    } catch (err) {
-      /* the next status read shows the session that remains */
-    }
-    state.password = "";
-    state.subject = "";
-    state.pending = false;
-    if (!still()) return;
-    paintLock();
-    await loadStatus(state.gen);
+  function hexToBytes(hex) {
+    if (typeof hex !== "string" || hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+    var out = new Uint8Array(hex.length / 2);
+    var i;
+    for (i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
   }
 
-  function startProvider(provider) {
-    if (state.liveOnly || state.pending) return;
-    var providers = (state.status && state.status.providers) || {};
-    if (providers[provider] !== true) {
-      setStatus("That sign-in is not set up.", true);
+  function bytesToHex(bytes) {
+    var hex = "";
+    var i;
+    for (i = 0; i < bytes.length; i++) {
+      var byte = bytes[i].toString(16);
+      hex += byte.length === 1 ? "0" + byte : byte;
+    }
+    return hex;
+  }
+
+  function encodePayload(value) {
+    var bytes = new TextEncoder().encode(JSON.stringify(value));
+    var bin = "";
+    var i;
+    for (i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  var powVerifyKeys = ["agent", "automation", "crypto", "frame", "headless", "language", "outer", "screen", "trusted", "visible", "webdriver"];
+
+  function automationDetected() {
+    var names = [
+      "callPhantom",
+      "_phantom",
+      "__nightmare",
+      "domAutomation",
+      "domAutomationController",
+      "_selenium",
+      "calledSelenium",
+      "__webdriver_evaluate",
+      "__driver_evaluate",
+      "__webdriver_script_fn",
+      "__fxdriver_evaluate",
+      "__fxdriver_unwrapped",
+    ];
+    var i;
+    for (i = 0; i < names.length; i++) {
+      if (names[i] in window) return true;
+    }
+    return Boolean(document.documentElement && document.documentElement.getAttribute("webdriver"));
+  }
+
+  function headlessBrowser() {
+    return /HeadlessChrome|HeadlessEdg|PhantomJS|SlimerJS/i.test(navigator.userAgent || "");
+  }
+
+  function agentOk() {
+    var agent = navigator.userAgent;
+    return typeof agent === "string" && agent.length >= 8 && agent.length <= 400;
+  }
+
+  function languageOk() {
+    var language = navigator.language;
+    return typeof language === "string" && language.length > 0 && language.length < 40;
+  }
+
+  function screenOk() {
+    return Boolean(window.screen && screen.width >= 200 && screen.height >= 200);
+  }
+
+  function outerOk() {
+    return window.outerWidth > 0 && window.outerHeight > 0;
+  }
+
+  function cryptoOk() {
+    return Boolean(
+      global.crypto &&
+        crypto.subtle &&
+        typeof crypto.subtle.digest === "function" &&
+        typeof crypto.subtle.importKey === "function" &&
+        typeof crypto.subtle.deriveBits === "function"
+    );
+  }
+
+  function waitFrame() {
+    return new Promise(function (resolve) {
+      var done = false;
+      var timer = window.setTimeout(function () {
+        if (done) return;
+        done = true;
+        resolve(false);
+      }, 2000);
+      window.requestAnimationFrame(function () {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        resolve(true);
+      });
+    });
+  }
+
+  async function collectBrowser(event) {
+    var frame = await waitFrame();
+    return {
+      agent: agentOk(),
+      automation: automationDetected(),
+      crypto: cryptoOk(),
+      frame: frame,
+      headless: headlessBrowser(),
+      language: languageOk(),
+      outer: outerOk(),
+      screen: screenOk(),
+      trusted: Boolean(event && event.isTrusted),
+      visible: document.visibilityState === "visible",
+      webdriver: navigator.webdriver === true,
+    };
+  }
+
+  function browserProblem(report) {
+    if (!report.visible) return "Keep this tab open, then verify.";
+    if (!report.crypto || !report.frame || !report.agent || !report.language || !report.outer || !report.screen || !report.trusted) {
+      return "This browser could not run the check.";
+    }
+    if (report.automation || report.headless || report.webdriver) {
+      return "This browser could not run the check.";
+    }
+    return "";
+  }
+
+  function powVerifyCanon(report) {
+    var parts = [];
+    var i;
+    for (i = 0; i < powVerifyKeys.length; i++) {
+      parts.push(powVerifyKeys[i] + "=" + (report[powVerifyKeys[i]] ? "1" : "0"));
+    }
+    return parts.join("&");
+  }
+
+  async function powVerifyStamp(report) {
+    var digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(powVerifyCanon(report)));
+    return bytesToHex(new Uint8Array(digest));
+  }
+
+  function watchVerify(alive) {
+    var started = Date.now();
+    var timer = window.setInterval(function () {
+      if (!alive()) {
+        window.clearInterval(timer);
+        return;
+      }
+      var seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
+      setVerifyNote("Verifying… " + seconds + "s", "");
+    }, 1000);
+    return function () {
+      window.clearInterval(timer);
+    };
+  }
+
+  async function solvePoWVerify(challenge, alive) {
+    var parameters = challenge && challenge.parameters ? challenge.parameters : {};
+    if (parameters.algorithm !== "PoWVerify/1") {
+      throw new Error("Verification did not start. Try again.");
+    }
+    var nonce = hexToBytes(parameters.nonce);
+    var salt = hexToBytes(parameters.salt);
+    var stamp = hexToBytes(parameters.stamp);
+    var prefix = String(parameters.prefix || "").toLowerCase();
+    var cost = parameters.cost;
+    var limit = parameters.limit;
+    if (!nonce || nonce.length !== 16 || !salt || salt.length !== 16 || !stamp || stamp.length !== 32) {
+      throw new Error("Verification did not start. Try again.");
+    }
+    if (!prefix || prefix.length !== 32 || !/^[0-9a-f]+$/.test(prefix)) {
+      throw new Error("Verification did not start. Try again.");
+    }
+    if (!Number.isInteger(cost) || cost < 10000 || cost > 2000000 || !Number.isInteger(limit) || limit < 1 || limit > 200000) {
+      throw new Error("Verification did not start. Try again.");
+    }
+    if (!cryptoOk()) {
+      throw new Error("This browser could not run the check.");
+    }
+    var password = new Uint8Array(nonce.length + 4 + stamp.length);
+    password.set(nonce, 0);
+    password.set(stamp, nonce.length + 4);
+    var view = new DataView(password.buffer);
+    var started = performance.now();
+    var timeoutMs = Math.min(300000, Math.max(120000, limit * 1000));
+    var counter = 0;
+    while (counter <= limit) {
+      if (!alive()) {
+        var stop = new Error("stop");
+        stop.powVerifyStop = true;
+        throw stop;
+      }
+      if (performance.now() - started > timeoutMs) {
+        throw new Error("Verification did not finish. Try again.");
+      }
+      view.setUint32(nonce.length, counter, false);
+      var key = await crypto.subtle.importKey("raw", password.slice(0), "PBKDF2", false, ["deriveBits"]);
+      var bits = await crypto.subtle.deriveBits(
+        {
+          name: "PBKDF2",
+          hash: "SHA-256",
+          salt: salt,
+          iterations: cost,
+        },
+        key,
+        256
+      );
+      var hex = bytesToHex(new Uint8Array(bits));
+      if (hex.indexOf(prefix) === 0) {
+        return { counter: counter, derivedKey: hex };
+      }
+      counter += 1;
+    }
+    throw new Error("Verification did not finish. Try again.");
+  }
+
+  async function startVerify(event) {
+    if (state.pending || state.verifying || state.powVerify) return;
+    if (!state.liveOnly && !creationOpen()) {
+      setStatus(blockMessage(), false);
       return;
     }
-    var name = normalizeName(($("joinName") || {}).value);
-    storeName(name);
-    location.href = "/api/oauth.php?provider=" + encodeURIComponent(provider);
+    state.verifying = true;
+    var gen = state.gen;
+    var token = (state.verifyToken += 1);
+    var stopWatch = function () {};
+    setVerifyNote("Verifying…", "");
+    paintLock();
+    try {
+      var report = await collectBrowser(event);
+      if (gen !== state.gen || token !== state.verifyToken || !still()) return;
+      var problem = browserProblem(report);
+      if (problem) throw new Error(problem);
+      var stamp = await powVerifyStamp(report);
+      if (gen !== state.gen || token !== state.verifyToken || !still()) return;
+      var res = await fetch("/api/join.php?challenge=1&stamp=" + stamp, {
+        credentials: "same-origin",
+        headers: { accept: "application/json" },
+      });
+      var data = await readJson(res);
+      if (gen !== state.gen || token !== state.verifyToken || !still()) return;
+      if (!data || data.ok !== true || !data.challenge) {
+        throw new Error((data && data.error) || "Verification did not start. Try again.");
+      }
+      var alive = function () {
+        return gen === state.gen && token === state.verifyToken && still();
+      };
+      stopWatch = watchVerify(alive);
+      var solution = await solvePoWVerify(data.challenge, alive);
+      stopWatch();
+      if (!alive()) return;
+      state.powVerify = encodePayload({ challenge: data.challenge, solution: solution, browser: report });
+      state.powVerifyExpires = Number(data.challenge.parameters && data.challenge.parameters.expires) || 0;
+      setVerifyNote("Verified.", "ok");
+    } catch (err) {
+      stopWatch();
+      if (gen !== state.gen || token !== state.verifyToken || !still() || (err && err.powVerifyStop)) return;
+      state.powVerify = "";
+      state.powVerifyExpires = 0;
+      setVerifyNote((err && err.message) || "Verification did not pass. Try again.", "bad");
+    } finally {
+      stopWatch();
+      if (gen === state.gen && token === state.verifyToken) {
+        state.verifying = false;
+        paintSecret();
+      }
+    }
   }
 
   function wait(ms) {
@@ -547,22 +702,35 @@
 
   async function submitJoin(event) {
     if (event) event.preventDefault();
-    if (state.pending) return;
+    if (state.pending || state.verifying) return;
     var name = normalizeName(($("joinName") || {}).value);
     var saved = Boolean(($("joinSaved") || {}).checked);
     var password = String(($("joinKey") || {}).value || "");
     var company = String(($("joinCompany") || {}).value || "");
     storeName(name);
     if (!name) {
+      paintNameStatus("invalid", "The username is missing.");
       setStatus("The username is missing.", true);
       return;
     }
     if (!nameOk(name)) {
+      paintNameStatus("invalid", invalidNameText());
       setStatus(invalidNameText(), true);
       return;
     }
+    if (!state.liveOnly && !state.powVerify) {
+      setVerifyNote("Verification is missing. Verify first.", "bad");
+      return;
+    }
+    if (state.powVerifyExpires && state.powVerifyExpires <= Date.now() / 1000) {
+      state.powVerify = "";
+      state.powVerifyExpires = 0;
+      setVerifyNote("Verification expired. Verify again.", "bad");
+      paintSecret();
+      return;
+    }
     if (!passwordAllowed()) {
-      setStatus(blockMessage() || "Sign in is missing. Use X, Google, or Microsoft.", true);
+      setStatus(blockMessage() || "Verification is missing. Verify first.", true);
       return;
     }
     if (!password) {
@@ -571,10 +739,6 @@
     }
     if (!saved) {
       setStatus("Backup confirmation is off. Confirm that you have securely saved the username and password.", true);
-      return;
-    }
-    if (!(($("joinPrivacy") || {}).checked)) {
-      setStatus("Confirm privacy statement is off.", true);
       return;
     }
     if (state.liveOnly) {
@@ -624,11 +788,20 @@
           posting: keys.postingPub,
           memo: keys.memoPub,
           company: company,
+          powVerify: state.powVerify,
         }),
       });
       var data = await readJson(res);
       if (!data) throw new Error("Could not create the account.");
-      if (data.ok !== true) throw new Error(data.error || "Could not create the account.");
+      if (data.ok !== true) {
+        var message = data.error || "Could not create the account.";
+        if (/^Verification /.test(message)) {
+          state.powVerify = "";
+          state.powVerifyExpires = 0;
+          setVerifyNote(message, "bad");
+        }
+        throw new Error(message);
+      }
       state.created = name;
       if (!still()) return;
       setStatus("Waiting for the new account…", false);
@@ -695,7 +868,7 @@
     var name = $("joinName");
     if (name) {
       name.addEventListener("input", function () {
-        if (state.pending) return;
+        if (state.pending || state.verifying) return;
         var next = normalizeName(name.value);
         if (name.value !== next) name.value = next;
         storeName(next);
@@ -716,16 +889,8 @@
         copyValue($("joinKey"), keyCopy);
       });
     }
-    var auth = $("joinAuth");
-    if (auth) {
-      auth.addEventListener("click", function (event) {
-        var button = event.target && event.target.closest ? event.target.closest("[data-provider]") : null;
-        if (!button || button.disabled) return;
-        startProvider(button.getAttribute("data-provider"));
-      });
-    }
-    var clear = $("joinAuthClear");
-    if (clear) clear.addEventListener("click", clearSession);
+    var verify = $("joinVerify");
+    if (verify) verify.addEventListener("click", startVerify);
     var login = $("joinLogin");
     if (login) login.addEventListener("click", loginCreated);
   }
@@ -734,6 +899,14 @@
     state.host = host;
     state.gen += 1;
     var gen = state.gen;
+    state.powVerify = "";
+    state.powVerifyExpires = 0;
+    state.verifyText = "";
+    state.verifyKind = "";
+    state.verifying = false;
+    state.password = "";
+    state.created = "";
+    state.pending = false;
     if (host && typeof host.setPageMeta === "function") {
       host.setPageMeta(
         "Join — CyberSpace77",
@@ -746,8 +919,6 @@
     view.innerHTML = shellHtml(name);
     bind();
     paintSecret();
-    var authMessage = authQueryMessage();
-    if (authMessage) setStatus(authMessage, true);
     if (name) checkName();
     await loadStatus(gen);
   }

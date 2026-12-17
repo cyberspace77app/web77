@@ -1,7 +1,7 @@
 <?php
 /**
- * Shared config, session, and account-creation log for /join.
- * The creator key and OAuth secrets stay in gitignored files under config/.
+ * Shared config, PoWVerify proof of work, and account-creation log for /join.
+ * The creator key stays in a gitignored file under config/.
  */
 
 declare(strict_types=1);
@@ -15,8 +15,20 @@ if (PHP_SAPI !== "cli") {
     }
 }
 
-const CS77_API_SESSION = "cs77_join";
-const CS77_API_METHODS = ["x", "google", "microsoft"];
+const CS77_PoWVerify_TTL = 600;
+const CS77_PoWVerify_KEYS = [
+    "agent",
+    "automation",
+    "crypto",
+    "frame",
+    "headless",
+    "language",
+    "outer",
+    "screen",
+    "trusted",
+    "visible",
+    "webdriver",
+];
 
 function cs77_api_json(array $body, int $status = 200): void
 {
@@ -26,44 +38,6 @@ function cs77_api_json(array $body, int $status = 200): void
     header("X-Content-Type-Options: nosniff");
     echo json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
-}
-
-function cs77_api_https(): bool
-{
-    $https = $_SERVER["HTTPS"] ?? "";
-    if (is_string($https) && $https !== "" && strtolower($https) !== "off") {
-        return true;
-    }
-    return (int)($_SERVER["SERVER_PORT"] ?? 0) === 443;
-}
-
-function cs77_api_origin(): string
-{
-    $host = strtolower((string)($_SERVER["HTTP_HOST"] ?? "localhost"));
-    if (!preg_match("/^[a-z0-9.-]+(?::\\d+)?$/", $host)) {
-        $host = "localhost";
-    }
-    return (cs77_api_https() ? "https://" : "http://") . $host;
-}
-
-function cs77_api_session(): void
-{
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        return;
-    }
-    ini_set("session.use_strict_mode", "1");
-    ini_set("session.use_only_cookies", "1");
-    ini_set("session.cookie_httponly", "1");
-    ini_set("session.gc_maxlifetime", "1800");
-    session_name(CS77_API_SESSION);
-    session_set_cookie_params([
-        "lifetime" => 0,
-        "path" => "/",
-        "secure" => cs77_api_https(),
-        "httponly" => true,
-        "samesite" => "Lax",
-    ]);
-    session_start();
 }
 
 function cs77_api_int($value, int $fallback, int $min, int $max): int
@@ -91,23 +65,6 @@ function cs77_api_name_ok(string $name): bool
     return true;
 }
 
-function cs77_api_subject_ok(string $subject): bool
-{
-    return (bool)preg_match("/^[A-Za-z0-9._:|=-]{1,200}$/", $subject);
-}
-
-function cs77_api_email(string $raw): string
-{
-    $raw = trim($raw);
-    if ($raw === "" || strlen($raw) > 200 || strpbrk($raw, " \t\r\n") !== false) {
-        return "-";
-    }
-    if (filter_var($raw, FILTER_VALIDATE_EMAIL) === false) {
-        return "-";
-    }
-    return $raw;
-}
-
 function cs77_api_creator(): ?array
 {
     static $loaded = false;
@@ -129,114 +86,23 @@ function cs77_api_creator(): ?array
     if (!cs77_api_name_ok($creator) || $active === "") {
         return null;
     }
+    $powVerify = cs77_api_powVerify_config($data);
     $config = [
         "creator" => $creator,
         "active_key" => $active,
         "daily_limit" => cs77_api_int($data["daily_limit"] ?? 10, 10, 0, 100000),
-        "identity_limit" => cs77_api_int($data["identity_limit"] ?? 3, 3, 0, 100000),
         "log_max_bytes" => cs77_api_int($data["log_max_bytes"] ?? 262144, 262144, 4096, 50000000),
+        "powVerify_cost" => $powVerify["cost"],
+        "powVerify_counter_min" => $powVerify["counter_min"],
+        "powVerify_counter_max" => $powVerify["counter_max"],
     ];
     return $config;
-}
-
-function cs77_api_oauth_file(): ?array
-{
-    static $loaded = false;
-    static $config = null;
-    if ($loaded) {
-        return $config;
-    }
-    $loaded = true;
-    $file = __DIR__ . "/config/oauth.php";
-    if (!is_file($file)) {
-        return null;
-    }
-    $data = require $file;
-    $config = is_array($data) ? $data : null;
-    return $config;
-}
-
-function cs77_api_providers(): array
-{
-    $ready = ["x" => false, "google" => false, "microsoft" => false];
-    $data = cs77_api_oauth_file();
-    if (!is_array($data)) {
-        return $ready;
-    }
-    foreach ($ready as $name => $unused) {
-        $row = $data[$name] ?? null;
-        if (!is_array($row)) {
-            continue;
-        }
-        $id = trim((string)($row["id"] ?? ""));
-        $secret = trim((string)($row["secret"] ?? ""));
-        $ready[$name] = $id !== "" && $secret !== "";
-    }
-    return $ready;
-}
-
-function cs77_api_provider(string $name): ?array
-{
-    if (!in_array($name, CS77_API_METHODS, true)) {
-        return null;
-    }
-    $data = cs77_api_oauth_file();
-    $row = is_array($data) ? ($data[$name] ?? null) : null;
-    if (!is_array($row)) {
-        return null;
-    }
-    $id = trim((string)($row["id"] ?? ""));
-    $secret = trim((string)($row["secret"] ?? ""));
-    if ($id === "" || $secret === "" || preg_match("/[\\r\\n]/", $id . $secret)) {
-        return null;
-    }
-    return ["id" => $id, "secret" => $secret];
-}
-
-function cs77_api_auth(): ?array
-{
-    cs77_api_session();
-    $auth = $_SESSION["auth"] ?? null;
-    if (!is_array($auth)) {
-        return null;
-    }
-    $at = (int)($auth["at"] ?? 0);
-    if ($at < time() - 1800) {
-        unset($_SESSION["auth"]);
-        return null;
-    }
-    $method = (string)($auth["method"] ?? "");
-    $subject = (string)($auth["subject"] ?? "");
-    if (!in_array($method, CS77_API_METHODS, true) || !cs77_api_subject_ok($subject)) {
-        unset($_SESSION["auth"]);
-        return null;
-    }
-    $email = cs77_api_email((string)($auth["email"] ?? ""));
-    return [
-        "method" => $method,
-        "subject" => $subject,
-        "email" => $email,
-        "at" => $at,
-    ];
-}
-
-function cs77_api_login(string $method, string $subject, string $email): void
-{
-    cs77_api_session();
-    session_regenerate_id(true);
-    $_SESSION["auth"] = [
-        "method" => $method,
-        "subject" => $subject,
-        "email" => $email,
-        "at" => time(),
-    ];
-    unset($_SESSION["oauth"]);
 }
 
 function cs77_api_body(): array
 {
     $length = (int)($_SERVER["CONTENT_LENGTH"] ?? 0);
-    if ($length > 8192) {
+    if ($length > 16384) {
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 413);
     }
     $type = strtolower((string)($_SERVER["CONTENT_TYPE"] ?? ""));
@@ -244,7 +110,7 @@ function cs77_api_body(): array
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 415);
     }
     $raw = file_get_contents("php://input");
-    if (!is_string($raw) || strlen($raw) > 8192) {
+    if (!is_string($raw) || strlen($raw) > 16384) {
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 400);
     }
     $data = json_decode($raw, true);
@@ -288,24 +154,19 @@ function cs77_api_parse_line(string $line): ?array
     }
     $parts = explode(" ", $line);
     $count = count($parts);
-    if ($count !== 7 && $count !== 8) {
+    if ($count !== 4 && $count !== 7 && $count !== 8) {
         return null;
     }
-    if (!preg_match("/^\\d{4}-\\d{2}-\\d{2}$/", $parts[0]) || $parts[2] !== "UTC") {
+    if (!preg_match("/^\\d{4}-\\d{2}-\\d{2}$/", $parts[0]) || !preg_match("/^\\d{2}:\\d{2}:\\d{2}$/", $parts[1]) || $parts[2] !== "UTC") {
         return null;
     }
-    $offset = $count === 8 ? 1 : 0;
-    $method = $parts[4 + $offset];
-    $subject = $parts[6 + $offset];
-    if (!in_array($method, CS77_API_METHODS, true) || !cs77_api_subject_ok($subject)) {
+    $username = $count === 8 ? $parts[4] : $parts[3];
+    if (!cs77_api_name_ok($username)) {
         return null;
     }
     return [
         "date" => $parts[0],
-        "username" => $parts[3 + $offset],
-        "method" => $method,
-        "email" => $parts[5 + $offset],
-        "subject" => $subject,
+        "username" => $username,
     ];
 }
 
@@ -363,36 +224,330 @@ function cs77_api_rotate(int $maxBytes): void
     }
 }
 
-function cs77_api_counts(array $rows, ?array $auth): array
+function cs77_api_counts(array $rows): array
 {
     $today = gmdate("Y-m-d");
     $daily = 0;
-    $identity = 0;
     foreach ($rows as $row) {
         if ($row["date"] === $today) {
             $daily++;
         }
-        if ($auth && $row["method"] === $auth["method"] && $row["subject"] === $auth["subject"]) {
-            $identity++;
-        }
     }
-    return ["daily" => $daily, "identity" => $identity];
+    return ["daily" => $daily];
 }
 
-function cs77_api_append_log(array $auth, string $username): void
+function cs77_api_append_log(string $username): void
 {
-    $email = $auth["email"];
-    $subject = $auth["subject"];
-    if (!cs77_api_name_ok($username) || !cs77_api_subject_ok($subject)) {
+    if (!cs77_api_name_ok($username)) {
         throw new RuntimeException("log");
     }
-    if ($email !== "-" && cs77_api_email($email) !== $email) {
-        $email = "-";
-    }
-    $line = gmdate("Y-m-d H:i:s") . " UTC " . $username . " " . $auth["method"] . " " . $email . " " . $subject . "\n";
+    $line = gmdate("Y-m-d H:i:s") . " UTC " . $username . "\n";
     $written = file_put_contents(cs77_api_log_path(), $line, FILE_APPEND);
     if ($written === false) {
         throw new RuntimeException("log");
+    }
+}
+
+function cs77_api_powVerify_config(array $data): array
+{
+    $secondsMin = cs77_api_int($data["powVerify_seconds_min"] ?? 10, 10, 1, 120);
+    $secondsMax = cs77_api_int($data["powVerify_seconds_max"] ?? 30, 30, 1, 180);
+    if ($secondsMax < $secondsMin) {
+        $secondsMin = 10;
+        $secondsMax = 30;
+    }
+    $guessMs = cs77_api_int($data["powVerify_guess_ms"] ?? 13, 13, 5, 5000);
+    $counterMin = (int)ceil(($secondsMin * 1000) / $guessMs);
+    $counterMax = (int)ceil(($secondsMax * 1000) / $guessMs);
+    if ($counterMin < 1) {
+        $counterMin = 1;
+    }
+    if ($counterMax < $counterMin) {
+        $counterMax = $counterMin;
+    }
+    if ($counterMax > 200000) {
+        $counterMax = 200000;
+    }
+    if ($counterMin > $counterMax) {
+        $counterMin = $counterMax;
+    }
+    return [
+        "cost" => cs77_api_int($data["powVerify_cost"] ?? 100000, 100000, 10000, 2000000),
+        "counter_min" => $counterMin,
+        "counter_max" => $counterMax,
+    ];
+}
+
+function cs77_api_powVerify_mac(string $label): string
+{
+    if (!defined("CS77_KEY") || !is_string(CS77_KEY) || CS77_KEY === "") {
+        throw new RuntimeException("key");
+    }
+    return hash_hmac("sha256", $label, CS77_KEY, true);
+}
+
+function cs77_api_powVerify_json(array $parameters): string
+{
+    $json = json_encode($parameters, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if (!is_string($json)) {
+        throw new RuntimeException("powVerify");
+    }
+    return $json;
+}
+
+function cs77_api_powVerify_hex(string $value, int $bytes): bool
+{
+    return (bool)preg_match("/^[0-9a-f]{" . ($bytes * 2) . "}$/", $value);
+}
+
+function cs77_api_powVerify_canon(array $browser): string
+{
+    $parts = [];
+    foreach (CS77_PoWVerify_KEYS as $key) {
+        if (!array_key_exists($key, $browser) || !is_bool($browser[$key])) {
+            return "";
+        }
+        $parts[] = $key . "=" . ($browser[$key] ? "1" : "0");
+    }
+    return implode("&", $parts);
+}
+
+function cs77_api_powVerify_browser_ok(array $browser): bool
+{
+    $need = ["agent", "crypto", "frame", "language", "outer", "screen", "trusted", "visible"];
+    $ban = ["automation", "headless", "webdriver"];
+    foreach ($need as $key) {
+        if (($browser[$key] ?? null) !== true) {
+            return false;
+        }
+    }
+    foreach ($ban as $key) {
+        if (($browser[$key] ?? null) !== false) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function cs77_api_powVerify_passing_stamp(): string
+{
+    $browser = [
+        "agent" => true,
+        "automation" => false,
+        "crypto" => true,
+        "frame" => true,
+        "headless" => false,
+        "language" => true,
+        "outer" => true,
+        "screen" => true,
+        "trusted" => true,
+        "visible" => true,
+        "webdriver" => false,
+    ];
+    return hash("sha256", cs77_api_powVerify_canon($browser));
+}
+
+function cs77_api_powVerify_create(int $cost, int $counter, int $limit, int $expiresAt, string $stamp): array
+{
+    if (
+        $cost < 10000 || $cost > 2000000 ||
+        $counter < 0 || $counter > $limit || $limit < 1 || $limit > 200000 ||
+        $expiresAt < 1 || !cs77_api_powVerify_hex($stamp, 32)
+    ) {
+        throw new RuntimeException("powVerify");
+    }
+    $stampBytes = hex2bin($stamp);
+    $nonce = random_bytes(16);
+    $salt = random_bytes(16);
+    if (!is_string($stampBytes) || strlen($stampBytes) !== 32) {
+        throw new RuntimeException("powVerify");
+    }
+    $derived = hash_pbkdf2("sha256", $nonce . pack("N", $counter) . $stampBytes, $salt, $cost, 32, true);
+    if (!is_string($derived) || strlen($derived) !== 32) {
+        throw new RuntimeException("powVerify");
+    }
+    $parameters = [
+        "algorithm" => "PoWVerify/1",
+        "cost" => $cost,
+        "expires" => $expiresAt,
+        "limit" => $limit,
+        "mac" => hash_hmac("sha256", $derived, cs77_api_powVerify_mac("powVerify-key")),
+        "nonce" => bin2hex($nonce),
+        "prefix" => bin2hex(substr($derived, 0, 16)),
+        "salt" => bin2hex($salt),
+        "stamp" => $stamp,
+    ];
+    ksort($parameters, SORT_STRING);
+    $signature = hash_hmac("sha256", cs77_api_powVerify_json($parameters), cs77_api_powVerify_mac("powVerify-challenge"));
+    return [
+        "parameters" => $parameters,
+        "signature" => $signature,
+    ];
+}
+
+function cs77_api_powVerify_issue(int $cost, int $counterMin, int $counterMax, string $stamp): array
+{
+    if (!cs77_api_powVerify_hex($stamp, 32) || !hash_equals(cs77_api_powVerify_passing_stamp(), $stamp)) {
+        throw new RuntimeException("powVerify");
+    }
+    return cs77_api_powVerify_create($cost, random_int($counterMin, $counterMax), $counterMax, time() + CS77_PoWVerify_TTL, $stamp);
+}
+
+function cs77_api_powVerify_open(string $payload, int $cost): array
+{
+    $fail = ["error" => "invalid", "signature" => "", "expires" => 0];
+    if (strlen($payload) < 20 || strlen($payload) > 8192) {
+        return $fail;
+    }
+    $raw = base64_decode($payload, true);
+    if (!is_string($raw) || strlen($raw) > 8192) {
+        return $fail;
+    }
+    $data = json_decode($raw, true);
+    if (!is_array($data)) {
+        return $fail;
+    }
+    $challenge = $data["challenge"] ?? null;
+    $solution = $data["solution"] ?? null;
+    $browser = $data["browser"] ?? null;
+    if (!is_array($challenge) || !is_array($solution) || !is_array($browser)) {
+        return $fail;
+    }
+    $parameters = $challenge["parameters"] ?? null;
+    $signature = $challenge["signature"] ?? null;
+    if (!is_array($parameters) || !is_string($signature) || !cs77_api_powVerify_hex($signature, 32)) {
+        return $fail;
+    }
+    $algorithm = $parameters["algorithm"] ?? null;
+    $paramCost = $parameters["cost"] ?? null;
+    $expiresAt = $parameters["expires"] ?? null;
+    $limit = $parameters["limit"] ?? null;
+    $mac = $parameters["mac"] ?? null;
+    $nonce = $parameters["nonce"] ?? null;
+    $prefix = $parameters["prefix"] ?? null;
+    $salt = $parameters["salt"] ?? null;
+    $stamp = $parameters["stamp"] ?? null;
+    $counter = $solution["counter"] ?? null;
+    $derivedKey = $solution["derivedKey"] ?? null;
+    if (
+        $algorithm !== "PoWVerify/1" ||
+        !is_int($paramCost) || $paramCost !== $cost ||
+        !is_int($expiresAt) ||
+        !is_int($limit) || $limit < 1 || $limit > 200000 ||
+        !is_string($mac) || !cs77_api_powVerify_hex($mac, 32) ||
+        !is_string($nonce) || !cs77_api_powVerify_hex($nonce, 16) ||
+        !is_string($prefix) || !cs77_api_powVerify_hex($prefix, 16) ||
+        !is_string($salt) || !cs77_api_powVerify_hex($salt, 16) ||
+        !is_string($stamp) || !cs77_api_powVerify_hex($stamp, 32) ||
+        !is_int($counter) || $counter < 0 || $counter > $limit ||
+        !is_string($derivedKey) || !cs77_api_powVerify_hex($derivedKey, 32)
+    ) {
+        return $fail;
+    }
+    if ($expiresAt < time()) {
+        return ["error" => "expired", "signature" => "", "expires" => 0];
+    }
+    if ($expiresAt > time() + 3600) {
+        return $fail;
+    }
+    $signed = [
+        "algorithm" => "PoWVerify/1",
+        "cost" => $paramCost,
+        "expires" => $expiresAt,
+        "limit" => $limit,
+        "mac" => $mac,
+        "nonce" => $nonce,
+        "prefix" => $prefix,
+        "salt" => $salt,
+        "stamp" => $stamp,
+    ];
+    ksort($signed, SORT_STRING);
+    $expected = hash_hmac("sha256", cs77_api_powVerify_json($signed), cs77_api_powVerify_mac("powVerify-challenge"));
+    if (!hash_equals($expected, $signature)) {
+        return $fail;
+    }
+    $canon = cs77_api_powVerify_canon($browser);
+    if ($canon === "" || !hash_equals($stamp, hash("sha256", $canon)) || !cs77_api_powVerify_browser_ok($browser)) {
+        return $fail;
+    }
+    $key = hex2bin($derivedKey);
+    $nonceBytes = hex2bin($nonce);
+    $saltBytes = hex2bin($salt);
+    $stampBytes = hex2bin($stamp);
+    if (
+        !is_string($key) || strlen($key) !== 32 ||
+        !is_string($nonceBytes) || strlen($nonceBytes) !== 16 ||
+        !is_string($saltBytes) || strlen($saltBytes) !== 16 ||
+        !is_string($stampBytes) || strlen($stampBytes) !== 32
+    ) {
+        return $fail;
+    }
+    $keyMac = hash_hmac("sha256", $key, cs77_api_powVerify_mac("powVerify-key"));
+    if (!hash_equals($keyMac, $mac)) {
+        return $fail;
+    }
+    $prefixBytes = hex2bin($prefix);
+    if (!is_string($prefixBytes) || strlen($prefixBytes) !== 16 || !hash_equals($prefixBytes, substr($key, 0, 16))) {
+        return $fail;
+    }
+    $derived = hash_pbkdf2("sha256", $nonceBytes . pack("N", $counter) . $stampBytes, $saltBytes, $paramCost, 32, true);
+    if (!is_string($derived) || !hash_equals($derived, $key)) {
+        return $fail;
+    }
+    return ["error" => "", "signature" => $signature, "expires" => $expiresAt];
+}
+
+function cs77_api_powVerify_path(): string
+{
+    return __DIR__ . "/logs/powVerify-used.log";
+}
+
+function cs77_api_powVerify_rows(): array
+{
+    $path = cs77_api_powVerify_path();
+    if (!is_file($path)) {
+        return [];
+    }
+    $lines = file($path, FILE_IGNORE_NEW_LINES);
+    if (!is_array($lines)) {
+        return [];
+    }
+    $now = time();
+    $rows = [];
+    foreach ($lines as $line) {
+        $parts = explode(" ", (string)$line);
+        if (count($parts) !== 2 || !preg_match("/^\\d+$/", $parts[0]) || !cs77_api_powVerify_hex($parts[1], 32)) {
+            continue;
+        }
+        $expires = (int)$parts[0];
+        if ($expires < $now) {
+            continue;
+        }
+        $rows[$parts[1]] = $expires;
+    }
+    return $rows;
+}
+
+function cs77_api_powVerify_seen(string $signature): bool
+{
+    $rows = cs77_api_powVerify_rows();
+    return isset($rows[$signature]);
+}
+
+function cs77_api_powVerify_remember(string $signature, int $expires): void
+{
+    if (!cs77_api_powVerify_hex($signature, 32) || $expires < time()) {
+        throw new RuntimeException("powVerify");
+    }
+    $rows = cs77_api_powVerify_rows();
+    $rows[$signature] = $expires;
+    $lines = [];
+    foreach ($rows as $known => $knownExpires) {
+        $lines[] = $knownExpires . " " . $known;
+    }
+    $written = file_put_contents(cs77_api_powVerify_path(), implode("\n", $lines) . "\n");
+    if ($written === false) {
+        throw new RuntimeException("powVerify");
     }
 }
 

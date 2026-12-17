@@ -46055,7 +46055,7 @@ let CS77_FILTER_LOW_REP = 20;
     view.innerHTML = `
       <section class="imprint">
         <h2 class="imprint-title">Imprint</h2>
-        <p>This is a local open-source web app running entirely in the user's browser. Account creation keeps a log of the new username, the sign-in method, and the email when the provider sends one. Sign-in uses a session cookie.</p>
+        <p>This is a local open-source web app running entirely in the user's browser. No user data is stored or processed on or by cyberspace77.com. The site does not use cookies.</p>
         <p>Developed by DI Viktor Krammer<br>
         Vienna, Austria<br>
         in the European Union
@@ -48569,7 +48569,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (joinScriptPromise) return joinScriptPromise;
     joinScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/join.js?v=0.25.18";
+      script.src = "/js/join.js?v=0.25.21";
       script.async = true;
       script.onload = () => {
         if (window.JoinPage && typeof window.JoinPage.render === "function") resolve(window.JoinPage);

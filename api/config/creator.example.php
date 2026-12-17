@@ -3,6 +3,14 @@
  * Copy to creator.php. That file is gitignored.
  * active_key is the base64 value from assets/intern/hive-active-key.html.
  * CS77_KEY is the same static string typed into that page. Leave both empty here.
+ *
+ * PoWVerify is the /join proof of work. The browser runs a short environment
+ * check, then searches for a hidden counter with PBKDF2/SHA-256.
+ * seconds_min and seconds_max are the solve time on a typical desktop.
+ * cost is the iteration count inside each guess. guess_ms is how long one
+ * guess takes at that cost. About 13 ms matches cost 100000 on a current desktop.
+ * Raise the seconds to slow account creation. If solves finish much faster
+ * or slower, adjust guess_ms. Phones take longer than this desktop guess.
  */
 
 declare(strict_types=1);
@@ -22,6 +30,9 @@ return [
     "creator" => "cyberspace77",
     "active_key" => "",
     "daily_limit" => 10,
-    "identity_limit" => 3,
     "log_max_bytes" => 262144,
+    "powVerify_seconds_min" => 10,
+    "powVerify_seconds_max" => 30,
+    "powVerify_cost" => 100000,
+    "powVerify_guess_ms" => 13,
 ];

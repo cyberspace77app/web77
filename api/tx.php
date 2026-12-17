@@ -9,9 +9,9 @@
 declare(strict_types=1);
 
 if (PHP_SAPI !== "cli") {
-    $hiveSelf = realpath(__FILE__);
-    $hiveScript = realpath((string)($_SERVER["SCRIPT_FILENAME"] ?? ""));
-    if ($hiveSelf !== false && $hiveSelf === $hiveScript) {
+    $txSelf = realpath(__FILE__);
+    $txScript = realpath((string)($_SERVER["SCRIPT_FILENAME"] ?? ""));
+    if ($txSelf !== false && $txSelf === $txScript) {
         http_response_code(403);
         exit;
     }
@@ -43,17 +43,17 @@ final class HiveDuplicateException extends RuntimeException
 {
 }
 
-function hive_u16(int $n): string
+function tx_u16(int $n): string
 {
     return pack("v", $n & 0xffff);
 }
 
-function hive_u32(int $n): string
+function tx_u32(int $n): string
 {
     return pack("V", $n & 0xffffffff);
 }
 
-function hive_i64(int $n): string
+function tx_i64(int $n): string
 {
     if ($n < 0) {
         throw new InvalidArgumentException("amount");
@@ -63,7 +63,7 @@ function hive_i64(int $n): string
     return pack("V2", $lo, $hi);
 }
 
-function hive_varint(int $n): string
+function tx_varint(int $n): string
 {
     if ($n < 0) {
         throw new InvalidArgumentException("varint");
@@ -76,12 +76,12 @@ function hive_varint(int $n): string
     return $out . chr($n);
 }
 
-function hive_str(string $value): string
+function tx_str(string $value): string
 {
-    return hive_varint(strlen($value)) . $value;
+    return tx_varint(strlen($value)) . $value;
 }
 
-function hive_b58_decode(string $text): string
+function tx_b58_decode(string $text): string
 {
     $alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
     if ($text === "" || strspn($text, $alphabet) !== strlen($text)) {
@@ -117,13 +117,13 @@ function hive_b58_decode(string $text): string
     return str_repeat("\0", $zeros) . $bin;
 }
 
-function hive_pubkey_bytes(string $encoded): string
+function tx_pubkey_bytes(string $encoded): string
 {
     if (!preg_match("/^STM[1-9A-HJ-NP-Za-km-z]{40,60}$/", $encoded)) {
         throw new HiveUserException("Could not create the account.");
     }
     try {
-        $raw = hive_b58_decode(substr($encoded, 3));
+        $raw = tx_b58_decode(substr($encoded, 3));
     } catch (InvalidArgumentException $err) {
         throw new HiveUserException("Could not create the account.");
     }
@@ -140,12 +140,12 @@ function hive_pubkey_bytes(string $encoded): string
     return $key;
 }
 
-function hive_authority(string $encoded): string
+function tx_authority(string $encoded): string
 {
-    return hive_u32(1) . hive_varint(0) . hive_varint(1) . hive_pubkey_bytes($encoded) . hive_u16(1);
+    return tx_u32(1) . tx_varint(0) . tx_varint(1) . tx_pubkey_bytes($encoded) . tx_u16(1);
 }
 
-function hive_fee_string($fee): string
+function tx_fee_string($fee): string
 {
     if (is_string($fee) && preg_match("/^(\\d+)\\.(\\d{3}) HIVE$/", trim($fee), $match)) {
         return $match[1] . "." . $match[2] . " HIVE";
@@ -163,7 +163,7 @@ function hive_fee_string($fee): string
     return $whole . "." . $fraction . " HIVE";
 }
 
-function hive_milli(string $asset): ?int
+function tx_milli(string $asset): ?int
 {
     if (!preg_match("/^(\\d+)\\.(\\d{3}) HIVE$/", $asset, $match)) {
         return null;
@@ -174,19 +174,19 @@ function hive_milli(string $asset): ?int
     return ((int)$match[1]) * 1000 + (int)$match[2];
 }
 
-function hive_asset(string $fee): string
+function tx_asset(string $fee): string
 {
-    $milli = hive_milli($fee);
+    $milli = tx_milli($fee);
     if ($milli === null) {
         throw new HiveUserException("Could not create the account.");
     }
-    return hive_i64($milli) . chr(3) . "STEEM" . "\0\0";
+    return tx_i64($milli) . chr(3) . "STEEM" . "\0\0";
 }
 
-function hive_wif_secret(string $wif): string
+function tx_wif_secret(string $wif): string
 {
     try {
-        $decoded = hive_b58_decode(trim($wif));
+        $decoded = tx_b58_decode(trim($wif));
     } catch (InvalidArgumentException $err) {
         throw new RuntimeException("key");
     }
@@ -202,7 +202,7 @@ function hive_wif_secret(string $wif): string
     return substr($payload, 1);
 }
 
-function hive_chain_message($error): string
+function tx_chain_message($error): string
 {
     if (is_string($error)) {
         return $error;
@@ -216,7 +216,7 @@ function hive_chain_message($error): string
     return "chain";
 }
 
-function hive_public_chain_error(string $message): string
+function tx_public_chain_error(string $message): string
 {
     $lower = strtolower($message);
     if (
@@ -229,7 +229,7 @@ function hive_public_chain_error(string $message): string
     return "Could not create the account.";
 }
 
-function hive_rpc_once(string $node, string $method, array $params)
+function tx_rpc_once(string $node, string $method, array $params)
 {
     $payload = json_encode([
         "jsonrpc" => "2.0",
@@ -253,13 +253,13 @@ function hive_rpc_once(string $node, string $method, array $params)
         throw new HiveTransportException("rpc");
     }
     if (array_key_exists("error", $data)) {
-        $message = hive_chain_message($data["error"]);
+        $message = tx_chain_message($data["error"]);
         if (stripos($message, "Duplicate transaction") !== false) {
             throw new HiveDuplicateException("duplicate");
         }
         $safe = preg_replace("/\\s+/", " ", $message) ?? "";
         error_log("[cs77 join] chain: " . substr($safe, 0, 300));
-        throw new HiveUserException(hive_public_chain_error($message));
+        throw new HiveUserException(tx_public_chain_error($message));
     }
     if ($response["status"] >= 400 || $response["status"] === 0) {
         throw new HiveTransportException("rpc");
@@ -267,12 +267,12 @@ function hive_rpc_once(string $node, string $method, array $params)
     return $data["result"] ?? null;
 }
 
-function hive_rpc(string $method, array $params, bool $broadcast = false)
+function tx_rpc(string $method, array $params, bool $broadcast = false)
 {
     $last = null;
     foreach (HIVE_NODES as $node) {
         try {
-            return hive_rpc_once($node, $method, $params);
+            return tx_rpc_once($node, $method, $params);
         } catch (HiveDuplicateException $err) {
             throw $err;
         } catch (HiveUserException $err) {
@@ -290,9 +290,9 @@ function hive_rpc(string $method, array $params, bool $broadcast = false)
     throw $last ?? new HiveTransportException("rpc");
 }
 
-function hive_account(string $name): ?array
+function tx_account(string $name): ?array
 {
-    $rows = hive_rpc("condenser_api.get_accounts", [[$name]]);
+    $rows = tx_rpc("condenser_api.get_accounts", [[$name]]);
     if (!is_array($rows)) {
         return null;
     }
@@ -304,9 +304,9 @@ function hive_account(string $name): ?array
     return null;
 }
 
-function hive_creator_choice(string $creator): array
+function tx_creator_choice(string $creator): array
 {
-    $account = hive_account($creator);
+    $account = tx_account($creator);
     if ($account === null) {
         return ["ready" => false];
     }
@@ -314,18 +314,18 @@ function hive_creator_choice(string $creator): array
     if ($tokens >= 1) {
         return ["ready" => true, "mode" => "token", "fee" => ""];
     }
-    $props = hive_rpc("condenser_api.get_chain_properties", []);
-    $fee = hive_fee_string(is_array($props) ? ($props["account_creation_fee"] ?? "") : "");
-    $balance = hive_fee_string((string)($account["balance"] ?? ""));
-    $feeMilli = hive_milli($fee);
-    $balanceMilli = hive_milli($balance);
+    $props = tx_rpc("condenser_api.get_chain_properties", []);
+    $fee = tx_fee_string(is_array($props) ? ($props["account_creation_fee"] ?? "") : "");
+    $balance = tx_fee_string((string)($account["balance"] ?? ""));
+    $feeMilli = tx_milli($fee);
+    $balanceMilli = tx_milli($balance);
     if ($feeMilli === null || $balanceMilli === null || $balanceMilli < $feeMilli) {
         return ["ready" => false];
     }
     return ["ready" => true, "mode" => "fee", "fee" => $fee];
 }
 
-function hive_sign(string $digest, string $secret): string
+function tx_sign(string $digest, string $secret): string
 {
     $hex = bin2hex($secret);
     try {
@@ -367,16 +367,16 @@ function hive_sign(string $digest, string $secret): string
     throw new HiveUserException("Could not create the account.");
 }
 
-function hive_operation_bytes(string $mode, string $creator, string $name, string $owner, string $active, string $posting, string $memo, string $fee): string
+function tx_operation_bytes(string $mode, string $creator, string $name, string $owner, string $active, string $posting, string $memo, string $fee): string
 {
-    $keys = hive_authority($owner) . hive_authority($active) . hive_authority($posting) . hive_pubkey_bytes($memo) . hive_str("");
+    $keys = tx_authority($owner) . tx_authority($active) . tx_authority($posting) . tx_pubkey_bytes($memo) . tx_str("");
     if ($mode === "token") {
-        return hive_varint(23) . hive_str($creator) . hive_str($name) . $keys . hive_varint(0);
+        return tx_varint(23) . tx_str($creator) . tx_str($name) . $keys . tx_varint(0);
     }
-    return hive_varint(9) . hive_asset($fee) . hive_str($creator) . hive_str($name) . $keys;
+    return tx_varint(9) . tx_asset($fee) . tx_str($creator) . tx_str($name) . $keys;
 }
 
-function hive_operation_json(string $mode, string $creator, string $name, string $owner, string $active, string $posting, string $memo, string $fee): array
+function tx_operation_json(string $mode, string $creator, string $name, string $owner, string $active, string $posting, string $memo, string $fee): array
 {
     $body = [
         "creator" => $creator,
@@ -394,16 +394,16 @@ function hive_operation_json(string $mode, string $creator, string $name, string
     return ["account_create", ["fee" => $fee] + $body];
 }
 
-function hive_create_account(string $creator, string $name, string $owner, string $active, string $posting, string $memo, string $wif): void
+function tx_create_account(string $creator, string $name, string $owner, string $active, string $posting, string $memo, string $wif): void
 {
-    if (hive_account($name) !== null) {
+    if (tx_account($name) !== null) {
         throw new HiveUserException("The username is already taken.");
     }
-    $choice = hive_creator_choice($creator);
+    $choice = tx_creator_choice($creator);
     if (empty($choice["ready"])) {
         throw new HiveUserException("Account creation is paused.");
     }
-    $props = hive_rpc("condenser_api.get_dynamic_global_properties", []);
+    $props = tx_rpc("condenser_api.get_dynamic_global_properties", []);
     if (!is_array($props)) {
         throw new HiveTransportException("rpc");
     }
@@ -418,22 +418,22 @@ function hive_create_account(string $creator, string $name, string $owner, strin
     $expirationText = gmdate("Y-m-d\\TH:i:s", $expiration);
     $mode = (string)$choice["mode"];
     $fee = (string)$choice["fee"];
-    $operation = hive_operation_bytes($mode, $creator, $name, $owner, $active, $posting, $memo, $fee);
-    $txBytes = hive_u16($refNum) . hive_u32((int)$prefix) . hive_u32($expiration) . hive_varint(1) . $operation . hive_varint(0);
+    $operation = tx_operation_bytes($mode, $creator, $name, $owner, $active, $posting, $memo, $fee);
+    $txBytes = tx_u16($refNum) . tx_u32((int)$prefix) . tx_u32($expiration) . tx_varint(1) . $operation . tx_varint(0);
     $chain = hex2bin(HIVE_CHAIN_ID);
     if (!is_string($chain)) {
         throw new RuntimeException("chain");
     }
     $digest = bin2hex(hash("sha256", $chain . $txBytes, true));
     try {
-        $secret = hive_wif_secret($wif);
+        $secret = tx_wif_secret($wif);
     } catch (RuntimeException $err) {
         $wif = str_repeat("\0", strlen($wif));
         error_log("[cs77 join] creator key was not a Hive active key");
         throw new HiveUserException("Account creation is paused.");
     }
     try {
-        $signature = hive_sign($digest, $secret);
+        $signature = tx_sign($digest, $secret);
     } finally {
         $secret = str_repeat("\0", strlen($secret));
         $wif = str_repeat("\0", strlen($wif));
@@ -442,12 +442,12 @@ function hive_create_account(string $creator, string $name, string $owner, strin
         "ref_block_num" => $refNum,
         "ref_block_prefix" => (int)$prefix,
         "expiration" => $expirationText,
-        "operations" => [hive_operation_json($mode, $creator, $name, $owner, $active, $posting, $memo, $fee)],
+        "operations" => [tx_operation_json($mode, $creator, $name, $owner, $active, $posting, $memo, $fee)],
         "extensions" => [],
         "signatures" => [$signature],
     ];
     try {
-        hive_rpc("condenser_api.broadcast_transaction", [$transaction], true);
+        tx_rpc("condenser_api.broadcast_transaction", [$transaction], true);
     } catch (HiveDuplicateException $err) {
         return;
     }
