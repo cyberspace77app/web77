@@ -3849,8 +3849,32 @@ a.tag:hover {
   color: inherit;
 }
 
+.join-title {
+  margin-bottom: 0;
+}
+
+.join-barcode {
+  margin: 0.9rem 0 0;
+}
+
+.join-barcode svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.join-barcode-bars {
+  fill: var(--gray);
+  opacity: 0.55;
+}
+
+.join-barcode-mark {
+  fill: var(--yellow);
+  opacity: 0.9;
+}
+
 .join .settings-form {
-  margin-top: 0.35rem;
+  margin-top: 1.7rem;
 }
 
 .join-step + .join-step {
@@ -3867,14 +3891,150 @@ a.tag:hover {
   margin: 0 0 1.5rem;
 }
 
+/* The created-account screen uses the welcome hero: full viewport, centered type, the same button. */
+body:has(#joinDone:not([hidden])) .footer {
+  display: none;
+}
+
+body:has(#joinDone:not([hidden])) .app {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+}
+
+body:has(#joinDone:not([hidden])) #view,
+body:has(#joinDone:not([hidden])) .join {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+body:has(#joinDone:not([hidden])) .join {
+  padding-top: 0;
+}
+
+.join-done.welcome-flyer {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  padding-bottom: 1.25rem;
+}
+
+#joinDoneStatus {
+  margin: 1.15rem 0 0;
+  max-width: 28rem;
+  text-align: center;
+}
+
 #joinStatus {
   flex: 1 0 100%;
   margin: 0 0 0.75rem;
 }
 
-#joinVerify:disabled {
+.join-verify {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gray);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.join-verify:focus {
+  outline: none;
+}
+
+.join-verify:focus-visible {
+  outline: 1px solid var(--yellow);
+  outline-offset: 3px;
+}
+
+.join-verify:hover:not(:disabled) .join-verify-label,
+.join-verify:focus-visible .join-verify-label {
+  color: var(--yellow);
+}
+
+.join-verify svg {
+  display: block;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  color: var(--yellow);
+}
+
+.join-verify-track {
+  stroke: var(--border);
+}
+
+.join-verify-ring {
+  stroke-dasharray: 94.248;
+  stroke-dashoffset: 94.248;
+  opacity: 0;
+}
+
+.join-verify-check {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+.join-verify.is-verifying .join-verify-ring {
+  opacity: 1;
+  transition: stroke-dashoffset 0.12s linear;
+}
+
+.join-verify.is-verified {
+  color: var(--yellow);
+  cursor: default;
+}
+
+.join-verify.is-verified .join-verify-ring {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.35s linear;
+}
+
+.join-verify.is-verified .join-verify-check {
+  opacity: 1;
+  animation: join-verify-check 0.4s linear forwards;
+}
+
+@keyframes join-verify-check {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .join-verify.is-verifying .join-verify-ring {
+    opacity: 0;
+    transition: none;
+  }
+
+  .join-verify.is-verified .join-verify-ring,
+  .join-verify.is-verified .join-verify-check {
+    animation: none;
+    transition: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+#joinVerify:disabled:not(.is-verifying):not(.is-verified) {
   opacity: 0.4;
   cursor: default;
+}
+
+#joinVerifyField .join-verify-note {
+  margin: 0.75rem 0 0;
 }
 
 #joinVerifyNote {

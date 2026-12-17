@@ -23,6 +23,7 @@
     powVerifyExpires: 0,
     verifyText: "",
     verifyKind: "",
+    verifySeconds: 0,
     savedName: "",
     savedPassword: "",
   };
@@ -170,10 +171,17 @@
   function paintVerify() {
     var button = $("joinVerify");
     var note = $("joinVerifyNote");
+    var label = $("joinVerifyLabel");
     if (button) {
-      button.hidden = Boolean(state.powVerify);
-      button.disabled = state.pending || state.verifying || (!state.liveOnly && !creationOpen());
-      button.textContent = state.verifying ? "Verifying…" : "Verify";
+      var done = Boolean(state.powVerify);
+      var running = state.verifying && !done;
+      button.hidden = false;
+      button.classList.toggle("is-verifying", running);
+      button.classList.toggle("is-verified", done);
+      button.disabled = state.pending || running || done || (!state.liveOnly && !creationOpen());
+      if (label) {
+        label.textContent = done ? "Verified" : running ? (state.verifySeconds ? "Verifying… " + state.verifySeconds + "s" : "Verifying…") : "Verify";
+      }
     }
     if (!note) return;
     note.textContent = state.verifyText;
@@ -195,8 +203,6 @@
     if (savedField) savedField.hidden = !show;
     if (submit) submit.hidden = !show;
     if (key) key.value = state.password;
-    var login = $("joinLogin");
-    if (login) login.hidden = !state.created;
     paintLock();
     var block = $("joinBlock");
     var message = state.created ? "" : blockMessage();
@@ -204,6 +210,24 @@
       block.hidden = !message;
       block.textContent = message;
     }
+    paintDone();
+  }
+
+  function setDoneStatus(msg, isError) {
+    var el = $("joinDoneStatus");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("is-error", Boolean(isError) && Boolean(msg));
+  }
+
+  function paintDone() {
+    var setup = $("joinSetup");
+    var done = $("joinDone");
+    var created = Boolean(state.created);
+    if (setup) setup.hidden = created;
+    if (done) done.hidden = !created;
+    if (!created || !state.host || typeof state.host.setPageMeta !== "function") return;
+    state.host.setPageMeta("You are in! — CyberSpace77", "Account successfully created");
   }
 
   function paintLock() {
@@ -220,7 +244,58 @@
   function shellHtml(name) {
     return (
       '<section class="join">' +
+      '<div id="joinSetup">' +
       '<h2 class="join-title">Join</h2>' +
+      '<div class="join-barcode" aria-hidden="true">' +
+      '<svg width="156" height="16" viewBox="0 0 156 16" focusable="false" shape-rendering="crispEdges">' +
+      '<g class="join-barcode-bars">' +
+      '<rect x="0" y="0" width="1" height="16"/>' +
+      '<rect x="3" y="0" width="2" height="16"/>' +
+      '<rect x="6" y="0" width="1" height="16"/>' +
+      '<rect x="8" y="0" width="3" height="16"/>' +
+      '<rect x="13" y="0" width="1" height="16"/>' +
+      '<rect x="17" y="0" width="2" height="16"/>' +
+      '<rect x="20" y="0" width="4" height="16"/>' +
+      '<rect x="26" y="0" width="1" height="16"/>' +
+      '<rect x="28" y="0" width="2" height="16"/>' +
+      '<rect x="32" y="0" width="1" height="16"/>' +
+      '<rect x="34" y="0" width="3" height="16"/>' +
+      '<rect x="38" y="0" width="1" height="16"/>' +
+      '<rect x="42" y="0" width="2" height="16"/>' +
+      '<rect x="45" y="0" width="1" height="16"/>' +
+      '<rect x="48" y="0" width="4" height="16"/>' +
+      '<rect x="53" y="0" width="2" height="16"/>' +
+      '<rect x="57" y="0" width="1" height="16"/>' +
+      '<rect x="61" y="0" width="3" height="16"/>' +
+      '<rect x="65" y="0" width="1" height="16"/>' +
+      '<rect x="68" y="0" width="2" height="16"/>' +
+      '<rect x="71" y="0" width="1" height="16"/>' +
+      '<rect x="73" y="0" width="1" height="16"/>' +
+      '<rect x="76" y="0" width="3" height="16"/>' +
+      '<rect x="80" y="0" width="2" height="16"/>' +
+      '<rect x="85" y="0" width="1" height="16"/>' +
+      '<rect x="87" y="0" width="4" height="16"/>' +
+      '<rect x="93" y="0" width="1" height="16"/>' +
+      '<rect x="98" y="0" width="3" height="16"/>' +
+      '<rect x="103" y="0" width="1" height="16"/>' +
+      '<rect x="107" y="0" width="2" height="16"/>' +
+      '<rect x="110" y="0" width="1" height="16"/>' +
+      '<rect x="113" y="0" width="1" height="16"/>' +
+      '<rect x="115" y="0" width="3" height="16"/>' +
+      '<rect x="120" y="0" width="2" height="16"/>' +
+      '<rect x="123" y="0" width="1" height="16"/>' +
+      '<rect x="126" y="0" width="4" height="16"/>' +
+      '<rect x="133" y="0" width="1" height="16"/>' +
+      '<rect x="135" y="0" width="2" height="16"/>' +
+      '<rect x="139" y="0" width="1" height="16"/>' +
+      '<rect x="142" y="0" width="3" height="16"/>' +
+      '<rect x="146" y="0" width="1" height="16"/>' +
+      '<rect x="149" y="0" width="4" height="16"/>' +
+      '<rect x="155" y="0" width="1" height="16"/>' +
+      "</g>" +
+      '<rect class="join-barcode-mark" x="95" y="0" width="2" height="16"/>' +
+      "</svg>" +
+      "</div>" +
       '<form class="settings-form" id="joinForm" autocomplete="off" novalidate>' +
       '<section class="join-step">' +
       "<h3>1. Choose your username</h3>" +
@@ -239,7 +314,17 @@
       '<section class="join-step">' +
       "<h3>2. Verify this browser</h3>" +
       '<div class="settings-field" id="joinVerifyField">' +
-      '<button type="button" class="btn-ghost" id="joinVerify" disabled>Verify</button>' +
+      '<button type="button" class="join-verify" id="joinVerify" disabled>' +
+      '<svg viewBox="0 0 36 36" aria-hidden="true">' +
+      '<circle class="join-verify-track" cx="18" cy="18" r="15" fill="none" stroke-width="2"/>' +
+      '<circle class="join-verify-ring" cx="18" cy="18" r="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" transform="rotate(-90 18 18)"/>' +
+      '<g transform="translate(10 10) scale(0.666667)">' +
+      '<path class="join-verify-check" pathLength="1" d="M5 12.5 L10 17.5 L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+      "</g>" +
+      "</svg>" +
+      '<span class="join-verify-label" id="joinVerifyLabel">Verify</span>' +
+      "</button>" +
+      '<p class="settings-note join-verify-note">Proof of Work anti-spam protection. Takes several seconds to complete.</p>' +
       '<p class="settings-note" id="joinVerifyNote"></p>' +
       "</div>" +
       '<p class="settings-note" id="joinBlock" hidden></p>' +
@@ -269,10 +354,16 @@
       '<div class="settings-actions">' +
       '<p class="settings-status" id="joinStatus" role="status"></p>' +
       '<button type="submit" class="btn-primary" id="joinSubmit" hidden>Create</button>' +
-      '<button type="button" class="btn-primary" id="joinLogin" hidden>Log in</button>' +
       "</div>" +
       "</section>" +
       "</form>" +
+      "</div>" +
+      '<section class="join-done welcome-flyer" id="joinDone" hidden>' +
+      '<h2 class="welcome-title">You are in!</h2>' +
+      '<p class="welcome-lead">Account successfully created</p>' +
+      '<button type="button" class="btn-primary welcome-join" id="joinLogin">Log in</button>' +
+      '<p class="settings-status" id="joinDoneStatus" role="status"></p>' +
+      "</section>" +
       "</section>"
     );
   }
@@ -551,6 +642,26 @@
     return bytesToHex(new Uint8Array(digest));
   }
 
+  var verifyRingLength = 94.248;
+
+  function motionOk() {
+    return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function setVerifyProgress(progress) {
+    var button = $("joinVerify");
+    var ring = button && button.querySelector(".join-verify-ring");
+    if (!ring) return;
+    var clamped = Math.max(0, Math.min(1, progress));
+    ring.style.strokeDashoffset = (verifyRingLength * (1 - clamped)).toFixed(3) + "px";
+  }
+
+  function clearVerifyProgress() {
+    var button = $("joinVerify");
+    var ring = button && button.querySelector(".join-verify-ring");
+    if (ring) ring.style.strokeDashoffset = "";
+  }
+
   function watchVerify(alive) {
     var started = Date.now();
     var timer = window.setInterval(function () {
@@ -558,8 +669,8 @@
         window.clearInterval(timer);
         return;
       }
-      var seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
-      setVerifyNote("Verifying… " + seconds + "s", "");
+      state.verifySeconds = Math.max(1, Math.round((Date.now() - started) / 1000));
+      paintVerify();
     }, 1000);
     return function () {
       window.clearInterval(timer);
@@ -598,6 +709,7 @@
     password.set(stamp, nonce.length + 4);
     var view = new DataView(password.buffer);
     var started = performance.now();
+    var painted = 0;
     var timeoutMs = Math.min(300000, Math.max(120000, limit * 1000));
     var counter = 0;
     while (counter <= limit) {
@@ -631,7 +743,13 @@
         }
       }
       if (matched) {
+        setVerifyProgress(1);
         return { counter: counter, derivedKey: bytesToHex(derived) };
+      }
+      var now = performance.now();
+      if (motionOk() && now - painted > 80) {
+        painted = now;
+        setVerifyProgress(limit > 0 ? Math.min(0.98, counter / limit) : 0);
       }
       counter += 1;
     }
@@ -645,10 +763,11 @@
       return;
     }
     state.verifying = true;
+    state.verifySeconds = 0;
     var gen = state.gen;
     var token = (state.verifyToken += 1);
     var stopWatch = function () {};
-    setVerifyNote("Verifying…", "");
+    setVerifyNote("", "");
     paintLock();
     try {
       var report = await collectBrowser(event);
@@ -675,7 +794,7 @@
       if (!alive()) return;
       state.powVerify = encodePayload({ challenge: data.challenge, solution: solution, browser: report });
       state.powVerifyExpires = Number(data.challenge.parameters && data.challenge.parameters.expires) || 0;
-      setVerifyNote("Verified.", "ok");
+      setVerifyNote("", "");
     } catch (err) {
       if (gen !== state.gen || token !== state.verifyToken || !still() || (err && err.powVerifyStop)) return;
       state.powVerify = "";
@@ -685,6 +804,7 @@
       stopWatch();
       if (gen === state.gen && token === state.verifyToken) {
         state.verifying = false;
+        if (!state.powVerify) clearVerifyProgress();
         paintSecret();
       }
     }
@@ -783,7 +903,7 @@
         return;
       }
       if (state.created === name) {
-        setStatus(name + " is created.", false);
+        setStatus("", false);
         paintSecret();
         return;
       }
@@ -826,7 +946,7 @@
       await waitForAccount(name);
       if (!still()) return;
       paintNameStatus("ok", name + " is created.");
-      setStatus(name + " is created. Copy the password, then log in.", false);
+      setStatus("", false);
       paintSecret();
     } catch (err) {
       if (gen !== state.gen) return;
@@ -853,18 +973,18 @@
 
   async function loginCreated() {
     if (state.pending || !state.created) return;
-    var password = String(($("joinKey") || {}).value || "");
+    var password = String(($("joinKey") || {}).value || state.password || "");
     if (!password) {
-      setStatus("The password is missing. It was only shown on this page.", true);
+      setDoneStatus("The password is missing. It was only shown on this page.", true);
       return;
     }
     if (!state.host || typeof state.host.login !== "function") {
-      setStatus("Could not log in from this page.", true);
+      setDoneStatus("Could not log in from this page.", true);
       return;
     }
     state.pending = true;
     paintLock();
-    setStatus("Deriving the posting key…", false);
+    setDoneStatus("Deriving the posting key…", false);
     try {
       var job = state.host.login(state.created, password);
       password = "";
@@ -875,7 +995,7 @@
       state.pending = false;
       if (still()) {
         paintLock();
-        setStatus((err && err.message) || "Could not log in.", true);
+        setDoneStatus((err && err.message) || "Could not log in.", true);
       }
     }
   }
