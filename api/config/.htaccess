@@ -1,4 +1,4 @@
-# The creator key and encrypt-active-key.html stay in this directory. They are not pages.
+# The account key and encrypt-active-key.html stay in this directory. They are not pages.
 <IfModule mod_authz_core.c>
   Require all denied
 </IfModule>
