@@ -2,6 +2,8 @@
  * Join page. /join creates one Hive account for the whole ecosystem.
  * The master password stays in the browser. The server receives public keys.
  * Step 2 runs PoWVerify: browser checks, then a PBKDF2/SHA-256 proof of work.
+ * The whole form is shown when the page opens, including the password.
+ * Create stays available. If verification is not complete, Create explains that.
  */
 (function (global) {
   "use strict";
@@ -157,6 +159,12 @@
     return Boolean(state.powVerify);
   }
 
+  function saveStepOpen() {
+    if (state.created) return false;
+    if (state.status && !creationOpen()) return false;
+    return true;
+  }
+
   function blockMessage() {
     if (state.liveOnly) return "";
     var status = state.status;
@@ -178,7 +186,7 @@
       button.hidden = false;
       button.classList.toggle("is-verifying", running);
       button.classList.toggle("is-verified", done);
-      button.disabled = state.pending || running || done || (!state.liveOnly && !creationOpen());
+      button.disabled = state.pending || running || done || (Boolean(state.status) && !state.liveOnly && !creationOpen());
       if (label) {
         label.textContent = done ? "Verified" : running ? (state.verifySeconds ? "Verifying… " + state.verifySeconds + "s" : "Verifying…") : "Verify";
       }
@@ -190,7 +198,7 @@
   }
 
   function paintSecret() {
-    var show = passwordAllowed() && !state.created;
+    var show = saveStepOpen();
     var keyField = $("joinKeyField");
     var savedField = $("joinSavedField");
     var submit = $("joinSubmit");
@@ -236,7 +244,7 @@
     var login = $("joinLogin");
     var busy = state.pending || state.verifying;
     if (name) name.disabled = busy || Boolean(state.created);
-    if (saved) saved.disabled = busy;
+    if (saved) saved.disabled = state.pending;
     if (login) login.disabled = busy;
     paintVerify();
   }
@@ -329,16 +337,16 @@
       "</div>" +
       '<p class="settings-note" id="joinBlock" hidden></p>' +
       "</section>" +
-      '<section class="join-step" id="joinSaveStep" hidden>' +
+      '<section class="join-step" id="joinSaveStep">' +
       "<h3>3. Save your password</h3>" +
-      '<div class="settings-field" id="joinKeyField" hidden>' +
+      '<div class="settings-field" id="joinKeyField">' +
       '<label class="settings-label" for="joinKey">Password</label>' +
       '<div class="subspace-key-line">' +
       '<input id="joinKey" type="text" readonly spellcheck="false" autocomplete="off" autocapitalize="off">' +
       '<button type="button" class="btn-ghost btn-compact" id="joinKeyCopy" aria-label="Copy password">Copy</button>' +
       "</div>" +
       "</div>" +
-      '<div class="settings-field" id="joinSavedField" hidden>' +
+      '<div class="settings-field" id="joinSavedField">' +
       '<p class="settings-note">The username is permanent. CyberSpace77 does not store the password.</p>' +
       '<button type="button" class="join-download" id="joinDownload">Download password</button>' +
       '<label class="cyber-toggle">' +
@@ -353,7 +361,7 @@
       '<p class="join-honeypot" aria-hidden="true"><label>Company<input id="joinCompany" name="company" type="text" tabindex="-1" autocomplete="nope"></label></p>' +
       '<div class="settings-actions">' +
       '<p class="settings-status" id="joinStatus" role="status"></p>' +
-      '<button type="submit" class="btn-primary" id="joinSubmit" hidden>Create</button>' +
+      '<button type="submit" class="btn-primary" id="joinSubmit">Create</button>' +
       "</div>" +
       "</section>" +
       "</form>" +
@@ -756,10 +764,47 @@
     throw new Error("Verification did not finish. Try again.");
   }
 
+  function revealSaveStep() {
+    var saveStep = $("joinSaveStep");
+    var wasHidden = !saveStep || saveStep.hidden;
+    paintSecret();
+    if (!wasHidden || !saveStep || saveStep.hidden || !state.verifying) return;
+    var rect = saveStep.getBoundingClientRect();
+    if (rect.top >= 16 && rect.bottom <= window.innerHeight - 16) return;
+    var top = window.scrollY + rect.top - 16;
+    var root = document.documentElement;
+    var previous = root.style.scrollBehavior;
+    root.style.scrollBehavior = "auto";
+    window.scrollTo(0, Math.max(0, top));
+    root.style.scrollBehavior = previous;
+  }
+
   async function startVerify(event) {
     if (state.pending || state.verifying || state.powVerify) return;
-    if (!state.liveOnly && !creationOpen()) {
-      setStatus(blockMessage(), false);
+    if (state.status && !state.liveOnly && !creationOpen()) {
+      var blocked = blockMessage();
+      setStatus(blocked, false);
+      if (blocked) setVerifyNote(blocked, "bad");
+      return;
+    }
+    var nameInput = $("joinName");
+    var name = normalizeName(nameInput && nameInput.value);
+    if (nameInput && nameInput.value !== name) nameInput.value = name;
+    storeName(name);
+    if (!name) {
+      paintNameStatus("invalid", "The username is missing.");
+      setVerifyNote("The username is missing.", "bad");
+      return;
+    }
+    if (!nameOk(name)) {
+      paintNameStatus("invalid", invalidNameText());
+      setVerifyNote(invalidNameText(), "bad");
+      return;
+    }
+    var nameStatus = $("joinNameStatus");
+    var takenText = nameStatus && nameStatus.classList.contains("is-bad") ? nameStatus.textContent || "" : "";
+    if (takenText.indexOf(name) !== -1 && takenText.indexOf("already taken") !== -1) {
+      setVerifyNote(takenText, "bad");
       return;
     }
     state.verifying = true;
@@ -768,7 +813,7 @@
     var token = (state.verifyToken += 1);
     var stopWatch = function () {};
     setVerifyNote("", "");
-    paintLock();
+    revealSaveStep();
     try {
       var report = await collectBrowser(event);
       if (gen !== state.gen || token !== state.verifyToken || !still()) return;
@@ -794,7 +839,19 @@
       if (!alive()) return;
       state.powVerify = encodePayload({ challenge: data.challenge, solution: solution, browser: report });
       state.powVerifyExpires = Number(data.challenge.parameters && data.challenge.parameters.expires) || 0;
+      var blocked = state.verifyText;
       setVerifyNote("", "");
+      var statusEl = $("joinStatus");
+      var statusText = statusEl ? statusEl.textContent : "";
+      if (
+        statusText &&
+        (statusText === blocked ||
+          statusText === "Verification is not complete yet." ||
+          statusText === "Verification is missing. Verify first." ||
+          statusText === "Verification expired. Verify again.")
+      ) {
+        setStatus("", false);
+      }
     } catch (err) {
       if (gen !== state.gen || token !== state.verifyToken || !still() || (err && err.powVerifyStop)) return;
       state.powVerify = "";
@@ -833,9 +890,32 @@
     throw new Error("The account was created, but the network has not shown it yet. Press Create to check again.");
   }
 
+  function usernameVerifyNote() {
+    var text = state.verifyText || "";
+    if (text === "The username is missing." || text === invalidNameText()) return true;
+    return text.indexOf("already taken") !== -1;
+  }
+
+  function verifyIncompleteMessage() {
+    if (state.verifying) return "Verification is not complete yet.";
+    if (state.verifyKind === "bad" && state.verifyText && !usernameVerifyNote()) return state.verifyText;
+    return "Verification is missing. Verify first.";
+  }
+
+  function rejectUnverified() {
+    var message = verifyIncompleteMessage();
+    var keep = state.verifyKind === "bad" && state.verifyText && !state.verifying && !usernameVerifyNote();
+    if (!keep) setVerifyNote(message, "bad");
+    setStatus(message, true);
+  }
+
   async function submitJoin(event) {
     if (event) event.preventDefault();
-    if (state.pending || state.verifying) return;
+    if (state.pending) return;
+    if (state.verifying) {
+      rejectUnverified();
+      return;
+    }
     var name = normalizeName(($("joinName") || {}).value);
     var saved = Boolean(($("joinSaved") || {}).checked);
     var password = String(($("joinKey") || {}).value || "");
@@ -852,13 +932,14 @@
       return;
     }
     if (!state.liveOnly && !state.powVerify) {
-      setVerifyNote("Verification is missing. Verify first.", "bad");
+      rejectUnverified();
       return;
     }
     if (state.powVerifyExpires && state.powVerifyExpires <= Date.now() / 1000) {
       state.powVerify = "";
       state.powVerifyExpires = 0;
       setVerifyNote("Verification expired. Verify again.", "bad");
+      setStatus("Verification expired. Verify again.", true);
       paintSecret();
       return;
     }
