@@ -5831,7 +5831,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (!view) return null;
     return (
-      view.querySelector("h1, h2.page-title, h2.tag-feed-title, h2.about-title, h2.imprint-title") ||
+      view.querySelector("h1, h2.page-title, h2.tag-feed-title, h2.about-title, h2.imprint-title, h2.join-title") ||
       view.querySelector(".empty-state h2, h2")
     );
   }
@@ -5972,6 +5972,9 @@ let CS77_FILTER_LOW_REP = 20;
     if (parts.length === 1 && first === "imprint") {
       return { name: "imprint" };
     }
+    if (parts.length === 1 && first === "join") {
+      return { name: "join" };
+    }
     if (first === "settings") {
       if (parts.length === 1) return { name: "settings", page: "general" };
       if (parts.length === 2) {
@@ -6111,6 +6114,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (key === "welcome") return "/welcome";
     if (key === "about") return "/about";
     if (key === "imprint") return "/imprint";
+    if (key === "join") return "/join";
     if (key === "dao") return "/dao";
     if (key === "witnesses") return "/witnesses";
     if (key === "proposals") return "/proposals";
@@ -8559,6 +8563,8 @@ let CS77_FILTER_LOW_REP = 20;
     if (dao) dao.setAttribute("href", appHref("/witnesses"));
     if (settings) settings.setAttribute("href", appHref("/settings"));
     if (welcome) welcome.setAttribute("href", appHref("/welcome"));
+    const joinLink = document.querySelector(".welcome-join");
+    if (joinLink) joinLink.setAttribute("href", appHref("/join"));
     if (feed) feed.setAttribute("href", logoFeedHref());
     if (search) search.setAttribute("href", appHref("/search"));
     if (tags) tags.setAttribute("href", appHref("/spaces"));
@@ -9425,6 +9431,26 @@ let CS77_FILTER_LOW_REP = 20;
     } else {
       route();
     }
+  }
+
+  async function loginCreatedAccount(username, password) {
+    const name = normalizeLoginUser(username);
+    if (!validLoginUser(name)) throw new Error("Enter a valid Hive username.");
+    if (!window.cs77Auth || typeof cs77Auth.loginMaster !== "function") {
+      throw new Error("Could not derive the posting key.");
+    }
+    let pass = String(password || "");
+    const loginJob = cs77Auth.loginMaster(name, pass, "posting");
+    pass = "";
+    password = "";
+    await loginJob;
+    if (observer() && observer() !== name) prepareAccountLeave();
+    sessionStorage.setItem(SESSION_KEY, name);
+    rememberLoggedIn(name, "posting");
+    forgetActiveBagCache();
+    ensureActiveBag();
+    renderSession();
+    navigate(appHref("/@" + name));
   }
 
   function randomLoginToken() {
@@ -46029,7 +46055,7 @@ let CS77_FILTER_LOW_REP = 20;
     view.innerHTML = `
       <section class="imprint">
         <h2 class="imprint-title">Imprint</h2>
-        <p>This is a local open-source web app running entirely in the user's browser. No user data is stored or processed on or by cyberspace77.com. The site does not use cookies.</p>
+        <p>This is a local open-source web app running entirely in the user's browser. Account creation keeps a log of the new username, the sign-in method, and the email when the provider sends one. Sign-in uses a session cookie.</p>
         <p>Developed by DI Viktor Krammer<br>
         Vienna, Austria<br>
         in the European Union
@@ -46155,6 +46181,11 @@ let CS77_FILTER_LOW_REP = 20;
       setPageMeta("Search — CyberSpace77");
     } else if (r.name === "imprint") {
       setPageMeta("Imprint — CyberSpace77");
+    } else if (r.name === "join") {
+      setPageMeta(
+        "Join — CyberSpace77",
+        "One Hive account for every Hive app. Own your voice, stake and algo."
+      );
     } else if (r.name === "dao") {
       setPageMeta(
         "DAO — CyberSpace77",
@@ -48529,6 +48560,64 @@ let CS77_FILTER_LOW_REP = 20;
     );
   }
 
+  let joinScriptPromise = null;
+
+  function loadJoinScript() {
+    if (window.JoinPage && typeof window.JoinPage.render === "function") {
+      return Promise.resolve(window.JoinPage);
+    }
+    if (joinScriptPromise) return joinScriptPromise;
+    joinScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/js/join.js?v=0.25.18";
+      script.async = true;
+      script.onload = () => {
+        if (window.JoinPage && typeof window.JoinPage.render === "function") resolve(window.JoinPage);
+        else reject(new Error("Join page did not load."));
+      };
+      script.onerror = () => reject(new Error("Join page did not load."));
+      document.body.appendChild(script);
+    }).catch((err) => {
+      joinScriptPromise = null;
+      throw err;
+    });
+    return joinScriptPromise;
+  }
+
+  async function renderJoin(key) {
+    liveFeedNav = 0;
+    currentViewKey = key;
+    let page;
+    try {
+      page = await loadJoinScript();
+    } catch (err) {
+      if (!routeStill(key)) return;
+      setPageMeta("Join — CyberSpace77");
+      view.innerHTML =
+        '<section class="join"><h2 class="join-title">Join</h2><p>The join page did not load.</p></section>';
+      currentViewKey = key;
+      return;
+    }
+    if (!routeStill(key)) return;
+    try {
+      await page.render({
+        still() {
+          return routeStill(key);
+        },
+        appHref: appHref,
+        setPageMeta: setPageMeta,
+        login: loginCreatedAccount,
+      });
+    } catch (err) {
+      if (!routeStill(key)) return;
+      setPageMeta("Join — CyberSpace77");
+      view.innerHTML =
+        '<section class="join"><h2 class="join-title">Join</h2><p>The join page did not load.</p></section>';
+    }
+    if (!routeStill(key)) return;
+    currentViewKey = key;
+  }
+
   let daoScriptPromise = null;
 
   function loadDaoScript() {
@@ -49015,6 +49104,11 @@ let CS77_FILTER_LOW_REP = 20;
       renderAbout();
       currentViewKey = key;
       showRouteFocus();
+      return;
+    }
+    if (r.name === "join") {
+      await renderJoin(key);
+      if (routeStill(key)) showRouteFocus();
       return;
     }
     if (r.name === "dao") {

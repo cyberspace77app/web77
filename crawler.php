@@ -264,7 +264,7 @@ function cs77_route(string $pathname): array
         }
         return $route;
     }
-    if (count($parts) === 1 && ($first === "welcome" || $first === "about" || $first === "imprint")) {
+    if (count($parts) === 1 && ($first === "welcome" || $first === "about" || $first === "imprint" || $first === "join")) {
         $route["name"] = $first;
         return $route;
     }
@@ -1093,6 +1093,9 @@ function cs77_page(array $route): array
         $title = "Search — CyberSpace77";
     } elseif ($name === "imprint") {
         $title = "Imprint — CyberSpace77";
+    } elseif ($name === "join") {
+        $title = "Join — CyberSpace77";
+        $description = "One Hive account for every Hive app. Own your voice, stake and algo.";
     } elseif ($name === "dao" || $name === "witnesses") {
         $title = "Witnesses — CyberSpace77";
         $description = "Witnesses are hive's block producers. They run consensus nodes, publish price feeds, vote on blockchain parameters, and help secure and govern the network through stakeholder voting.";

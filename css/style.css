@@ -3804,12 +3804,14 @@ a.tag:hover {
 }
 
 .about,
-.imprint {
+.imprint,
+.join {
   padding-top: 0.35rem;
 }
 
 .about-title,
 .imprint-title,
+.join-title,
 .page-title {
   font-family: var(--font-serif);
   font-weight: 400;
@@ -3821,7 +3823,8 @@ a.tag:hover {
 }
 
 .about p,
-.imprint p {
+.imprint p,
+.join > p {
   font-family: var(--font-body);
   font-size: 1.15rem;
   line-height: 1.65;
@@ -3844,6 +3847,57 @@ a.tag:hover {
 
 .about h3 a {
   color: inherit;
+}
+
+.join .settings-form {
+  margin-top: 0.35rem;
+}
+
+.join-step + .join-step {
+  margin-top: 6rem;
+}
+
+.join-step h3 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 1.7rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--yellow);
+  margin: 0 0 1.5rem;
+}
+
+#joinStatus {
+  flex: 1 0 100%;
+  margin: 0 0 0.75rem;
+}
+
+.join-auth {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.join-auth .btn-ghost.is-on {
+  color: var(--yellow);
+  opacity: 1;
+}
+
+.join-auth .btn-ghost:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.join-honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+#joinAuthClear {
+  margin-top: 0.35rem;
 }
 
 .tags-fav-list,
