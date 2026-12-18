@@ -11,7 +11,7 @@
  * Raise the seconds to slow account creation. If solves finish much faster
  * or slower, adjust guess_ms. Phones take longer than this desktop guess.
  * The PoWVerify HMAC key is the generated file api/config/pow.key.
- * It is not CS77_KEY.
+ * The creator active key is encrypted with api/config/cs77.key.
  */
 
 declare(strict_types=1);

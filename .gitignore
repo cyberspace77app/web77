@@ -6,6 +6,7 @@
 test/
 api/config/account.php
 api/config/pow.key
+api/config/cs77.key
 api/config/*.tmp
 api/logs/*
 !api/logs/.htaccess

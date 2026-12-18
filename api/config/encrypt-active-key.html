@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="../../css/style.css?v=0.25.20">
   <style>
     .key-tool .settings-actions + .settings-field { margin-top: 1.15rem; }
+    .key-tool .settings-actions + .settings-note { margin-top: 0.7rem; }
   </style>
   <script>
     (function () {
@@ -80,13 +81,16 @@
     <main id="view">
       <section class="join">
         <h2 class="join-title">Encrypt Active Key</h2>
-        <p>Encrypt or decrypt the creator active key on this computer. Paste CS77_KEY from api/common.php into Static key. Paste the encrypted result into active_key.</p>
-        <p>This page stays in the browser. Nothing is uploaded. A saved active key loads from the API config on this computer.</p>
+        <p>Encrypt or decrypt the creator active key on this computer. Use the key in api/config/cs77.key. Paste the encrypted result into active_key.</p>
+        <p>This page stays in the browser. Nothing is uploaded. A saved active key loads from the API config on this computer. After the keys are set up, do not upload or remove encrypt-active-key.html from the server.</p>
         <form class="settings-form key-tool" id="keyForm" autocomplete="off" novalidate>
           <div class="settings-field">
             <label class="settings-label" for="staticKey">Static key</label>
             <input id="staticKey" type="password" autocomplete="off" spellcheck="false">
-            <p class="settings-note">Same string as CS77_KEY in api/common.php.</p>
+            <div class="settings-actions">
+              <button type="button" class="btn-ghost" id="newKeyBtn">New key</button>
+            </div>
+            <p class="settings-note">Store the key in api/config/cs77.key.</p>
           </div>
           <div class="settings-field">
             <label class="settings-label" for="activeKey">Hive active key</label>
@@ -284,6 +288,45 @@
         }
       }
 
+      function randomKey() {
+        var bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        var hex = "";
+        var i;
+        for (i = 0; i < bytes.length; i++) hex += ("0" + bytes[i].toString(16)).slice(-2);
+        return hex;
+      }
+
+      async function createKey() {
+        if (!window.crypto || !crypto.getRandomValues) {
+          setStatus("This page needs a browser that can create a key locally.", true);
+          return;
+        }
+        var input = document.getElementById("staticKey");
+        var key = randomKey();
+        input.type = "text";
+        input.value = key;
+        input.focus();
+        input.select();
+        var copied = false;
+        try {
+          await navigator.clipboard.writeText(key);
+          copied = true;
+        } catch (err) {
+          try {
+            copied = document.execCommand("copy");
+          } catch (copyErr) {
+            copied = false;
+          }
+        }
+        setStatus(
+          copied
+            ? "New key copied. Store it in api/config/cs77.key, then encrypt the active key again."
+            : "New key created. Store it in api/config/cs77.key, then encrypt the active key again.",
+          false
+        );
+      }
+
       async function copyResult() {
         var output = document.getElementById("output");
         var value = output.value;
@@ -304,6 +347,11 @@
         setStatus(copied ? "Copied." : "Select the result and copy it.", !copied);
       }
 
+      document.getElementById("newKeyBtn").addEventListener("click", function () {
+        createKey().catch(function () {
+          setStatus("Could not create a key.", true);
+        });
+      });
       document.getElementById("encryptBtn").addEventListener("click", function () {
         encryptKey().catch(function () {
           setStatus("Could not encrypt that key.", true);

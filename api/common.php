@@ -2,9 +2,10 @@
 /**
  * Shared config, PoWVerify proof of work, and account-creation log for /join.
  * The encrypted creator active key stays in a gitignored file under config/.
- * CS77_KEY below decrypts that key. Paste it into config/encrypt-active-key.html.
- * PoWVerify signatures use api/config/pow.key. That file is generated on the
- * server and is not CS77_KEY. The signed challenge includes the username.
+ * api/config/cs77.key decrypts that key. Paste it into config/encrypt-active-key.html.
+ * That file is generated when missing. PoWVerify signatures use api/config/pow.key.
+ * That file is generated on the server and is a different key. The signed
+ * challenge includes the username.
  *
  * One lock covers the account log, the in-flight reservation file, and the
  * used-signature file. Those rewrites land by rename. The chain broadcast
@@ -22,7 +23,6 @@ if (PHP_SAPI !== "cli") {
     }
 }
 
-const CS77_KEY = 'Y209WCP7NbeqkqvXVPoMEgiUcNYBkDQ6ycZukaGqjKw';
 const CS77_PoWVerify_TTL = 600;
 const CS77_RESERVE_SECONDS = 180;
 const CS77_PoWVerify_KEYS = [
@@ -83,7 +83,7 @@ function cs77_api_require_creator(string $file): mixed
     if (!preg_match("/const\\s+CS77_KEY\\s*=/", $source)) {
         return require $file;
     }
-    // Older copies defined CS77_KEY beside the ciphertext. This file owns that constant.
+    // Older copies defined CS77_KEY beside the ciphertext. api/config/cs77.key owns that secret.
     $source = preg_replace(
         "/const\\s+CS77_KEY\\s*=\\s*(?:\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')\\s*;/",
         "",
@@ -127,7 +127,14 @@ function cs77_api_creator(): ?array
         return null;
     }
     $data = cs77_api_require_creator($file);
-    if (!is_array($data) || !defined("CS77_KEY") || !is_string(CS77_KEY) || trim(CS77_KEY) === "") {
+    if (!is_array($data)) {
+        return null;
+    }
+    try {
+        if (cs77_api_static_key() === "") {
+            return null;
+        }
+    } catch (Throwable $err) {
         return null;
     }
     $creator = strtolower(trim((string)($data["creator"] ?? "")));
@@ -544,20 +551,34 @@ function cs77_api_powVerify_config(array $data): array
     ];
 }
 
-function cs77_api_pow_secret(): string
+function cs77_api_secret_ok(string $stored, bool $hex): bool
 {
-    static $secret = "";
-    if ($secret !== "") {
-        return $secret;
+    if ($hex) {
+        return (bool)preg_match("/^[0-9a-f]{64}$/", $stored);
     }
-    $path = __DIR__ . "/config/pow.key";
+    return (bool)preg_match("/^[A-Za-z0-9_-]{32,128}$/", $stored);
+}
+
+function cs77_api_secret_file(string $name, bool $hex): string
+{
+    static $cache = [];
+    if (isset($cache[$name])) {
+        return $cache[$name];
+    }
+    if (!preg_match("/^[a-z0-9]+\\.key$/", $name)) {
+        throw new RuntimeException("key");
+    }
+    $path = __DIR__ . "/config/" . $name;
     if (is_file($path)) {
-        $stored = strtolower(trim((string)file_get_contents($path)));
-        if (!preg_match("/^[0-9a-f]{64}$/", $stored)) {
+        $stored = trim((string)file_get_contents($path));
+        if ($hex) {
+            $stored = strtolower($stored);
+        }
+        if (!cs77_api_secret_ok($stored, $hex)) {
             throw new RuntimeException("key");
         }
-        $secret = $stored;
-        return $secret;
+        $cache[$name] = $stored;
+        return $stored;
     }
     $dir = __DIR__ . "/config";
     if (!is_dir($dir)) {
@@ -587,16 +608,29 @@ function cs77_api_pow_secret(): string
     @chmod($tmp, 0600);
     if (!@rename($tmp, $path)) {
         @unlink($tmp);
-        $existing = strtolower(trim((string)file_get_contents($path)));
-        if (!preg_match("/^[0-9a-f]{64}$/", $existing)) {
+        $existing = trim((string)file_get_contents($path));
+        if ($hex) {
+            $existing = strtolower($existing);
+        }
+        if (!cs77_api_secret_ok($existing, $hex)) {
             throw new RuntimeException("key");
         }
-        $secret = $existing;
-        return $secret;
+        $cache[$name] = $existing;
+        return $existing;
     }
     @chmod($path, 0600);
-    $secret = $created;
-    return $secret;
+    $cache[$name] = $created;
+    return $created;
+}
+
+function cs77_api_static_key(): string
+{
+    return cs77_api_secret_file("cs77.key", false);
+}
+
+function cs77_api_pow_secret(): string
+{
+    return cs77_api_secret_file("pow.key", true);
 }
 
 function cs77_api_powVerify_mac(string $label): string
@@ -894,9 +928,7 @@ function cs77_api_powVerify_forget(string $signature): void
 
 function cs77_api_decrypt_active(string $stored): string
 {
-    if (!defined("CS77_KEY") || !is_string(CS77_KEY) || CS77_KEY === "") {
-        throw new RuntimeException("key");
-    }
+    $secret = cs77_api_static_key();
     $raw = base64_decode($stored, true);
     if (!is_string($raw) || strlen($raw) < 30 || ord($raw[0]) !== 1) {
         throw new RuntimeException("key");
@@ -908,7 +940,7 @@ function cs77_api_decrypt_active(string $stored): string
     if ($cipher === "" || strlen($tag) !== 16) {
         throw new RuntimeException("key");
     }
-    $key = hash("sha256", CS77_KEY, true);
+    $key = hash("sha256", $secret, true);
     $plain = openssl_decrypt($cipher, "aes-256-gcm", $key, OPENSSL_RAW_DATA, $iv, $tag);
     $key = str_repeat("\0", 32);
     if (!is_string($plain) || $plain === "") {
