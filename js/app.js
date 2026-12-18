@@ -12641,6 +12641,10 @@ let CS77_FILTER_LOW_REP = 20;
         rememberContent(edited);
         noteReplay(user, permlink, { title: title, body: body, jsonMetadata: jsonMetadata });
         applyPostEditToView(title, body);
+        // The profile or feed list is still mounted under the post. Write the
+        // new title there now, so Back does not show the card this page was
+        // painted with.
+        replaySaved(view);
         hidePublishOverlay();
         popEditHistory();
         // The dialog locks the page where the reader left it. Bring the
@@ -14583,6 +14587,7 @@ let CS77_FILTER_LOW_REP = 20;
           return;
         }
         const prev = currentPost;
+        applyReplayContent(root);
         currentPost = root;
         rememberContent(root);
         const count = discussionCommentCount(discussion, root);
@@ -15521,6 +15526,7 @@ let CS77_FILTER_LOW_REP = 20;
         if (!feedStill(gen) || !list.isConnected) return false;
         if (!failed) clearError();
         paintFeedCards(list, cardHtml);
+        replaySaved(view);
         if (!feedState.items.length && feedState.done) {
           status.hidden = true;
           const following = isFollowingFeed();
@@ -21576,6 +21582,10 @@ let CS77_FILTER_LOW_REP = 20;
     return snapKey(shown.author, shown.permlink);
   }
 
+  function stampFeedCards(posts) {
+    for (let i = 0; i < posts.length; i++) rememberCardContent(cardDisplayPost(posts[i]));
+  }
+
   function paintFeedCards(list, mapFn) {
     const items = feedState.items || [];
     const following = isFollowingFeed();
@@ -21583,7 +21593,6 @@ let CS77_FILTER_LOW_REP = 20;
     for (let i = 0; i < items.length; i++) {
       const post = items[i];
       if (following && crossPostRef(post)) continue;
-      rememberCardContent(cardDisplayPost(post));
       visible.push(post);
     }
     const existing = [];
@@ -21604,12 +21613,13 @@ let CS77_FILTER_LOW_REP = 20;
       if (prefix) {
         if (existing.length !== visible.length) {
           const start = existing.length;
+          const added = visible.slice(start);
+          // Cards left on screen keep the stamp from when they were built.
+          // Refreshing it here would hide a title edit that has not been painted.
+          stampFeedCards(added);
           list.insertAdjacentHTML(
             "beforeend",
-            visible
-              .slice(start)
-              .map((post, offset) => mapFn(post, start + offset))
-              .join("")
+            added.map((post, offset) => mapFn(post, start + offset)).join("")
           );
         }
         mountFeedPolls(list);
@@ -21618,6 +21628,7 @@ let CS77_FILTER_LOW_REP = 20;
         return;
       }
     }
+    stampFeedCards(visible);
     list.innerHTML = visible.map((post, index) => mapFn(post, index)).join("");
     mountFeedPolls(list);
     stampAvatars(list);
@@ -21768,16 +21779,43 @@ let CS77_FILTER_LOW_REP = 20;
     syncDeleteOffers(post.author, post.permlink, commentCount);
   }
 
+  // Title text the card h2 was built with. Profile comments use the same
+  // RE: fallback as profileCardHtml. Root posts use the post title.
+  function displayedCardTitle(post) {
+    const shown = cardDisplayPost(post) || post || {};
+    if (profileState.author && !isRootPost(shown)) {
+      const rootTitle = String(shown.root_title || shown.title || "").trim();
+      const own = String(shown.title || "").trim();
+      if (rootTitle) return own || "RE: " + rootTitle;
+      return own || "Comment";
+    }
+    return String(shown.title || "") || "(untitled)";
+  }
+
+  function feedCardTitleDrift(card, post) {
+    if (!card || !post) return false;
+    const h2 = card.querySelector("h2");
+    if (!h2) return false;
+    return h2.textContent !== displayedCardTitle(post);
+  }
+
   // The list under a post stays mounted. On the way back, rebuild the card
   // when the post content changed, and otherwise refresh only its figures.
   function syncFeedCardOnReturn() {
     const post = currentPost;
     if (!post || !post.author || !post.permlink) return;
+    // A discussion fetched after the save must not put the old title back
+    // onto the post we compare with the card.
+    applyReplayContent(post);
     const item = findLoadedPost(post.author, post.permlink);
     const card = findFeedCard(post.author, post.permlink);
     if (!item && !card) return;
     const target = item ? cardDisplayPost(item) : null;
-    const edited = cardContentChanged(post);
+    if (target && target !== post) applyReplayContent(target);
+    const edited =
+      cardContentChanged(post) ||
+      feedCardTitleDrift(card, post) ||
+      (target && target !== post && postContentEdited(target, post));
     const comments = commentCountForReturn(post);
     if (target && target !== post) {
       if (edited) copyPostContent(target, post);
@@ -22126,6 +22164,7 @@ let CS77_FILTER_LOW_REP = 20;
       }
       clearError();
       const prev = currentPost;
+      applyReplayContent(root);
       currentPost = root;
       rememberContent(root);
       const count = discussionCommentCount(discussion, root);
@@ -27253,11 +27292,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   function profileCardHtml(post) {
     if (isRootPost(cardDisplayPost(post))) return cardHtml(post);
-    const rootTitle = String((post && (post.root_title || post.title)) || "").trim();
-    const title = rootTitle
-      ? String((post && post.title) || "").trim() || "RE: " + rootTitle
-      : String((post && post.title) || "").trim() || "Comment";
-    return cardHtml(Object.assign({}, post, { title }));
+    return cardHtml(Object.assign({}, post, { title: displayedCardTitle(post) }));
   }
 
   function toggleProfileFollow() {
@@ -34811,7 +34846,7 @@ let CS77_FILTER_LOW_REP = 20;
         if (!profileRouteStill(author, tab) || !feedStill(gen) || !list.isConnected) return false;
         if (!failed) clearError();
         paintFeedCards(list, profileCardHtml);
-        replayCreatedPosts(view);
+        replaySaved(view);
         if (!feedState.items.length && feedState.done) {
           status.hidden = true;
           list.innerHTML = `
@@ -39659,7 +39694,7 @@ let CS77_FILTER_LOW_REP = 20;
         if (!communityRouteStill(name, tab) || !feedStill(gen) || !list.isConnected) return false;
         if (!failed) clearError();
         paintFeedCards(list, cardHtml);
-        replayCreatedPosts(view);
+        replaySaved(view);
         if (!feedState.items.length && feedState.done) {
           feedStatus.hidden = true;
           list.innerHTML = `
@@ -46828,6 +46863,16 @@ let CS77_FILTER_LOW_REP = 20;
     if (currentPost && samePostId(currentPost, rec.author, rec.permlink)) replayWriteNode(currentPost, rec);
   }
 
+  // A discussion loaded after an edit still has the previous title. Keep the
+  // saved text on that post before it is painted or compared to a feed card.
+  function applyReplayContent(node) {
+    if (!node || !node.author || !node.permlink) return node;
+    const rec = replayQueue.get(snapKey(node.author, node.permlink));
+    if (!rec || rec.deleted) return node;
+    replayWriteNode(node, rec);
+    return node;
+  }
+
   function replayDropItems(author, permlink) {
     const items = feedState.items || [];
     for (let i = items.length - 1; i >= 0; i--) {
@@ -47252,12 +47297,19 @@ let CS77_FILTER_LOW_REP = 20;
         }
         const item = replayFeedItem(rec.author, rec.permlink);
         if (edited && item) {
-          replaceFeedCard(card, item);
-          return;
-        }
-        if (edited && rec.title != null) {
+          const shown = cardDisplayPost(item);
+          // Load more paints again. Rebuild only when this card still shows
+          // the previous title or body, so its image is not fetched twice.
+          if (feedCardTitleDrift(card, shown) || cardContentChanged(shown)) {
+            replaceFeedCard(card, item);
+            rememberCardContent(shown);
+            return;
+          }
+        } else if (edited && rec.title != null) {
           const h2 = card.querySelector("h2");
-          if (h2) h2.textContent = rec.title || "(untitled)";
+          if (h2 && h2.textContent !== (rec.title || "(untitled)")) {
+            h2.textContent = rec.title || "(untitled)";
+          }
         }
         replayPatchScope(card, rec);
       });
