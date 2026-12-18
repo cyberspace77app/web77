@@ -4,7 +4,7 @@
  * Step 2 runs PoWVerify: browser checks, then a PBKDF2/SHA-256 proof of work.
  * The proof is bound to the username. Changing that name clears it.
  * The whole form is shown when the page opens, including the password.
- * Create stays available. If verification is not complete, Create explains that.
+ * A paused account does not hide that step. Create explains why it cannot run.
  */
 (function (global) {
   "use strict";
@@ -147,11 +147,26 @@
     el.classList.toggle("is-bad", kind === "taken" || kind === "invalid" || kind === "error");
   }
 
+  var DAILY_LIMIT_HTML =
+    'The daily limit for free accounts is reached. Try again tomorrow, or use <a href="https://hive.io/join/" target="_blank" rel="noopener noreferrer">another signup method</a>.';
+
+  function dailyLimitReached() {
+    if (state.liveOnly) return false;
+    var status = state.status;
+    if (!status || status.paused) return false;
+    return typeof status.daily_remaining === "number" && status.daily_remaining <= 0;
+  }
+
+  function markDailyFull() {
+    if (!state.status) state.status = {};
+    state.status.paused = false;
+    state.status.daily_remaining = 0;
+  }
+
   function creationOpen() {
     if (state.liveOnly) return true;
     var status = state.status;
     if (!status || status.paused) return false;
-    if (typeof status.daily_remaining === "number" && status.daily_remaining <= 0) return false;
     return true;
   }
 
@@ -162,20 +177,30 @@
   }
 
   function saveStepOpen() {
-    if (state.created) return false;
-    if (state.status && !creationOpen()) return false;
-    return true;
+    return !state.created;
   }
 
   function blockMessage() {
     if (state.liveOnly) return "";
     var status = state.status;
-    if (!status) return "";
-    if (status.paused) return status.message || "Account creation is paused.";
-    if (typeof status.daily_remaining === "number" && status.daily_remaining <= 0) {
-      return "Account creation is full for today.";
-    }
-    return "";
+    if (!status || !status.paused) return "";
+    return status.message || "Account creation is paused.";
+  }
+
+  function paintLimit() {
+    var note = $("joinLimit");
+    if (!note) return;
+    var show = dailyLimitReached() && !state.created;
+    note.hidden = !show;
+    if (show) note.innerHTML = DAILY_LIMIT_HTML;
+    else note.textContent = "";
+  }
+
+  function showDailyLimitError() {
+    var el = $("joinStatus");
+    if (!el) return;
+    el.innerHTML = DAILY_LIMIT_HTML;
+    el.classList.add("is-error");
   }
 
   function paintVerify() {
@@ -214,6 +239,7 @@
     if (submit) submit.hidden = !show;
     if (key) key.value = state.password;
     paintLock();
+    paintLimit();
     var block = $("joinBlock");
     var message = state.created ? "" : blockMessage();
     if (block) {
@@ -306,6 +332,7 @@
       '<rect class="join-barcode-mark" x="95" y="0" width="2" height="16"/>' +
       "</svg>" +
       "</div>" +
+      '<p class="settings-note join-limit" id="joinLimit" hidden></p>' +
       '<form class="settings-form" id="joinForm" autocomplete="off" novalidate>' +
       '<section class="join-step">' +
       "<h3>1. Choose your username</h3>" +
@@ -469,8 +496,6 @@
     state.liveOnly = false;
     state.status = data || {};
     paintSecret();
-    var blocked = blockMessage();
-    if (blocked && !state.created) setStatus(blocked, false);
   }
 
   async function loadStatus(gen) {
@@ -805,12 +830,8 @@
 
   async function startVerify(event) {
     if (state.pending || state.verifying || state.powVerify) return;
-    if (state.status && !state.liveOnly && !creationOpen()) {
-      var blocked = blockMessage();
-      setStatus(blocked, false);
-      if (blocked) setVerifyNote(blocked, "bad");
-      return;
-    }
+    if (dailyLimitReached()) return;
+    if (state.status && !state.liveOnly && !creationOpen()) return;
     var nameInput = $("joinName");
     var name = normalizeName(nameInput && nameInput.value);
     if (nameInput && nameInput.value !== name) nameInput.value = name;
@@ -854,7 +875,13 @@
       var data = await readJson(res);
       if (gen !== state.gen || token !== state.verifyToken || !still()) return;
       if (!data || data.ok !== true || !data.challenge) {
-        throw new Error((data && data.error) || "Verification did not start. Try again.");
+        var fail = (data && data.error) || "Verification did not start. Try again.";
+        if (fail === "Account creation is full for today.") {
+          markDailyFull();
+          paintSecret();
+          return;
+        }
+        throw new Error(fail);
       }
       var boundName = data.challenge.parameters && data.challenge.parameters.username;
       if (boundName !== name) {
@@ -942,6 +969,15 @@
   async function submitJoin(event) {
     if (event) event.preventDefault();
     if (state.pending) return;
+    if (dailyLimitReached()) {
+      showDailyLimitError();
+      return;
+    }
+    var paused = blockMessage();
+    if (paused) {
+      setStatus(paused, true);
+      return;
+    }
     if (state.verifying) {
       rejectUnverified();
       return;
@@ -1045,6 +1081,12 @@
       if (!data) throw new Error("Could not create the account.");
       if (data.ok !== true) {
         var message = data.error || "Could not create the account.";
+        if (message === "Account creation is full for today.") {
+          markDailyFull();
+          paintSecret();
+          showDailyLimitError();
+          return;
+        }
         if (/^Verification /.test(message)) {
           forgetProof();
           clearVerifyProgress();

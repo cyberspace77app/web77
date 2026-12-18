@@ -3873,6 +3873,16 @@ a.tag:hover {
   opacity: 0.9;
 }
 
+.join-barcode + .join-limit {
+  margin: 1.15rem 0 0;
+}
+
+.join-limit a:focus-visible,
+#joinStatus a:focus-visible {
+  outline: 1px solid var(--yellow);
+  outline-offset: 2px;
+}
+
 .join .settings-form {
   margin-top: 1.7rem;
 }
