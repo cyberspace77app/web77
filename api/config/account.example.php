@@ -14,6 +14,8 @@
  * or slower, adjust guess_ms. Phones take longer than this desktop guess.
  * The PoWVerify HMAC key is the generated file api/config/pow.key.
  * The creator active key is encrypted with api/config/cs77.key.
+ * Status, challenge, and create are rate-limited in api/common.php.
+ * A solved proof is single-use, including after a failed create.
  */
 
 declare(strict_types=1);

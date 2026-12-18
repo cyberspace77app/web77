@@ -1,5 +1,7 @@
 # Account creation endpoints live here. Config and logs do not.
+# PHP rate-limits status, challenge, and create. This body cap matches join.php.
 Options -Indexes
+LimitRequestBody 16384
 
 <IfModule mod_rewrite.c>
   RewriteEngine On

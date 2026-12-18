@@ -10,6 +10,11 @@
  * One lock covers the account log, the in-flight reservation file, and the
  * used-signature file. Those rewrites land by rename. The chain broadcast
  * stays outside the lock.
+ *
+ * Status, challenge, and create requests are rate-limited per address and
+ * across the server. A short cache keeps those reads off Hive and off the
+ * account lock. A solved proof is stored as used before the chain call, and
+ * a failed create does not make that proof reusable.
  */
 
 declare(strict_types=1);
@@ -25,6 +30,15 @@ if (PHP_SAPI !== "cli") {
 
 const CS77_PoWVerify_TTL = 600;
 const CS77_RESERVE_SECONDS = 600;
+const CS77_GATE_CACHE_SECONDS = 15;
+const CS77_RATE_WINDOW = 60;
+const CS77_RATE_STATUS_IP = 20;
+const CS77_RATE_CHALLENGE_IP = 4;
+const CS77_RATE_CREATE_IP = 8;
+const CS77_RATE_STATUS_ALL = 120;
+const CS77_RATE_CHALLENGE_ALL = 20;
+const CS77_RATE_CREATE_ALL = 20;
+const CS77_RATE_MAX_IPS = 4096;
 const CS77_PoWVerify_KEYS = [
     "agent",
     "automation",
@@ -198,6 +212,204 @@ function cs77_api_log_dir(): string
 function cs77_api_log_path(): string
 {
     return cs77_api_log_dir() . "/account-creation.log";
+}
+
+function cs77_api_client_ip(): string
+{
+    $ip = trim((string)($_SERVER["REMOTE_ADDR"] ?? ""));
+    if ($ip !== "" && filter_var($ip, FILTER_VALIDATE_IP)) {
+        return $ip;
+    }
+    return "unknown";
+}
+
+function cs77_api_rate_limits(string $kind): array
+{
+    if ($kind === "status") {
+        return [CS77_RATE_STATUS_IP, CS77_RATE_STATUS_ALL, 0];
+    }
+    if ($kind === "challenge") {
+        return [CS77_RATE_CHALLENGE_IP, CS77_RATE_CHALLENGE_ALL, 1];
+    }
+    return [CS77_RATE_CREATE_IP, CS77_RATE_CREATE_ALL, 2];
+}
+
+function cs77_api_rate_path(): string
+{
+    return cs77_api_log_dir() . "/join-rate.log";
+}
+
+function cs77_api_rate_read(int $window): array
+{
+    $state = [
+        "window" => $window,
+        "all" => [0, 0, 0],
+        "ips" => [],
+    ];
+    $lines = cs77_api_read_lines(cs77_api_rate_path());
+    if (!$lines) {
+        return $state;
+    }
+    $head = explode(" ", (string)$lines[0]);
+    if (count($head) !== 2 || $head[0] !== "window" || !preg_match("/^\\d+$/", $head[1]) || (int)$head[1] !== $window) {
+        return $state;
+    }
+    foreach ($lines as $index => $line) {
+        if ($index === 0) {
+            continue;
+        }
+        $parts = explode(" ", (string)$line);
+        if (count($parts) === 4 && $parts[0] === "all" && preg_match("/^\\d+$/", $parts[1]) && preg_match("/^\\d+$/", $parts[2]) && preg_match("/^\\d+$/", $parts[3])) {
+            $state["all"] = [(int)$parts[1], (int)$parts[2], (int)$parts[3]];
+            continue;
+        }
+        if (
+            count($parts) === 5 &&
+            $parts[0] === "ip" &&
+            cs77_api_powVerify_hex($parts[1], 32) &&
+            preg_match("/^\\d+$/", $parts[2]) &&
+            preg_match("/^\\d+$/", $parts[3]) &&
+            preg_match("/^\\d+$/", $parts[4])
+        ) {
+            $state["ips"][$parts[1]] = [(int)$parts[2], (int)$parts[3], (int)$parts[4]];
+        }
+    }
+    return $state;
+}
+
+function cs77_api_rate_write(array $state): void
+{
+    $lines = [
+        "window " . $state["window"],
+        "all " . $state["all"][0] . " " . $state["all"][1] . " " . $state["all"][2],
+    ];
+    foreach ($state["ips"] as $hash => $counts) {
+        $lines[] = "ip " . $hash . " " . $counts[0] . " " . $counts[1] . " " . $counts[2];
+    }
+    cs77_api_write_atomic(cs77_api_rate_path(), implode("\n", $lines) . "\n");
+}
+
+function cs77_api_rate_allow(string $kind): bool
+{
+    [$ipLimit, $allLimit, $slot] = cs77_api_rate_limits($kind);
+    $dir = cs77_api_log_dir();
+    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
+        throw new RuntimeException("rate");
+    }
+    $handle = fopen($dir . "/join-rate.lock", "c");
+    if ($handle === false) {
+        throw new RuntimeException("rate");
+    }
+    $locked = false;
+    try {
+        $deadline = microtime(true) + 1;
+        do {
+            $locked = flock($handle, LOCK_EX | LOCK_NB);
+            if ($locked) {
+                break;
+            }
+            usleep(20000);
+        } while (microtime(true) < $deadline);
+        if (!$locked) {
+            return false;
+        }
+        $window = intdiv(time(), CS77_RATE_WINDOW);
+        $state = cs77_api_rate_read($window);
+        $hash = hash("sha256", cs77_api_client_ip());
+        $ipCounts = $state["ips"][$hash] ?? [0, 0, 0];
+        if ($state["all"][$slot] >= $allLimit || $ipCounts[$slot] >= $ipLimit) {
+            return false;
+        }
+        $state["all"][$slot]++;
+        $ipCounts[$slot]++;
+        if (isset($state["ips"][$hash]) || count($state["ips"]) < CS77_RATE_MAX_IPS) {
+            $state["ips"][$hash] = $ipCounts;
+        }
+        cs77_api_rate_write($state);
+        return true;
+    } finally {
+        if ($locked) {
+            flock($handle, LOCK_UN);
+        }
+        fclose($handle);
+    }
+}
+
+function cs77_api_rate_hit(string $kind): void
+{
+    try {
+        $allowed = cs77_api_rate_allow($kind);
+    } catch (Throwable $err) {
+        error_log("[cs77 join] could not update the request limit");
+        $allowed = false;
+    }
+    if (!$allowed) {
+        cs77_api_json(["ok" => false, "error" => "Too many requests. Try again later."], 429);
+    }
+}
+
+function cs77_api_gate_cache_path(): string
+{
+    return cs77_api_log_dir() . "/join-gate.cache";
+}
+
+function cs77_api_gate_cache_read(string $creator): ?array
+{
+    $path = cs77_api_gate_cache_path();
+    clearstatcache(true, $path);
+    if (!is_file($path)) {
+        return null;
+    }
+    $raw = file_get_contents($path);
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    if (!is_array($data)) {
+        return null;
+    }
+    $at = (int)($data["at"] ?? 0);
+    $daily = $data["daily"] ?? null;
+    $ready = $data["ready"] ?? null;
+    if (
+        ($data["creator"] ?? "") !== $creator ||
+        $at < time() - CS77_GATE_CACHE_SECONDS ||
+        $at > time() + 5 ||
+        (!is_int($daily) && !(is_string($daily) && preg_match("/^\\d+$/", $daily))) ||
+        !is_bool($ready)
+    ) {
+        return null;
+    }
+    return [
+        "daily" => (int)$daily,
+        "ready" => $ready,
+    ];
+}
+
+function cs77_api_gate_cache_write(string $creator, int $daily, bool $ready): void
+{
+    $payload = json_encode([
+        "at" => time(),
+        "creator" => $creator,
+        "daily" => $daily,
+        "ready" => $ready,
+    ], JSON_UNESCAPED_SLASHES);
+    if (!is_string($payload)) {
+        return;
+    }
+    try {
+        if (!is_dir(cs77_api_log_dir()) && !mkdir(cs77_api_log_dir(), 0750, true) && !is_dir(cs77_api_log_dir())) {
+            return;
+        }
+        cs77_api_write_atomic(cs77_api_gate_cache_path(), $payload . "\n");
+    } catch (Throwable $err) {
+    }
+}
+
+function cs77_api_gate_cache_clear(): void
+{
+    $path = cs77_api_gate_cache_path();
+    clearstatcache(true, $path);
+    if (is_file($path)) {
+        @unlink($path);
+    }
 }
 
 function cs77_api_with_lock(callable $fn)
@@ -831,6 +1043,9 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
     if ($expiresAt > time() + 3600) {
         return $fail;
     }
+    if (cs77_api_powVerify_seen($signature)) {
+        return $fail;
+    }
     $canon = cs77_api_powVerify_canon($browser);
     if ($canon === "" || !hash_equals($stamp, hash("sha256", $canon)) || !cs77_api_powVerify_browser_ok($browser)) {
         return $fail;
@@ -954,7 +1169,7 @@ function cs77_api_decrypt_active(string $stored): string
     return $plain;
 }
 
-function cs77_api_http(string $url, string $method, ?string $body, array $headers): array
+function cs77_api_http(string $url, string $method, ?string $body, array $headers, int $timeout = 12, int $connect = 5): array
 {
     if (!preg_match("~^https://[a-z0-9.-]+(?:[/?#]|$)~i", $url)) {
         throw new RuntimeException("url");
@@ -962,12 +1177,18 @@ function cs77_api_http(string $url, string $method, ?string $body, array $header
     if (!function_exists("curl_init")) {
         throw new RuntimeException("http");
     }
+    if ($timeout < 1) {
+        $timeout = 1;
+    }
+    if ($connect < 1) {
+        $connect = 1;
+    }
     $ch = curl_init($url);
     $options = [
         CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 12,
-        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => $timeout,
+        CURLOPT_CONNECTTIMEOUT => $connect,
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_USERAGENT => "CyberSpace77",
         CURLOPT_FOLLOWLOCATION => false,

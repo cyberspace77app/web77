@@ -5,7 +5,8 @@
  * The account log stores the UTC time and the username.
  * A reservation holds the daily slot and the solved proof while the chain
  * broadcast runs. The reservation lasts as long as the proof. The broadcast
- * itself does not hold the log lock.
+ * itself does not hold the log lock. Status and challenge reuse a short
+ * cache so they do not take that lock or call Hive on every request.
  */
 
 declare(strict_types=1);
@@ -39,26 +40,36 @@ function cs77_api_gate(): array
     $paused = $config === null;
     $message = $paused ? "Account creation is paused." : "";
     $dailyLimit = $config["daily_limit"] ?? 10;
-    try {
-        $counts = cs77_api_with_lock(static function (): array {
-            return cs77_api_counts(cs77_api_read_log());
-        });
-    } catch (Throwable $err) {
-        error_log("[cs77 join] could not read the account log");
+    $counts = ["daily" => 0];
+    $ready = true;
+    $cached = ($config !== null) ? cs77_api_gate_cache_read($config["creator"]) : null;
+    if ($cached !== null) {
+        $counts = ["daily" => $cached["daily"]];
+        $ready = $cached["ready"];
+    } else {
+        try {
+            $counts = cs77_api_with_lock(static function (): array {
+                return cs77_api_counts(cs77_api_read_log());
+            });
+        } catch (Throwable $err) {
+            error_log("[cs77 join] could not read the account log");
+            $paused = true;
+            $message = "Account creation is paused.";
+            $counts = ["daily" => $dailyLimit];
+        }
+        if (!$paused && $config !== null) {
+            try {
+                $choice = tx_creator_choice($config["creator"], true);
+                $ready = !empty($choice["ready"]);
+                cs77_api_gate_cache_write($config["creator"], (int)$counts["daily"], $ready);
+            } catch (Throwable $err) {
+                error_log("[cs77 join] could not read the creator account");
+            }
+        }
+    }
+    if (!$paused && !$ready) {
         $paused = true;
         $message = "Account creation is paused.";
-        $counts = ["daily" => $dailyLimit];
-    }
-    if (!$paused && $config !== null) {
-        try {
-            $choice = tx_creator_choice($config["creator"]);
-            if (empty($choice["ready"])) {
-                $paused = true;
-                $message = "Account creation is paused.";
-            }
-        } catch (Throwable $err) {
-            error_log("[cs77 join] could not read the creator account");
-        }
     }
     return [
         "config" => $config,
@@ -70,6 +81,7 @@ function cs77_api_gate(): array
 
 function cs77_api_status(): void
 {
+    cs77_api_rate_hit("status");
     $gate = cs77_api_gate();
     cs77_api_json([
         "ok" => true,
@@ -81,6 +93,7 @@ function cs77_api_status(): void
 
 function cs77_api_challenge(): void
 {
+    cs77_api_rate_hit("challenge");
     $gate = cs77_api_gate();
     if ($gate["paused"] || $gate["config"] === null) {
         cs77_api_json(["ok" => false, "error" => $gate["message"] ?: "Account creation is paused."], 503);
@@ -117,6 +130,7 @@ function cs77_api_challenge(): void
 
 function cs77_api_post(): void
 {
+    cs77_api_rate_hit("create");
     $body = cs77_api_body();
     $company = trim(cs77_api_text($body, "company"));
     if ($company !== "") {
@@ -158,6 +172,16 @@ function cs77_api_post(): void
     if ($opened["error"] !== "") {
         cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
     }
+    $signature = (string)$opened["signature"];
+    $expires = (int)$opened["expires"];
+    try {
+        cs77_api_powVerify_consume($signature, $expires);
+    } catch (HiveUserException $err) {
+        cs77_api_json(["ok" => false, "error" => $err->getMessage()], 400);
+    } catch (Throwable $err) {
+        error_log("[cs77 join] verification could not be stored");
+        cs77_api_json(["ok" => false, "error" => "Could not create the account."], 502);
+    }
     $bound = isset($opened["username"]) && is_string($opened["username"]) ? $opened["username"] : "";
     if ($bound === "" || strlen($bound) !== strlen($name) || !hash_equals($bound, $name)) {
         cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
@@ -170,8 +194,6 @@ function cs77_api_post(): void
             error_log("[cs77 join] creator key could not be opened");
             cs77_api_json(["ok" => false, "error" => "Account creation is paused."], 503);
         }
-        $signature = (string)$opened["signature"];
-        $expires = (int)$opened["expires"];
         cs77_api_reserve($config, $name, $signature, $expires);
         $landed = false;
         $uncertain = false;
@@ -227,6 +249,17 @@ function cs77_api_post(): void
     }
 }
 
+function cs77_api_powVerify_consume(string $signature, int $expires): void
+{
+    cs77_api_with_lock(static function () use ($signature, $expires): void {
+        if (cs77_api_powVerify_seen($signature)) {
+            throw new HiveUserException("Verification did not pass. Verify again.");
+        }
+        cs77_api_powVerify_remember($signature, $expires);
+        cs77_api_gate_cache_clear();
+    });
+}
+
 function cs77_api_reserve(array $config, string $name, string $signature, int $expires): void
 {
     cs77_api_with_lock(static function () use ($config, $name, $signature, $expires): void {
@@ -235,22 +268,10 @@ function cs77_api_reserve(array $config, string $name, string $signature, int $e
         if ($counts["daily"] >= $config["daily_limit"]) {
             throw new HiveUserException("Account creation is full for today.");
         }
-        if (cs77_api_powVerify_seen($signature)) {
-            throw new HiveUserException("Verification did not pass. Verify again.");
-        }
         if (cs77_api_pending_name($name)) {
             throw new HiveUserException("The username is already taken.");
         }
-        cs77_api_powVerify_remember($signature, $expires);
-        try {
-            cs77_api_pending_add($signature, $expires, $name);
-        } catch (Throwable $err) {
-            try {
-                cs77_api_powVerify_forget($signature);
-            } catch (Throwable $ignore) {
-            }
-            throw $err;
-        }
+        cs77_api_pending_add($signature, $expires, $name);
     });
 }
 
@@ -263,10 +284,11 @@ function cs77_api_finish(string $name, string $signature, bool $created): void
                     cs77_api_append_log($name);
                 }
                 cs77_api_pending_release($signature);
+                cs77_api_gate_cache_clear();
                 return;
             }
             cs77_api_pending_release($signature);
-            cs77_api_powVerify_forget($signature);
+            cs77_api_gate_cache_clear();
         });
     } catch (Throwable $err) {
         error_log($created
@@ -278,7 +300,7 @@ function cs77_api_finish(string $name, string $signature, bool $created): void
 function cs77_api_creation_result(string $name, string $posting): string
 {
     try {
-        $account = tx_account($name);
+        $account = tx_account($name, false);
     } catch (Throwable $err) {
         return "unknown";
     }

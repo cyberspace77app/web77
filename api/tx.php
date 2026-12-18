@@ -256,7 +256,7 @@ function tx_public_chain_error(string $message): string
     return "Could not create the account.";
 }
 
-function tx_rpc_once(string $node, string $method, array $params)
+function tx_rpc_once(string $node, string $method, array $params, int $timeout = 8, int $connect = 3)
 {
     $payload = json_encode([
         "jsonrpc" => "2.0",
@@ -271,7 +271,7 @@ function tx_rpc_once(string $node, string $method, array $params)
         $response = cs77_api_http($node, "POST", $payload, [
             "Content-Type: application/json",
             "Accept: application/json",
-        ]);
+        ], $timeout, $connect);
     } catch (RuntimeException $err) {
         throw new HiveTransportException("rpc");
     }
@@ -294,12 +294,15 @@ function tx_rpc_once(string $node, string $method, array $params)
     return $data["result"] ?? null;
 }
 
-function tx_rpc(string $method, array $params, bool $broadcast = false)
+function tx_rpc(string $method, array $params, bool $broadcast = false, bool $fast = false)
 {
     $last = null;
-    foreach (HIVE_NODES as $node) {
+    $nodes = $fast ? array_slice(HIVE_NODES, 0, 2) : array_slice(HIVE_NODES, 0, 3);
+    $timeout = $fast ? 4 : 8;
+    $connect = $fast ? 2 : 3;
+    foreach ($nodes as $node) {
         try {
-            return tx_rpc_once($node, $method, $params);
+            return tx_rpc_once($node, $method, $params, $timeout, $connect);
         } catch (HiveDuplicateException $err) {
             throw $err;
         } catch (HiveUserException $err) {
@@ -317,9 +320,9 @@ function tx_rpc(string $method, array $params, bool $broadcast = false)
     throw $last ?? new HiveTransportException("rpc");
 }
 
-function tx_account(string $name): ?array
+function tx_account(string $name, bool $fast = false): ?array
 {
-    $rows = tx_rpc("condenser_api.get_accounts", [[$name]]);
+    $rows = tx_rpc("condenser_api.get_accounts", [[$name]], false, $fast);
     if (!is_array($rows)) {
         return null;
     }
@@ -331,9 +334,9 @@ function tx_account(string $name): ?array
     return null;
 }
 
-function tx_creator_choice(string $creator): array
+function tx_creator_choice(string $creator, bool $fast = false): array
 {
-    $account = tx_account($creator);
+    $account = tx_account($creator, $fast);
     if ($account === null) {
         return ["ready" => false];
     }
@@ -341,7 +344,7 @@ function tx_creator_choice(string $creator): array
     if ($tokens >= 1) {
         return ["ready" => true, "mode" => "token", "fee" => ""];
     }
-    $props = tx_rpc("condenser_api.get_chain_properties", []);
+    $props = tx_rpc("condenser_api.get_chain_properties", [], false, $fast);
     $fee = tx_fee_string(is_array($props) ? ($props["account_creation_fee"] ?? "") : "");
     $balance = tx_fee_string((string)($account["balance"] ?? ""));
     $feeMilli = tx_milli($fee);

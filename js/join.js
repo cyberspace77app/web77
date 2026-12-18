@@ -1076,15 +1076,17 @@
       if (data.ok !== true) {
         var message = data.error || "Could not create the account.";
         if (message === "Account creation is full for today.") {
+          forgetProof();
+          clearVerifyProgress();
           markDailyFull();
           paintSecret();
           showDailyLimitError();
           return;
         }
-        if (/^Verification /.test(message)) {
+        if (message !== "Too many requests. Try again later.") {
           forgetProof();
           clearVerifyProgress();
-          setVerifyNote(message, "bad");
+          setVerifyNote(/^Verification /.test(message) ? message : "Verification was used. Verify again.", "bad");
         }
         throw new Error(message);
       }
