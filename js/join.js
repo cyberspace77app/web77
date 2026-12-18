@@ -96,17 +96,11 @@
   }
 
   function nameOk(name) {
-    if (!name || name.length < 3 || name.length > 16) return false;
-    var parts = name.split(".");
-    var i;
-    for (i = 0; i < parts.length; i++) {
-      if (!/^[a-z][a-z0-9-]{1,14}[a-z0-9]$/.test(parts[i])) return false;
-    }
-    return true;
+    return Boolean(name) && /^[a-z][a-z0-9-]{1,14}[a-z0-9]$/.test(name) && name.length >= 3 && name.length <= 16;
   }
 
   function invalidNameText() {
-    return "The username is not correct. Start with a letter. Use 3 to 16 characters, and keep each dotted part at least 3 characters.";
+    return "The username is not correct. Start with a letter. Use 3 to 16 characters.";
   }
 
   function readStoredName() {

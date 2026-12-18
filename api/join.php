@@ -90,7 +90,7 @@ function cs77_api_challenge(): void
     }
     $body = cs77_api_body("Verification did not start. Try again.");
     $name = strtolower(trim(cs77_api_text($body, "username")));
-    if (!cs77_api_name_ok($name)) {
+    if (!cs77_api_join_name_ok($name)) {
         cs77_api_json(["ok" => false, "error" => "The username is not correct."], 400);
     }
     $stamp = strtolower(trim(cs77_api_text($body, "stamp")));
@@ -127,7 +127,7 @@ function cs77_api_post(): void
         cs77_api_json(["ok" => false, "error" => "Account creation is paused."], 503);
     }
     $name = strtolower(trim(cs77_api_text($body, "username")));
-    if (!cs77_api_name_ok($name)) {
+    if (!cs77_api_join_name_ok($name)) {
         cs77_api_json(["ok" => false, "error" => "The username is not correct."], 400);
     }
     $owner = cs77_api_text($body, "owner");

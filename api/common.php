@@ -74,6 +74,11 @@ function cs77_api_name_ok(string $name): bool
     return true;
 }
 
+function cs77_api_join_name_ok(string $name): bool
+{
+    return cs77_api_name_ok($name) && !str_contains($name, ".");
+}
+
 function cs77_api_require_creator(string $file): mixed
 {
     $source = file_get_contents($file);

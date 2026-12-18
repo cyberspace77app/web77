@@ -21,6 +21,7 @@ require_once __DIR__ . "/vendor/autoload.php";
 require_once __DIR__ . "/common.php";
 
 const HIVE_CHAIN_ID = "beeab0de00000000000000000000000000000000000000000000000000000000";
+const HIVE_TX_EXPIRATION_SEC = 300;
 const HIVE_NODES = [
     "https://api.hive.blog",
     "https://api.openhive.network",
@@ -117,6 +118,32 @@ function tx_b58_decode(string $text): string
     return str_repeat("\0", $zeros) . $bin;
 }
 
+function tx_curve()
+{
+    static $curve = null;
+    if ($curve === null) {
+        $curve = (new Elliptic\EC("secp256k1"))->curve;
+    }
+    return $curve;
+}
+
+function tx_pubkey_on_curve(string $key): bool
+{
+    if (strlen($key) !== 33) {
+        return false;
+    }
+    $prime = hex2bin("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f");
+    if (!is_string($prime) || substr($key, 1) >= $prime) {
+        return false;
+    }
+    try {
+        $point = tx_curve()->decodePoint(bin2hex($key), "hex");
+        return $point->validate() && !$point->isInfinity();
+    } catch (Throwable $err) {
+        return false;
+    }
+}
+
 function tx_pubkey_bytes(string $encoded): string
 {
     if (!preg_match("/^STM[1-9A-HJ-NP-Za-km-z]{40,60}$/", $encoded)) {
@@ -134,7 +161,7 @@ function tx_pubkey_bytes(string $encoded): string
     $check = substr($raw, 33, 4);
     $expect = substr(hash("ripemd160", $key, true), 0, 4);
     $prefix = ord($key[0]);
-    if (!hash_equals($expect, $check) || ($prefix !== 2 && $prefix !== 3)) {
+    if (!hash_equals($expect, $check) || ($prefix !== 2 && $prefix !== 3) || !tx_pubkey_on_curve($key)) {
         throw new HiveUserException("Could not create the account.");
     }
     return $key;
@@ -319,7 +346,7 @@ function tx_creator_choice(string $creator): array
     $balance = tx_fee_string((string)($account["balance"] ?? ""));
     $feeMilli = tx_milli($fee);
     $balanceMilli = tx_milli($balance);
-    if ($feeMilli === null || $balanceMilli === null || $balanceMilli < $feeMilli) {
+    if ($feeMilli === null || $feeMilli < 1 || $balanceMilli === null || $balanceMilli < $feeMilli) {
         return ["ready" => false];
     }
     return ["ready" => true, "mode" => "fee", "fee" => $fee];
@@ -394,8 +421,42 @@ function tx_operation_json(string $mode, string $creator, string $name, string $
     return ["account_create", ["fee" => $fee] + $body];
 }
 
+function tx_ref_prefix(string $blockId): int
+{
+    $raw = hex2bin(substr($blockId, 8, 8));
+    if (!is_string($raw) || strlen($raw) !== 4) {
+        throw new HiveTransportException("rpc");
+    }
+    $unpacked = unpack("V", $raw);
+    if (!is_array($unpacked) || !isset($unpacked[1])) {
+        throw new HiveTransportException("rpc");
+    }
+    $prefix = (int)$unpacked[1];
+    if ($prefix < 0) {
+        $prefix += 4294967296;
+    }
+    return $prefix;
+}
+
+function tx_expiration(array $props): array
+{
+    $stamp = (string)($props["time"] ?? "");
+    if (!preg_match("/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$/", $stamp)) {
+        throw new HiveTransportException("rpc");
+    }
+    $head = strtotime($stamp . " UTC");
+    if ($head === false) {
+        throw new HiveTransportException("rpc");
+    }
+    $expiration = $head + HIVE_TX_EXPIRATION_SEC;
+    return [$expiration, gmdate("Y-m-d\\TH:i:s", $expiration)];
+}
+
 function tx_create_account(string $creator, string $name, string $owner, string $active, string $posting, string $memo, string $wif): void
 {
+    if (!cs77_api_join_name_ok($name)) {
+        throw new HiveUserException("The username is not correct.");
+    }
     if (tx_account($name) !== null) {
         throw new HiveUserException("The username is already taken.");
     }
@@ -413,13 +474,12 @@ function tx_create_account(string $creator, string $name, string $owner, string 
         throw new HiveTransportException("rpc");
     }
     $refNum = $blockNum & 0xffff;
-    $prefix = unpack("V", (string)hex2bin(substr($blockId, 8, 8)))[1];
-    $expiration = time() + 60;
-    $expirationText = gmdate("Y-m-d\\TH:i:s", $expiration);
+    $prefix = tx_ref_prefix($blockId);
+    [$expiration, $expirationText] = tx_expiration($props);
     $mode = (string)$choice["mode"];
     $fee = (string)$choice["fee"];
     $operation = tx_operation_bytes($mode, $creator, $name, $owner, $active, $posting, $memo, $fee);
-    $txBytes = tx_u16($refNum) . tx_u32((int)$prefix) . tx_u32($expiration) . tx_varint(1) . $operation . tx_varint(0);
+    $txBytes = tx_u16($refNum) . tx_u32($prefix) . tx_u32($expiration) . tx_varint(1) . $operation . tx_varint(0);
     $chain = hex2bin(HIVE_CHAIN_ID);
     if (!is_string($chain)) {
         throw new RuntimeException("chain");
@@ -440,7 +500,7 @@ function tx_create_account(string $creator, string $name, string $owner, string 
     }
     $transaction = [
         "ref_block_num" => $refNum,
-        "ref_block_prefix" => (int)$prefix,
+        "ref_block_prefix" => $prefix,
         "expiration" => $expirationText,
         "operations" => [tx_operation_json($mode, $creator, $name, $owner, $active, $posting, $memo, $fee)],
         "extensions" => [],
