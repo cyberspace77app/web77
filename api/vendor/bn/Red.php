@@ -26,12 +26,6 @@ class Red
         switch($name) {
             case "k256":
                 return new BN("ffffffff ffffffff ffffffff ffffffff ffffffff ffffffff fffffffe fffffc2f", 16);
-            case "p224":
-                return new BN("ffffffff ffffffff ffffffff ffffffff 00000000 00000000 00000001", 16);
-            case "p192":
-                return new BN("ffffffff ffffffff ffffffff fffffffe ffffffff ffffffff", 16);
-            case "p25519":
-                return new BN("7fffffffffffffff ffffffffffffffff ffffffffffffffff ffffffffffffffed", 16);
             default:
                 throw new Exception("Unknown prime name " . $name);
         }

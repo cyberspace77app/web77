@@ -11,12 +11,9 @@ class PresetCurve
 
     function __construct($options)
     {
-        if ( $options["type"] === "short" )
-            $this->curve = new ShortCurve($options);
-        elseif ( $options["type"] === "edwards" )
-            $this->curve = new EdwardsCurve($options);
-        else
-            $this->curve = new MontCurve($options);
+        if ( $options["type"] !== "short" )
+            throw new \Exception("Unknown curve type " . $options["type"]);
+        $this->curve = new ShortCurve($options);
 
         $this->g = $this->curve->g;
         $this->n = $this->curve->n;
