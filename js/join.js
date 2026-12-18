@@ -961,7 +961,7 @@
       setStatus(invalidNameText(), true);
       return;
     }
-    if (!state.liveOnly && (!state.powVerify || state.powVerifyName !== name)) {
+    if (!state.powVerify || state.powVerifyName !== name) {
       if (state.powVerify) dropVerifiedName();
       rejectUnverified();
       return;
