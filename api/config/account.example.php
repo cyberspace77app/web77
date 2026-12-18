@@ -1,6 +1,8 @@
 <?php
 /**
  * Copy to account.php. That file is gitignored.
+ * Modes: api/config 0750, keys 0600; api/logs 0750, log files 0640.
+ * PHP must own these. If PHP shares the group: keys 0640, logs 0770/0660.
  * active_key is the base64 value from api/config/encrypt-active-key.html.
  *
  * PoWVerify is the /join proof of work. The browser runs a short environment

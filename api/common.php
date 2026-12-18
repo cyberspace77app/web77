@@ -24,7 +24,7 @@ if (PHP_SAPI !== "cli") {
 }
 
 const CS77_PoWVerify_TTL = 600;
-const CS77_RESERVE_SECONDS = 180;
+const CS77_RESERVE_SECONDS = 600;
 const CS77_PoWVerify_KEYS = [
     "agent",
     "automation",
@@ -803,12 +803,6 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
     ) {
         return $fail;
     }
-    if ($expiresAt < time()) {
-        return ["error" => "expired", "signature" => "", "expires" => 0];
-    }
-    if ($expiresAt > time() + 3600) {
-        return $fail;
-    }
     $signed = [
         "algorithm" => "PoWVerify/1",
         "cost" => $paramCost,
@@ -824,6 +818,12 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
     ksort($signed, SORT_STRING);
     $expected = hash_hmac("sha256", cs77_api_powVerify_json($signed), cs77_api_powVerify_mac("powVerify-challenge"));
     if (!hash_equals($expected, $signature)) {
+        return $fail;
+    }
+    if ($expiresAt < time()) {
+        return ["error" => "expired", "signature" => "", "expires" => 0];
+    }
+    if ($expiresAt > time() + 3600) {
         return $fail;
     }
     $canon = cs77_api_powVerify_canon($browser);

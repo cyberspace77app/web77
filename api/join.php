@@ -4,7 +4,8 @@
  * The browser sends public keys. The master password never arrives here.
  * The account log stores the UTC time and the username.
  * A reservation holds the daily slot and the solved proof while the chain
- * broadcast runs. The broadcast itself does not hold the log lock.
+ * broadcast runs. The reservation lasts as long as the proof. The broadcast
+ * itself does not hold the log lock.
  */
 
 declare(strict_types=1);

@@ -119,9 +119,9 @@ class Handler(SimpleHTTPRequestHandler):
                 target.relative_to(ROOT)
             except ValueError:
                 return "deny", None
+            if blocked_target(target):
+                return "deny", None
             if target.is_file():
-                if blocked_target(target):
-                    return "deny", None
                 return "file", "/" + rel + suffix
         return "app", (stripped or "/", qs, suffix)
 
