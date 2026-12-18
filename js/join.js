@@ -1156,6 +1156,8 @@
 
   function passwordFile(name, password, keys) {
     return (
+      "Welcome to CyberSpace77!\n" +
+      "\n" +
       "Please be very careful with your password and private keys.\n" +
       "If you lose your password, you will not be able to access your account.\n" +
       "Nobody can help you recover the password.\n" +
@@ -1264,7 +1266,7 @@
       return;
     }
     if (button) button.disabled = true;
-    var filename = "cyberspace-backup-" + name + ".txt";
+    var filename = "cyberspace77-backup-" + name + ".txt";
     var picked = null;
     if (typeof window.showSaveFilePicker === "function") {
       try {
