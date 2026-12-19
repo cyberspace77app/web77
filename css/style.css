@@ -10007,9 +10007,19 @@ html[data-theme="light"] .footer {
   gap: 0.85rem;
 }
 
-.about .social-links {
+.about .social-links,
+.imprint .social-links {
   justify-content: flex-start;
   margin: 0 0 0.55rem;
+}
+
+.hive-mark {
+  display: block;
+  width: 1.35rem;
+  height: 1.155rem;
+  background-color: currentColor;
+  -webkit-mask: url("../assets/hive.svg") center / contain no-repeat;
+  mask: url("../assets/hive.svg") center / contain no-repeat;
 }
 
 /* A text-shadow transition between two currentColor colors snaps.
@@ -10076,7 +10086,7 @@ html[data-theme="light"] .footer {
 }
 
 /* Light shadow ink is half, same as the other light glows. */
-html[data-theme="light"] :is(.footer, .about) .btn-social:hover {
+html[data-theme="light"] :is(.footer, .about, .imprint) .btn-social:hover {
   --social-shadow-a: 0.225;
 }
 
@@ -10110,29 +10120,29 @@ html[data-theme="light"] :is(.footer, .about) .btn-social:hover {
 /* Light footer and About links rest in body text. Hover restores the accent:
    the red button takes --red, the others take --yellow. These rules beat a:hover.
    Light Yellow's --red is the pale chip, so that button takes --yellow too. */
-html[data-theme="light"] :is(.footer, .about) .btn-social {
+html[data-theme="light"] :is(.footer, .about, .imprint) .btn-social {
   color: var(--gray);
 }
 
-html[data-theme="light"] :is(.footer, .about) .btn-social-gray:hover {
+html[data-theme="light"] :is(.footer, .about, .imprint) .btn-social-gray:hover {
   color: var(--yellow);
 }
 
-html[data-theme="light"] :is(.footer, .about) .btn-social-red:hover {
+html[data-theme="light"] :is(.footer, .about, .imprint) .btn-social-red:hover {
   color: var(--red);
 }
 
-html[data-theme="light"][data-color="yellow"] :is(.footer, .about) .btn-social-red:hover {
+html[data-theme="light"][data-color="yellow"] :is(.footer, .about, .imprint) .btn-social-red:hover {
   color: var(--yellow);
 }
 
 /* Other dark themes. Footer and About social links rest on body gray,
    then the accent on hover. Dark Cyberspace sets no data-theme, so these rules leave it alone. */
-html[data-theme="dark"]:not([data-color="cyberspace"]) :is(.footer, .about) .btn-social {
+html[data-theme="dark"]:not([data-color="cyberspace"]) :is(.footer, .about, .imprint) .btn-social {
   color: var(--gray);
 }
 
-html[data-theme="dark"]:not([data-color="cyberspace"]) :is(.footer, .about) .btn-social:hover {
+html[data-theme="dark"]:not([data-color="cyberspace"]) :is(.footer, .about, .imprint) .btn-social:hover {
   color: var(--yellow);
 }
 

@@ -46056,6 +46056,13 @@ let CS77_FILTER_LOW_REP = 20;
     await fillSettingsProfile();
   }
 
+  function hivePoweredByHtml() {
+    return `<h3>powered by</h3>
+        <div class="social-links about-social">
+          <a class="btn-social btn-social-gray" href="https://hive.io/" aria-label="hive.io"><span class="hive-mark" aria-hidden="true"></span></a>
+        </div>`;
+  }
+
   function renderAbout() {
     setPageMeta("About — CyberSpace77");
     view.innerHTML = `
@@ -46080,6 +46087,7 @@ let CS77_FILTER_LOW_REP = 20;
          <div class="social-links about-social">
            <a class="btn-social btn-social-gray" href="https://github.com/cyberspace77app/web77">github</a>
         </div>
+        ${hivePoweredByHtml()}
         <h3><a href="${HiveMd.escapeHtml(appHref("/imprint"))}">imprint</a></h3>
       </section>
     `;
@@ -46100,7 +46108,7 @@ let CS77_FILTER_LOW_REP = 20;
         <p>This software is provided "as is" without warranties or conditions of any kind, express or implied.</p>
         <p>This application acts as a client for the hive blockchain network, similar to an email client or web browser. It does not host, process or store any user content on its server.</p>
         <p>Users are solely responsible for any content they create, publish, or distribute using this software. The authors and contributors assume no responsibility for user-generated content or activities on the hive network.</p>
-        <p>Powered by the <a href="https://hive.io/">hive blockchain</a>.</p>
+        ${hivePoweredByHtml()}
       </section>
     `;
   }
