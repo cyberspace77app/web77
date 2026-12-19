@@ -13692,20 +13692,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
   }
 
-  function contentShareUrl(author, permlink, kind) {
-    if (kind === "comment") {
-      const id = commentAnchorId(author, permlink);
-      if (HASH_ROUTING) {
-        try {
-          return new URL("#" + id, location.href).href;
-        } catch {
-          return "#" + id;
-        }
-      }
-      if (currentPost && currentPost.author && currentPost.permlink) {
-        return contentPageUrl(currentPost.author, currentPost.permlink) + "#" + id;
-      }
-    }
+  function contentShareUrl(author, permlink) {
     return contentPageUrl(author, permlink);
   }
 
@@ -13738,9 +13725,8 @@ let CS77_FILTER_LOW_REP = 20;
   function copyContentLink(root) {
     const author = (root && root.getAttribute("data-author")) || "";
     const permlink = (root && root.getAttribute("data-permlink")) || "";
-    const kind = (root && root.getAttribute("data-content-kind")) || "";
     if (!author || !permlink) return;
-    const url = contentShareUrl(author, permlink, kind);
+    const url = contentShareUrl(author, permlink);
     copyToClipboard(url).catch((err) => {
       showError((err && err.message) || "Couldn't copy the link.");
     });
@@ -20927,6 +20913,22 @@ let CS77_FILTER_LOW_REP = 20;
   // Title, description, and image move together. An omitted description or
   // image falls back to the tags from index.html. Profile and subspace pages
   // pass allowEmptyDescription so a missing about stays blank.
+  function pageMetaUrl() {
+    const path = currentPath() || "/";
+    try {
+      return new URL(path, location.origin + "/").href;
+    } catch (err) {
+      return location.origin + "/";
+    }
+  }
+
+  function pageMetaType() {
+    const route = parseRoute();
+    if (route && route.name === "post") return "article";
+    if (route && route.name === "profile") return "profile";
+    return "website";
+  }
+
   function setPageMeta(title, description, image, options) {
     const defaults = pageMetaDefaults();
     const allowEmpty = Boolean(options && options.allowEmptyDescription);
@@ -20937,6 +20939,8 @@ let CS77_FILTER_LOW_REP = 20;
     const gen = ++pageMetaGen;
     document.title = nextTitle;
     setMetaContent('meta[name="description"]', nextDescription);
+    setMetaContent('meta[property="og:type"]', pageMetaType());
+    setMetaContent('meta[property="og:url"]', pageMetaUrl());
     setMetaContent('meta[property="og:title"]', nextTitle);
     setMetaContent('meta[property="og:description"]', nextDescription);
     if (nextImage) setMetaContent('meta[property="og:image"]', nextImage);

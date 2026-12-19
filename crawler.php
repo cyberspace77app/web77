@@ -1226,7 +1226,28 @@ function cs77_replace_meta(string $html, string $attr, string $key, string $cont
     return $next;
 }
 
-function cs77_apply(string $html, array $page, string $origin): string
+function cs77_page_url(string $origin): string
+{
+    $path = parse_url(cs77_request_uri(), PHP_URL_PATH);
+    if (!is_string($path) || $path === "") {
+        $path = "/";
+    }
+    return $origin . $path;
+}
+
+function cs77_og_type(array $route): string
+{
+    $name = (string)($route["name"] ?? "");
+    if ($name === "post") {
+        return "article";
+    }
+    if ($name === "profile") {
+        return "profile";
+    }
+    return "website";
+}
+
+function cs77_apply(string $html, array $page, string $origin, array $route): string
 {
     $defaultDescription = cs77_attr($html, "name", "description");
     if ($defaultDescription === "") {
@@ -1246,6 +1267,8 @@ function cs77_apply(string $html, array $page, string $origin): string
         return "";
     }
     $html = cs77_replace_meta($html, "name", "description", $description);
+    $html = cs77_replace_meta($html, "property", "og:type", cs77_og_type($route));
+    $html = cs77_replace_meta($html, "property", "og:url", cs77_page_url($origin));
     $html = cs77_replace_meta($html, "property", "og:title", $title);
     $html = cs77_replace_meta($html, "property", "og:description", $description);
     $html = cs77_replace_meta($html, "property", "og:image", $image);
@@ -1263,8 +1286,9 @@ if (!is_string($html) || $html === "") {
     exit;
 }
 
-$page = cs77_page(cs77_route(cs77_request_path()));
-$rendered = cs77_apply($html, $page, cs77_origin());
+$route = cs77_route(cs77_request_path());
+$page = cs77_page($route);
+$rendered = cs77_apply($html, $page, cs77_origin(), $route);
 if (PHP_SAPI !== "cli") {
     header("Content-Type: text/html; charset=utf-8");
     header("Vary: User-Agent");

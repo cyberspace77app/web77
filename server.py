@@ -18,10 +18,11 @@ PREFIX = ""  # e.g. "/dir" when the app is served from a subdirectory
 CRAWLER_UA = re.compile(
     r"facebookexternalhit|Twitterbot|TelegramBot|WhatsApp|Discordbot|"
     r"Slackbot|Slack-ImgProxy|LinkedInBot|Pinterest|redditbot|Embedly|Iframely|"
-    r"vkShare|MicrosoftPreview|BingPreview|Viber|Tumblr|"
+    r"vkShare|MicrosoftPreview|BingPreview|SkypeUriPreview|Viber|Tumblr|"
     r"Snapchat|Mastodon|Akkoma|Pleroma|Misskey|Bluesky|bitlybot|"
-    r"kakaotalk-scrap|FlipboardProxy|GoogleMessages|"
-    r"Quora Link Preview|Yahoo Link Preview|outbrain|rogerbot",
+    r"kakaotalk-scrap|FlipboardProxy|GoogleMessages|Google Web Preview|"
+    r"Quora Link Preview|Yahoo Link Preview|outbrain|rogerbot|"
+    r"Synapse|ZoomBot|Mattermost-Bot",
     re.IGNORECASE,
 )
 

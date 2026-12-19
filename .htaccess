@@ -24,7 +24,7 @@
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  RewriteCond %{HTTP_USER_AGENT} "(facebookexternalhit|Twitterbot|TelegramBot|WhatsApp|Discordbot|Slackbot|Slack-ImgProxy|LinkedInBot|Pinterest|redditbot|Embedly|Iframely|vkShare|MicrosoftPreview|BingPreview|Viber|Tumblr|Snapchat|Mastodon|Akkoma|Pleroma|Misskey|Bluesky|bitlybot|kakaotalk-scrap|FlipboardProxy|GoogleMessages|Quora Link Preview|Yahoo Link Preview|outbrain|rogerbot)" [NC]
+  RewriteCond %{HTTP_USER_AGENT} "(facebookexternalhit|Twitterbot|TelegramBot|WhatsApp|Discordbot|Slackbot|Slack-ImgProxy|LinkedInBot|Pinterest|redditbot|Embedly|Iframely|vkShare|MicrosoftPreview|BingPreview|SkypeUriPreview|Viber|Tumblr|Snapchat|Mastodon|Akkoma|Pleroma|Misskey|Bluesky|bitlybot|kakaotalk-scrap|FlipboardProxy|GoogleMessages|Google Web Preview|Quora Link Preview|Yahoo Link Preview|outbrain|rogerbot|Synapse|ZoomBot|Mattermost-Bot)" [NC]
   RewriteRule ^ /crawler.php [QSA,L]
 
   # Embedded posts /embed/@author/permlink
