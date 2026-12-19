@@ -1247,6 +1247,201 @@ function cs77_og_type(array $route): string
     return "website";
 }
 
+function cs77_feed_from_query(): string
+{
+    $query = parse_url(cs77_request_uri(), PHP_URL_QUERY);
+    if (!is_string($query) || $query === "") {
+        return "";
+    }
+    parse_str($query, $params);
+    $raw = strtolower(trim((string)($params["from"] ?? "")));
+    $raw = preg_replace("/^@/", "", $raw);
+    $raw = is_string($raw) ? $raw : "";
+    $slash = strpos($raw, "/");
+    if ($slash === false || $slash < 1) {
+        return "";
+    }
+    $author = substr($raw, 0, $slash);
+    $permlink = trim(substr($raw, $slash + 1));
+    if (!preg_match("/^[a-z0-9.\\-]{3,16}$/", $author) || $permlink === "") {
+        return "";
+    }
+    return $author . "/" . $permlink;
+}
+
+function cs77_community_number(string $name): string
+{
+    if (!preg_match("/^hive-(\\d+)$/", strtolower($name), $match)) {
+        return "";
+    }
+    return $match[1];
+}
+
+function cs77_canonical_path(array $route): string
+{
+    $name = (string)($route["name"] ?? "");
+    if ($name === "" || $name === "notfound") {
+        return "";
+    }
+    if ($name === "feed") {
+        $tag = (string)($route["tag"] ?? "");
+        $sort = (string)($route["sort"] ?? "latest");
+        if ($tag !== "") {
+            if ($sort === "trending") {
+                return "/trending/" . $tag;
+            }
+            if ($sort === "hot") {
+                return "/hot/" . $tag;
+            }
+            return "/space/" . $tag;
+        }
+        if ($sort === "trending") {
+            return "/trending";
+        }
+        if ($sort === "hot") {
+            return "/hot";
+        }
+        if ($sort === "feed") {
+            return "/feed";
+        }
+        return "/";
+    }
+    if ($name === "welcome") {
+        return "/";
+    }
+    if ($name === "profile") {
+        $author = (string)($route["author"] ?? "");
+        $page = (string)($route["page"] ?? "posts");
+        if ($author === "") {
+            return "";
+        }
+        if ($page === "" || $page === "posts") {
+            return "/@" . $author;
+        }
+        return "/@" . $author . "/" . $page;
+    }
+    if ($name === "community") {
+        $num = cs77_community_number((string)($route["community"] ?? ""));
+        $page = (string)($route["page"] ?? "latest");
+        if ($num === "") {
+            return "";
+        }
+        if ($page === "" || $page === "latest") {
+            return "/subspace/" . $num;
+        }
+        return "/subspace/" . $num . "/" . $page;
+    }
+    if ($name === "post") {
+        $author = (string)($route["author"] ?? "");
+        $permlink = (string)($route["permlink"] ?? "");
+        if ($author === "" || $permlink === "") {
+            return "";
+        }
+        return "/@" . $author . "/" . $permlink;
+    }
+    if ($name === "tags") {
+        return "/spaces";
+    }
+    if ($name === "communities") {
+        $page = (string)($route["page"] ?? "search");
+        if ($page === "browse" || $page === "newest" || $page === "create") {
+            return "/subspaces/" . $page;
+        }
+        return "/subspaces";
+    }
+    if ($name === "settings") {
+        $page = (string)($route["page"] ?? "general");
+        return $page === "" || $page === "general" ? "/settings" : "/settings/" . $page;
+    }
+    if ($name === "search") {
+        $page = (string)($route["page"] ?? "users");
+        return $page === "" || $page === "users" ? "/search" : "/search/" . $page;
+    }
+    if ($name === "proposal") {
+        return "/proposals/" . (string)($route["id"] ?? "");
+    }
+    if ($name === "witness") {
+        return "/witness/@" . (string)($route["author"] ?? "");
+    }
+    if ($name === "dao" || $name === "witnesses") {
+        return "/witnesses";
+    }
+    if ($name === "proposals") {
+        return "/proposals";
+    }
+    if ($name === "about") {
+        return "/about";
+    }
+    if ($name === "imprint") {
+        return "/imprint";
+    }
+    if ($name === "join") {
+        return "/join";
+    }
+    if ($name === "publish") {
+        return "/publish";
+    }
+    $path = parse_url(cs77_request_uri(), PHP_URL_PATH);
+    return is_string($path) && $path !== "" ? $path : "/";
+}
+
+function cs77_noindex(array $route, array $page): bool
+{
+    $name = (string)($route["name"] ?? "");
+    if ($name === "" || $name === "notfound" || $name === "settings" || $name === "search" || $name === "publish") {
+        return true;
+    }
+    if ($name === "communities" && (string)($route["page"] ?? "") === "create") {
+        return true;
+    }
+    $title = (string)($page["title"] ?? "");
+    if (strpos($title, "Not found") === 0) {
+        return true;
+    }
+    $description = (string)($page["description"] ?? "");
+    return $description === "This proposal could not be found." || $description === "This account is not a witness.";
+}
+
+function cs77_canonical_url(array $route): string
+{
+    $path = cs77_canonical_path($route);
+    if ($path === "") {
+        return "";
+    }
+    $url = "https://cyberspace77.com" . $path;
+    $from = cs77_feed_from_query();
+    $name = (string)($route["name"] ?? "");
+    if ($from !== "" && ($name === "feed" || $name === "profile" || $name === "community" || $name === "welcome")) {
+        $url .= "?from=" . rawurlencode($from);
+    }
+    return $url;
+}
+
+function cs77_set_canonical(string $html, string $href): string
+{
+    $pattern = "/<link\\s+rel=\"canonical\"[^>]*>\\s*/i";
+    if ($href === "") {
+        $next = preg_replace($pattern, "", $html);
+        return is_string($next) ? $next : $html;
+    }
+    $tag = "<link rel=\"canonical\" href=\"" . cs77_escape($href) . "\">";
+    if (preg_match($pattern, $html)) {
+        $next = preg_replace($pattern, $tag, $html, 1);
+        return is_string($next) ? $next : $html;
+    }
+    return str_replace("</head>", "  " . $tag . "\n</head>", $html);
+}
+
+function cs77_set_robots(string $html, string $value): string
+{
+    $pattern = "/<meta\\s+name=\"robots\"\\s+content=\"[^\"]*\"\\s*\\/?>\\s*/i";
+    if ($value === "") {
+        $next = preg_replace($pattern, "", $html);
+        return is_string($next) ? $next : $html;
+    }
+    return cs77_replace_meta($html, "name", "robots", $value);
+}
+
 function cs77_apply(string $html, array $page, string $origin, array $route): string
 {
     $defaultDescription = cs77_attr($html, "name", "description");
@@ -1272,6 +1467,9 @@ function cs77_apply(string $html, array $page, string $origin, array $route): st
     $html = cs77_replace_meta($html, "property", "og:title", $title);
     $html = cs77_replace_meta($html, "property", "og:description", $description);
     $html = cs77_replace_meta($html, "property", "og:image", $image);
+    $noindex = cs77_noindex($route, $page);
+    $html = cs77_set_canonical($html, $noindex ? "" : cs77_canonical_url($route));
+    $html = cs77_set_robots($html, $noindex ? "noindex" : "");
     return $html;
 }
 

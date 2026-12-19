@@ -4775,7 +4775,9 @@
 
   function paintProposalMissing(gen, id) {
     state.detailProposal = null;
-    state.host.setPageMeta("Proposal #" + id + " — CyberSpace77", "This proposal could not be found.");
+    state.host.setPageMeta("Proposal #" + id + " — CyberSpace77", "This proposal could not be found.", "", {
+      noindex: true,
+    });
     writeView(
       gen,
       proposalDetailShell(
@@ -5397,7 +5399,9 @@
       var witness = pack[0];
       var owner = witnessName(witness);
       if (!witness || owner !== name) {
-        state.host.setPageMeta("@" + name + " — Witness — CyberSpace77", "This account is not a witness.");
+        state.host.setPageMeta("@" + name + " — Witness — CyberSpace77", "This account is not a witness.", "", {
+          noindex: true,
+        });
         paintNotWitness(gen, name);
         return;
       }

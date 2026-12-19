@@ -829,8 +829,25 @@ let CS77_FILTER_LOW_REP = 20;
   // Profile comments and replies stay on the long preview and are not tracked.
   const expandedCardExcerpts = new Set();
 
+  function readSessionUser() {
+    try {
+      return sessionStorage.getItem(SESSION_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function writeSessionUser(name) {
+    try {
+      if (name) sessionStorage.setItem(SESSION_KEY, name);
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      /* private mode / blocked storage */
+    }
+  }
+
   function observer() {
-    return sessionStorage.getItem(SESSION_KEY) || "";
+    return readSessionUser();
   }
 
   function normalizeLoginUser(name) {
@@ -958,17 +975,10 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function restoreRememberedSession() {
-    let sessionUser = normalizeLoginUser(sessionStorage.getItem(SESSION_KEY));
+    let sessionUser = normalizeLoginUser(readSessionUser());
     if (!validLoginUser(sessionUser) || !isLoggedIn(sessionUser)) sessionUser = "";
     if (!sessionUser) sessionUser = lastLoggedInUser();
-    if (sessionUser) sessionStorage.setItem(SESSION_KEY, sessionUser);
-    else {
-      try {
-        sessionStorage.removeItem(SESSION_KEY);
-      } catch {
-        /* ignore */
-      }
-    }
+    writeSessionUser(sessionUser);
   }
 
   let activeBagUser = "";
@@ -5029,7 +5039,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (!root || !root.author || !root.permlink) return;
     if (isBlacklistedPost(root)) {
       currentPost = null;
-      setPageMeta("Not found — CyberSpace77");
+      setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
       paintPostMessage(notFoundHtml("This post was blacklisted."));
       return;
     }
@@ -5282,6 +5292,67 @@ let CS77_FILTER_LOW_REP = 20;
     if (!p.startsWith("/")) p = "/" + p;
     p = p.split("#")[0].split("?")[0] || "/";
     return HASH_ROUTING ? "#" + p : p;
+  }
+
+  function hrefSearch(href) {
+    const raw = String(href || "");
+    if (!raw) return "";
+    try {
+      if (raw.startsWith("/") && !raw.startsWith("//")) {
+        const q = raw.indexOf("?");
+        if (q < 0) return "";
+        const hash = raw.indexOf("#");
+        return hash >= 0 ? raw.slice(q, hash) : raw.slice(q);
+      }
+      return new URL(raw, location.href).search || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function readFeedFromQuery() {
+    let raw = "";
+    try {
+      raw = new URLSearchParams(location.search).get("from") || "";
+    } catch {
+      raw = "";
+    }
+    raw = String(raw || "")
+      .replace(/^@/, "")
+      .trim();
+    const slash = raw.indexOf("/");
+    if (slash < 1) return null;
+    const author = raw.slice(0, slash).toLowerCase();
+    const permlink = raw.slice(slash + 1).trim();
+    if (!/^[a-z0-9.\-]{3,16}$/.test(author) || !permlink) return null;
+    return { author: author, permlink: permlink };
+  }
+
+  function feedFromSearch() {
+    const from = readFeedFromQuery();
+    if (!from) return "";
+    return "?from=" + encodeURIComponent(from.author + "/" + from.permlink);
+  }
+
+  function feedFromKey() {
+    const from = readFeedFromQuery();
+    return from ? ":from:" + from.author + "/" + from.permlink : "";
+  }
+
+  function withFeedFrom(path) {
+    return appHref(path) + feedFromSearch();
+  }
+
+  function viewKeyBase(key) {
+    const raw = String(key || "");
+    const at = raw.indexOf(":from:");
+    return at >= 0 ? raw.slice(0, at) : raw;
+  }
+
+  function feedFromViewKey(key) {
+    const raw = String(key || "");
+    const at = raw.indexOf(":from:");
+    return at >= 0 ? raw.slice(at + 6) : "";
   }
 
   function currentPath() {
@@ -5936,6 +6007,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   function parseRoute(pathname) {
     let path = pathname == null ? currentPath() : pathname;
+    path = String(path || "/").split("#")[0].split("?")[0] || "/";
     try {
       path = decodeURIComponent(path);
     } catch {
@@ -6092,11 +6164,11 @@ let CS77_FILTER_LOW_REP = 20;
   function routeKey(r) {
     if (!r) return "";
     if (r.name === "feed") {
-      return r.tag ? "feed:" + r.sort + ":" + r.tag : "feed:" + r.sort;
+      return (r.tag ? "feed:" + r.sort + ":" + r.tag : "feed:" + r.sort) + feedFromKey();
     }
     if (r.name === "post") return "post:" + r.author + "/" + r.permlink;
-    if (r.name === "profile") return "profile:" + r.author + ":" + (r.page || "posts");
-    if (r.name === "community") return "community:" + r.community + ":" + r.page;
+    if (r.name === "profile") return "profile:" + r.author + ":" + (r.page || "posts") + feedFromKey();
+    if (r.name === "community") return "community:" + r.community + ":" + r.page + feedFromKey();
     if (r.name === "settings") return "settings:" + (r.page || "general");
     if (r.name === "search") return "search:" + (r.page || "users");
     if (r.name === "witness") return "witness:" + (r.author || "");
@@ -6110,47 +6182,43 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function pathFromViewKey(key) {
-    if (!key || key === "notfound") return "/";
-    if (key === "welcome") return "/welcome";
-    if (key === "about") return "/about";
-    if (key === "imprint") return "/imprint";
-    if (key === "join") return "/join";
-    if (key === "dao") return "/dao";
-    if (key === "witnesses") return "/witnesses";
-    if (key === "proposals") return "/proposals";
-    if (key.indexOf("proposal:") === 0) return "/proposals/" + key.slice(9);
-    if (key.indexOf("witness:") === 0) return "/witness/@" + key.slice(8);
-    if (key === "settings" || key.indexOf("settings:") === 0) {
-      return pathForSettings(key.indexOf("settings:") === 0 ? key.slice(9) : "general");
-    }
-    if (key === "search" || key.indexOf("search:") === 0) {
-      return pathForSearch(key.indexOf("search:") === 0 ? key.slice(7) : "users");
-    }
-    if (key === "tags") return "/spaces";
-    if (key === "communities" || key.indexOf("communities:") === 0) {
-      const page = key.indexOf("communities:") === 0 ? key.slice(12) : "search";
-      return pathForSubspaces(page);
-    }
-    if (key.indexOf("feed:") === 0) {
-      const rest = key.slice(5);
+    const from = feedFromViewKey(key);
+    const base = viewKeyBase(key);
+    let path = "/";
+    if (!base || base === "notfound") path = "/";
+    else if (base === "welcome") path = "/welcome";
+    else if (base === "about") path = "/about";
+    else if (base === "imprint") path = "/imprint";
+    else if (base === "join") path = "/join";
+    else if (base === "dao") path = "/dao";
+    else if (base === "witnesses") path = "/witnesses";
+    else if (base === "proposals") path = "/proposals";
+    else if (base.indexOf("proposal:") === 0) path = "/proposals/" + base.slice(9);
+    else if (base.indexOf("witness:") === 0) path = "/witness/@" + base.slice(8);
+    else if (base === "settings" || base.indexOf("settings:") === 0) {
+      path = pathForSettings(base.indexOf("settings:") === 0 ? base.slice(9) : "general");
+    } else if (base === "search" || base.indexOf("search:") === 0) {
+      path = pathForSearch(base.indexOf("search:") === 0 ? base.slice(7) : "users");
+    } else if (base === "tags") path = "/spaces";
+    else if (base === "communities" || base.indexOf("communities:") === 0) {
+      const page = base.indexOf("communities:") === 0 ? base.slice(12) : "search";
+      path = pathForSubspaces(page);
+    } else if (base.indexOf("feed:") === 0) {
+      const rest = base.slice(5);
       const colon = rest.indexOf(":");
-      if (colon >= 0) return pathForFeedSort(rest.slice(0, colon), rest.slice(colon + 1));
-      return pathForFeedSort(rest);
-    }
-    if (key.indexOf("post:") === 0) return "/@" + key.slice(5);
-    if (key.indexOf("profile:") === 0) {
-      const rest = key.slice(8);
+      path = colon >= 0 ? pathForFeedSort(rest.slice(0, colon), rest.slice(colon + 1)) : pathForFeedSort(rest);
+    } else if (base.indexOf("post:") === 0) path = "/@" + base.slice(5);
+    else if (base.indexOf("profile:") === 0) {
+      const rest = base.slice(8);
       const colon = rest.lastIndexOf(":");
-      if (colon >= 0) return pathForProfile(rest.slice(0, colon), rest.slice(colon + 1));
-      return pathForProfile(rest);
-    }
-    if (key.indexOf("community:") === 0) {
-      const rest = key.slice(11);
+      path = colon >= 0 ? pathForProfile(rest.slice(0, colon), rest.slice(colon + 1)) : pathForProfile(rest);
+    } else if (base.indexOf("community:") === 0) {
+      const rest = base.slice(11);
       const colon = rest.lastIndexOf(":");
-      if (colon >= 0) return pathForCommunity(rest.slice(0, colon), rest.slice(colon + 1));
-      return pathForCommunity(rest);
+      path = colon >= 0 ? pathForCommunity(rest.slice(0, colon), rest.slice(colon + 1)) : pathForCommunity(rest);
     }
-    return "/";
+    if (!from) return path;
+    return path + "?from=" + encodeURIComponent(from);
   }
 
   function isHomePath(pathname) {
@@ -6339,7 +6407,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   function rememberNonPublishPath() {
     const here = currentPath();
-    if (parseRoute(here).name !== "publish") lastNonPublishPath = here || "/";
+    if (parseRoute(here).name !== "publish") lastNonPublishPath = (here || "/") + feedFromSearch();
   }
 
   function hashFragment(href) {
@@ -6768,7 +6836,7 @@ let CS77_FILTER_LOW_REP = 20;
       location.hash = next.slice(1);
       return;
     }
-    const url = appHref(path) + hashFragment(href);
+    const url = appHref(path) + hrefSearch(href) + hashFragment(href);
     const nav = replace ? historyNavId() || nextHistoryNav() : nextHistoryNav();
     const baseDepth = historyDepth() || 1;
     const depth = replace ? baseDepth : baseDepth + 1;
@@ -8409,14 +8477,7 @@ let CS77_FILTER_LOW_REP = 20;
     const row = name ? loggedInRow(name) : null;
     forgetActiveBagCache();
     noteLastLoggedIn(name);
-    if (validLoginUser(name)) sessionStorage.setItem(SESSION_KEY, name);
-    else {
-      try {
-        sessionStorage.removeItem(SESSION_KEY);
-      } catch {
-        /* ignore */
-      }
-    }
+    writeSessionUser(validLoginUser(name) ? name : "");
     if (window.cs77Auth && typeof cs77Auth.activate === "function") {
       try {
         await cs77Auth.activate(name, { keychain: Boolean(row && row.via === "keychain") });
@@ -9398,7 +9459,7 @@ let CS77_FILTER_LOW_REP = 20;
   function finishLogin(username, method) {
     const resumePublish = pendingPublish;
     const resumeCross = pendingCrossPost;
-    sessionStorage.setItem(SESSION_KEY, username);
+    writeSessionUser(username);
     rememberLoggedIn(username, method === "keychain" ? "keychain" : "posting");
     forgetActiveBagCache();
     ensureActiveBag();
@@ -9445,7 +9506,7 @@ let CS77_FILTER_LOW_REP = 20;
     password = "";
     await loginJob;
     if (observer() && observer() !== name) prepareAccountLeave();
-    sessionStorage.setItem(SESSION_KEY, name);
+    writeSessionUser(name);
     rememberLoggedIn(name, "posting");
     forgetActiveBagCache();
     ensureActiveBag();
@@ -12376,7 +12437,7 @@ let CS77_FILTER_LOW_REP = 20;
   function replaceOffPublish() {
     let back = lastNonPublishPath || "/";
     if (parseRoute(back).name === "publish") back = "/";
-    navigate(appHref(back.startsWith("/") ? back : "/" + back), true);
+    navigate(back.startsWith("/") ? back : "/" + back, true);
   }
 
   function closePublish(opts) {
@@ -13772,7 +13833,37 @@ let CS77_FILTER_LOW_REP = 20;
 
   function feedSpecKey(spec) {
     const s = spec || {};
-    return [s.kind || "", s.sort || "", s.tag || "", s.scope || ""].join("\n");
+    return [s.kind || "", s.sort || "", s.tag || "", s.scope || "", feedFromKey()].join("\n");
+  }
+
+  function seedFeedFromQuery() {
+    if (feedState.items.length) return;
+    const from = readFeedFromQuery();
+    if (!from) return;
+    feedState.cursor = from;
+    feedState.seen.add(from.author + "/" + from.permlink);
+  }
+
+  function feedOlderHref() {
+    if (feedState.done || !feedState.cursor || !feedState.items.length) return "";
+    const path = currentPath() || "/";
+    return appHref(path) + "?from=" + encodeURIComponent(feedState.cursor.author + "/" + feedState.cursor.permlink);
+  }
+
+  function feedOlderHtml() {
+    return `<a class="feed-older" id="feedOlder" href="${appHref(currentPath() || "/")}" hidden>Older posts</a>`;
+  }
+
+  function paintFeedOlderLink() {
+    const link = document.getElementById("feedOlder");
+    if (!link) return;
+    const href = feedOlderHref();
+    if (!href) {
+      link.hidden = true;
+      return;
+    }
+    link.hidden = false;
+    link.setAttribute("href", href);
   }
 
   function currentFeedKey() {
@@ -15457,10 +15548,12 @@ let CS77_FILTER_LOW_REP = 20;
     if (failed || stalled) {
       feedState.holdAuto = true;
       if (moreBtn) moreBtn.hidden = false;
+      paintFeedOlderLink();
       return false;
     }
     feedState.holdAuto = false;
     if (moreBtn) moreBtn.hidden = true;
+    paintFeedOlderLink();
     return !feedState.done;
   }
 
@@ -15476,6 +15569,7 @@ let CS77_FILTER_LOW_REP = 20;
     const t = normalizeRouteTag(tag) || "";
     const spec = feedSpecForRoute(sort, t);
     if (reset || currentFeedKey() !== feedSpecKey(spec)) resetFeed(spec);
+    seedFeedFromQuery();
     const loadingLabel =
       spec.kind === "following"
         ? "Loading your feed"
@@ -15488,6 +15582,7 @@ let CS77_FILTER_LOW_REP = 20;
       ${feedLoadingRowHtml(loadingLabel)}
       <div class="feed-actions">
         <button type="button" class="btn-primary" id="moreBtn" hidden>Load more</button>
+        ${feedOlderHtml()}
       </div>
     `;
     const list = $("#feedList");
@@ -20929,6 +21024,90 @@ let CS77_FILTER_LOW_REP = 20;
     return "website";
   }
 
+  function pageNoIndex(route, options) {
+    if (options && options.noindex) return true;
+    if (!route || route.name === "notfound") return true;
+    if (route.name === "settings" || route.name === "search" || route.name === "publish") return true;
+    if (route.name === "communities" && route.page === "create") return true;
+    const title = String(document.title || "");
+    return title.indexOf("Not found") === 0;
+  }
+
+  function canonicalPathForRoute(route) {
+    if (!route || route.name === "notfound") return "";
+    if (route.name === "feed") {
+      if (route.tag) return pathForFeedSort(route.sort === "feed" ? "latest" : route.sort, route.tag);
+      if (route.sort === "trending") return "/trending";
+      if (route.sort === "hot") return "/hot";
+      if (route.sort === "feed" && observer()) return "/feed";
+      return "/";
+    }
+    if (route.name === "welcome") return "/";
+    if (route.name === "profile") return pathForProfile(route.author, route.page);
+    if (route.name === "community") return pathForCommunity(route.community, route.page);
+    if (route.name === "post") return "/@" + route.author + "/" + route.permlink;
+    if (route.name === "tags") return "/spaces";
+    if (route.name === "communities") return pathForSubspaces(route.page);
+    if (route.name === "settings") return pathForSettings(route.page);
+    if (route.name === "search") return pathForSearch(route.page);
+    if (route.name === "proposal") return "/proposals/" + String(route.id);
+    if (route.name === "witness") return "/witness/@" + route.author;
+    if (route.name === "dao" || route.name === "witnesses") return "/witnesses";
+    if (route.name === "proposals") return "/proposals";
+    if (route.name === "about") return "/about";
+    if (route.name === "imprint") return "/imprint";
+    if (route.name === "join") return "/join";
+    if (route.name === "publish") return "/publish";
+    return currentPath() || "/";
+  }
+
+  function canonicalPageUrl() {
+    const route = parseRoute();
+    const path = canonicalPathForRoute(route);
+    if (!path) return "";
+    try {
+      const url = new URL(path, "https://cyberspace77.com/");
+      const from = readFeedFromQuery();
+      if (
+        from &&
+        (route.name === "feed" || route.name === "profile" || route.name === "community" || route.name === "welcome")
+      ) {
+        url.searchParams.set("from", from.author + "/" + from.permlink);
+      }
+      return url.href;
+    } catch {
+      return "";
+    }
+  }
+
+  function setCanonicalHref(href) {
+    let el = document.querySelector('link[rel="canonical"]');
+    if (!href) {
+      if (el) el.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement("link");
+      el.setAttribute("rel", "canonical");
+      document.head.appendChild(el);
+    }
+    el.setAttribute("href", href);
+  }
+
+  function setRobotsContent(value) {
+    let el = document.querySelector('meta[name="robots"]');
+    if (!value) {
+      if (el) el.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement("meta");
+      el.setAttribute("name", "robots");
+      document.head.appendChild(el);
+    }
+    el.setAttribute("content", value);
+  }
+
   function setPageMeta(title, description, image, options) {
     const defaults = pageMetaDefaults();
     const allowEmpty = Boolean(options && options.allowEmptyDescription);
@@ -20944,6 +21123,10 @@ let CS77_FILTER_LOW_REP = 20;
     setMetaContent('meta[property="og:title"]', nextTitle);
     setMetaContent('meta[property="og:description"]', nextDescription);
     if (nextImage) setMetaContent('meta[property="og:image"]', nextImage);
+    const route = parseRoute();
+    const noindex = pageNoIndex(route, options) || nextTitle.indexOf("Not found") === 0;
+    setCanonicalHref(noindex ? "" : canonicalPageUrl());
+    setRobotsContent(noindex ? "noindex" : "");
     return gen;
   }
 
@@ -21996,7 +22179,7 @@ let CS77_FILTER_LOW_REP = 20;
       postLayer.author = a;
       postLayer.permlink = p;
       currentPost = null;
-      setPageMeta("Not found — CyberSpace77");
+      setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
       paintPostMessage(notFoundHtml("This post was blacklisted."));
       revealPostLayer();
       scrollWindowInstant(0);
@@ -22158,7 +22341,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (!root) {
         if (!activeArticle()) {
           currentPost = null;
-          setPageMeta("Not found — CyberSpace77");
+          setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
           paintPostMessage(notFoundHtml("This post could not be found on Hive."));
         } else {
           fillCommentList(commentsErrorHtml("Couldn't load comments."));
@@ -22197,7 +22380,7 @@ let CS77_FILTER_LOW_REP = 20;
       const msg = err.message || String(err);
       if (!activeArticle()) {
         currentPost = null;
-        setPageMeta("Not found — CyberSpace77");
+        setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
         paintPostMessage(notFoundHtml(msg || "Could not load this post."));
       } else {
         fillCommentList(commentsErrorHtml(msg));
@@ -34729,6 +34912,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (!profileRouteStill(author, tab)) return;
     clearProfilePin();
     resetFeed(feedSpecForProfile(author, tab));
+    seedFeedFromQuery();
     const emptyTitle =
       tab === "comments" ? "No comments" : tab === "replies" ? "No replies" : "No posts";
     const emptyDetail =
@@ -34744,6 +34928,7 @@ let CS77_FILTER_LOW_REP = 20;
         ${feedLoadingRowHtml("Loading")}
         <div class="feed-actions">
           <button type="button" class="btn-primary" id="moreBtn" hidden>Load more</button>
+          ${feedOlderHtml()}
         </div>
       `;
     const section = profileSectionEl();
@@ -35580,7 +35765,7 @@ let CS77_FILTER_LOW_REP = 20;
     resetProfileState();
     clearError();
     document.body.classList.remove("is-profile");
-    setPageMeta("Not found — CyberSpace77");
+    setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
     view.innerHTML = notFoundHtml(msg || "Failed to load account.");
   }
 
@@ -35746,7 +35931,7 @@ let CS77_FILTER_LOW_REP = 20;
       resetProfileState();
       showError(err.message || String(err));
       document.body.classList.remove("is-account-sub");
-      setPageMeta("Not found — CyberSpace77");
+      setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
       view.innerHTML = notFoundHtml("Could not load this account.");
     }
   }
@@ -39661,6 +39846,7 @@ let CS77_FILTER_LOW_REP = 20;
   async function renderCommunityFeed(name, tab) {
     if (!communityRouteStill(name, tab)) return;
     resetFeed(feedSpecForCommunity(name, tab));
+    seedFeedFromQuery();
     const status = $("#communitySubpageStatus");
     if (status && communityRouteStill(name, tab)) status.remove();
     if (!communityRouteStill(name, tab)) return;
@@ -39669,6 +39855,7 @@ let CS77_FILTER_LOW_REP = 20;
         ${feedLoadingRowHtml("Loading posts")}
         <div class="feed-actions">
           <button type="button" class="btn-primary" id="moreBtn" hidden>Load more</button>
+          ${feedOlderHtml()}
         </div>
       `;
     const section = communitySubpageEl();
@@ -39805,7 +39992,7 @@ let CS77_FILTER_LOW_REP = 20;
       setNodeLabel();
       if (!info || !info.name) {
         resetCommunityState();
-        setPageMeta("Not found — CyberSpace77");
+        setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
         view.innerHTML = notFoundHtml("This community could not be found on Hive.");
         return;
       }
@@ -39831,7 +40018,7 @@ let CS77_FILTER_LOW_REP = 20;
       }
       resetCommunityState();
       showError(err.message || String(err));
-      setPageMeta("Not found — CyberSpace77");
+      setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
       view.innerHTML = notFoundHtml("Could not load this community.");
     }
   }
@@ -46164,6 +46351,10 @@ let CS77_FILTER_LOW_REP = 20;
       welcomeHold = false;
       return false;
     }
+    if (readFeedFromQuery()) {
+      welcomeHold = false;
+      return false;
+    }
     // Logged-out visitors always get the flyer on the index. The seen flag
     // only suppresses it after a signed-in visit.
     if (!observer()) {
@@ -46528,28 +46719,31 @@ let CS77_FILTER_LOW_REP = 20;
   // Posts, comments, replies, and the wallet keep their list and scroll when
   // another page is opened over them.
   function isProfileListKey(key) {
+    const base = viewKeyBase(key);
     return (
-      !!key &&
-      key.indexOf("profile:") === 0 &&
-      (key.endsWith(":posts") ||
-        key.endsWith(":reblogs") ||
-        key.endsWith(":comments") ||
-        key.endsWith(":replies") ||
-        key.endsWith(":wallet"))
+      !!base &&
+      base.indexOf("profile:") === 0 &&
+      (base.endsWith(":posts") ||
+        base.endsWith(":reblogs") ||
+        base.endsWith(":comments") ||
+        base.endsWith(":replies") ||
+        base.endsWith(":wallet"))
     );
   }
 
   function isWalletProfileKey(key) {
-    return !!key && key.indexOf("profile:") === 0 && key.endsWith(":wallet");
+    const base = viewKeyBase(key);
+    return !!base && base.indexOf("profile:") === 0 && base.endsWith(":wallet");
   }
 
   function isRestorableFeedKey(key) {
+    const base = viewKeyBase(key);
     return (
-      !!key &&
-      (key === "welcome" ||
-        key.indexOf("feed:") === 0 ||
-        key.indexOf("community:") === 0 ||
-        isProfileListKey(key))
+      !!base &&
+      (base === "welcome" ||
+        base.indexOf("feed:") === 0 ||
+        base.indexOf("community:") === 0 ||
+        isProfileListKey(base))
     );
   }
 
@@ -48691,7 +48885,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (daoScriptPromise) return daoScriptPromise;
     daoScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/dao.js?v=0.25.0";
+      script.src = "/js/dao.js?v=0.25.1";
       script.async = true;
       script.onload = () => {
         if (window.DaoPage && typeof window.DaoPage.render === "function") resolve(window.DaoPage);
@@ -48894,11 +49088,11 @@ let CS77_FILTER_LOW_REP = 20;
     const showWelcome = resolveWelcome(r);
     applyWelcome(showWelcome);
     if (isHomePath() && observer() && !showWelcome) {
-      navigate(appHref(pathForFeedSort(defaultFeedSort())), true);
+      navigate(withFeedFrom(pathForFeedSort(defaultFeedSort())), true);
       return;
     }
     if (r.name === "feed" && r.sort === "feed" && !observer()) {
-      navigate(appHref("/"), true);
+      navigate(withFeedFrom("/"), true);
       return;
     }
     const key = routeKey(r);
@@ -48907,7 +49101,7 @@ let CS77_FILTER_LOW_REP = 20;
       const target = communityRedirectTarget(here, r);
       if (target) {
         communityNavSwitch = fromCommunityNav;
-        navigate(appHref(target), true);
+        navigate(withFeedFrom(target), true);
         return;
       }
     }
@@ -48966,9 +49160,10 @@ let CS77_FILTER_LOW_REP = 20;
 
     if (r.name === "publish") {
       const remembered = String(lastNonPublishPath || "").replace(/\/+$/, "") || "/";
+      const rememberedPath = remembered.split("?")[0].replace(/\/+$/, "") || "/";
       const rememberedName = parseRoute(remembered).name;
       const keepRemembered =
-        remembered === "/" || rememberedName === "welcome" || rememberedName === "post";
+        rememberedPath === "/" || rememberedName === "welcome" || rememberedName === "post";
       if (currentViewKey && !keepRemembered) lastNonPublishPath = pathFromViewKey(currentViewKey);
       else if (!currentViewKey && (!lastNonPublishPath || parseRoute(lastNonPublishPath).name === "publish")) {
         lastNonPublishPath = "/";
@@ -49059,7 +49254,7 @@ let CS77_FILTER_LOW_REP = 20;
       const here = currentPath().replace(/\/+$/, "") || "/";
       if (here !== canonical) {
         profileNavSwitch = fromProfileNav;
-        navigate(appHref(canonical), true);
+        navigate(withFeedFrom(canonical), true);
         return;
       }
       currentViewKey = key;
@@ -49191,7 +49386,7 @@ let CS77_FILTER_LOW_REP = 20;
       showRouteFocus();
       return;
     }
-    setPageMeta("Not found — CyberSpace77");
+    setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
     liveFeedNav = 0;
     view.innerHTML = notFoundHtml();
     currentViewKey = "notfound";
