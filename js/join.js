@@ -250,14 +250,22 @@
     el.classList.toggle("is-error", Boolean(isError) && Boolean(msg));
   }
 
+  function doneLeadText() {
+    var name = String(state.created || "");
+    return name ? "Account " + name + " successfully created" : "Account successfully created";
+  }
+
   function paintDone() {
     var setup = $("joinSetup");
     var done = $("joinDone");
+    var lead = $("joinDoneLead");
     var created = Boolean(state.created);
+    var text = doneLeadText();
     if (setup) setup.hidden = created;
     if (done) done.hidden = !created;
+    if (lead) lead.textContent = text;
     if (!created || !state.host || typeof state.host.setPageMeta !== "function") return;
-    state.host.setPageMeta("You are in! — CyberSpace77", "Account successfully created");
+    state.host.setPageMeta("You are in! — CyberSpace77", text);
   }
 
   function paintLock() {
@@ -391,7 +399,7 @@
       "</div>" +
       '<section class="join-done welcome-flyer" id="joinDone" hidden>' +
       '<h2 class="welcome-title">You are in!</h2>' +
-      '<p class="welcome-lead">Account successfully created</p>' +
+      '<p class="welcome-lead" id="joinDoneLead">Account successfully created</p>' +
       '<button type="button" class="btn-primary welcome-join" id="joinLogin">Log in</button>' +
       '<p class="settings-status" id="joinDoneStatus" role="status"></p>' +
       "</section>" +
