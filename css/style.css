@@ -3507,19 +3507,10 @@ a.community:hover {
   margin: 2.5rem 0 0.5rem;
 }
 
-.feed-actions:not(:has(button:not([hidden]))):not(:has(.feed-older:not([hidden]))) {
-  display: none;
+.feed-actions:not(:has(button:not([hidden]))) {
+  height: 0;
   margin: 0;
-}
-
-.feed-older {
-  color: var(--gray);
-  text-decoration: none;
-}
-
-.feed-older:hover,
-.feed-older:focus-visible {
-  color: var(--yellow);
+  overflow: hidden;
 }
 
 .btn-primary {

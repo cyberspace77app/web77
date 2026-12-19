@@ -13851,7 +13851,7 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function feedOlderHtml() {
-    return `<a class="feed-older" id="feedOlder" href="${appHref(currentPath() || "/")}" hidden>Older posts</a>`;
+    return `<a class="feed-older sr-only" id="feedOlder" href="${appHref(currentPath() || "/")}" hidden tabindex="-1">Older posts</a>`;
   }
 
   function paintFeedOlderLink() {
