@@ -15098,15 +15098,10 @@ a.proposal-id:focus-visible {
 
 .recap-hero-label,
 .recap-empty,
-.recap-note,
 .recap-status {
   margin: 0.35rem 0 0;
   color: var(--gray);
   font-size: 0.82rem;
-}
-
-.recap-note {
-  margin-top: 1.6rem;
 }
 
 .recap-split,

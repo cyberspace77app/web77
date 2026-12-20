@@ -35747,7 +35747,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (recapScriptPromise) return recapScriptPromise;
     recapScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/recap.js?v=0.25.70";
+      script.src = "/js/recap.js?v=0.25.77";
       script.async = true;
       script.onload = () => {
         if (window.RecapPage && typeof window.RecapPage.render === "function") resolve(window.RecapPage);

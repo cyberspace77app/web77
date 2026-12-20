@@ -12,10 +12,13 @@
   var HISTORY_PAGE = 1000;
   var HISTORY_PAGES = 250;
   var POST_PAGES = 200;
-  var VOTE_OP = 0;
+  var POST_PAGE = 20;
   var AUTHOR_REWARD_OP = 51;
   var CURATION_REWARD_OP = 52;
+  var FOLLOWER_TIMEOUT_MS = 20000;
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var HIVE_MARK = "/assets/hive.svg";
+  var HIVE_MARK_COLOR = "#4e4e4e";
 
   var state = {
     gen: 0,
@@ -26,8 +29,19 @@
     busy: false,
   };
 
+  var hiveImg = null;
+  var hiveWait = null;
+  var hiveMark = null;
+  var paintGen = 0;
+  var themeWatch = null;
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
   function esc(s) {
-    return global.HiveMd && HiveMd.escapeHtml ? HiveMd.escapeHtml(s) : String(s || "");
+    if (global.HiveMd && HiveMd.escapeHtml) return HiveMd.escapeHtml(s);
+    return String(s || "");
   }
 
   function host() {
@@ -40,13 +54,16 @@
   }
 
   function recapEndStamp() {
-    var now = new Date();
-    var iso = now.toISOString().slice(0, 19);
+    var iso = new Date().toISOString().slice(0, 19);
     return iso < END_YEAR ? iso : END_YEAR;
   }
 
+  function stamp(ts) {
+    return String(ts || "").slice(0, 19);
+  }
+
   function inWindow(ts) {
-    var t = String(ts || "").slice(0, 19);
+    var t = stamp(ts);
     return t >= START && t <= recapEndStamp();
   }
 
@@ -66,6 +83,13 @@
     return /^hive-\d+$/i.test(String(name || ""));
   }
 
+  function accountName(raw) {
+    if (global.HiveApi && HiveApi.accountName) return HiveApi.accountName(raw);
+    return String(raw || "")
+      .replace(/^@+/, "")
+      .toLowerCase();
+  }
+
   function wordCount(body) {
     var text = String(body || "")
       .replace(/```[\s\S]*?```/g, " ")
@@ -77,8 +101,7 @@
       .replace(/[#>*_~|]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-    if (!text) return 0;
-    return text.split(" ").length;
+    return text ? text.split(" ").length : 0;
   }
 
   function formatInt(n) {
@@ -91,17 +114,24 @@
   }
 
   function formatHp(n) {
-    var v = Number(n) || 0;
-    return v.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+    return (Number(n) || 0).toLocaleString("en-US", {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3,
+    });
+  }
+
+  function parseAsset(val) {
+    return global.HiveApi ? HiveApi.parseAsset(val) : 0;
   }
 
   function payoutOf(post) {
     if (!post) return 0;
     if (post.payout != null && post.payout !== "") return Number(post.payout) || 0;
-    var pending = global.HiveApi ? HiveApi.parseAsset(post.pending_payout_value) : 0;
-    var total = global.HiveApi ? HiveApi.parseAsset(post.total_payout_value) : 0;
-    var curator = global.HiveApi ? HiveApi.parseAsset(post.curator_payout_value) : 0;
-    return (Number(pending) || 0) + (Number(total) || 0) + (Number(curator) || 0);
+    return (
+      (Number(parseAsset(post.pending_payout_value)) || 0) +
+      (Number(parseAsset(post.total_payout_value)) || 0) +
+      (Number(parseAsset(post.curator_payout_value)) || 0)
+    );
   }
 
   function opPayload(rec) {
@@ -111,8 +141,28 @@
   }
 
   function setStatus(text) {
-    var el = document.getElementById("recapStatus");
+    var el = $("recapStatus");
     if (el) el.textContent = text ? "Recap · " + text : "";
+  }
+
+  function monthIndex(ts) {
+    var m = Number(stamp(ts).slice(5, 7));
+    return m >= 1 && m <= 12 ? m - 1 : -1;
+  }
+
+  function topN(map, n) {
+    var rows = [];
+    map.forEach(function (count, key) {
+      rows.push({ key: key, count: count });
+    });
+    rows.sort(function (a, b) {
+      return b.count - a.count || String(a.key).localeCompare(String(b.key));
+    });
+    return rows.slice(0, n);
+  }
+
+  function bump(map, key) {
+    map.set(key, (map.get(key) || 0) + 1);
   }
 
   async function scanHistory(account, opIds, onRec, gen, label) {
@@ -134,7 +184,7 @@
           continue;
         }
         if (!inWindow(ts)) continue;
-        onRec(rec, ts);
+        onRec(rec);
       }
       var oldest = rows[0][0];
       if (before || oldest <= 0) break;
@@ -143,27 +193,11 @@
     return true;
   }
 
-  function topN(map, n) {
-    var rows = [];
-    map.forEach(function (count, key) {
-      rows.push({ key: key, count: count });
-    });
-    rows.sort(function (a, b) {
-      return b.count - a.count || String(a.key).localeCompare(String(b.key));
-    });
-    return rows.slice(0, n);
-  }
-
-  function monthIndex(ts) {
-    var m = Number(String(ts || "").slice(5, 7));
-    return m >= 1 && m <= 12 ? m - 1 : -1;
-  }
-
   async function loadBridgeItems(account, sort, gen, label) {
     var items = [];
     var startAuthor = "";
     var startPermlink = "";
-    var pageSize = HiveApi.PAGE_SIZE || 20;
+    var pageSize = Math.min(POST_PAGE, HiveApi.PAGE_SIZE || POST_PAGE);
     for (var page = 0; page < POST_PAGES; page++) {
       if (!still(gen)) return items;
       setStatus(label + " · page " + (page + 1));
@@ -205,7 +239,7 @@
     var ctrl = typeof AbortController === "function" ? new AbortController() : null;
     var timer = setTimeout(function () {
       if (ctrl) ctrl.abort();
-    }, 20000);
+    }, FOLLOWER_TIMEOUT_MS);
     try {
       var res = await fetch(
         "https://account-stats.hivehub.dev/stats/new_followers/snapshot/" +
@@ -260,105 +294,124 @@
     return [];
   }
 
-  async function collectRecap(account, gen) {
-    var end = recapEndStamp();
-    var postDays = {};
-    var months = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    var words = 0;
-
-    var bridgePosts = await loadBridgeItems(account, "posts", gen, "Reading posts");
-    if (!still(gen)) return null;
-    var bridgeComments = await loadBridgeItems(account, "comments", gen, "Reading comments");
-    if (!still(gen)) return null;
-
-    var i;
-    for (i = 0; i < bridgePosts.length; i++) {
-      var post = bridgePosts[i];
-      words += wordCount(post.body);
-      var postMonth = monthIndex(post.created);
-      if (postMonth >= 0) months[postMonth] += 1;
-      postDays[String(post.created || "").slice(0, 10)] = true;
+  function addPostTags(spaces, post) {
+    var tags = postTags(post);
+    var seen = {};
+    for (var t = 0; t < tags.length; t++) {
+      var tag = String(tags[t] || "")
+        .trim()
+        .toLowerCase();
+      if (!tag || isCommunity(tag) || seen[tag]) continue;
+      seen[tag] = true;
+      bump(spaces, tag);
     }
-    for (i = 0; i < bridgeComments.length; i++) {
-      var comment = bridgeComments[i];
-      words += wordCount(comment.body);
-      var commentMonth = monthIndex(comment.created);
-      if (commentMonth >= 0) months[commentMonth] += 1;
-    }
+  }
 
-    var ranked = bridgePosts.slice().sort(function (a, b) {
-      return payoutOf(b) - payoutOf(a);
-    });
-    var topPosts = ranked.slice(0, 3).map(function (item) {
-      return {
-        author: item.author,
-        permlink: item.permlink,
-        title: item.title || item.permlink,
-        payout: payoutOf(item),
-      };
-    });
-
-    var spaces = new Map();
-    var subspaces = new Map();
-    for (i = 0; i < bridgePosts.length; i++) {
-      var row = bridgePosts[i];
-      var community = postCommunity(row);
-      if (community) subspaces.set(community, (subspaces.get(community) || 0) + 1);
-      var tags = postTags(row);
-      var seen = {};
-      for (var t = 0; t < tags.length; t++) {
-        var tag = String(tags[t] || "")
-          .trim()
-          .toLowerCase();
-        if (!tag || isCommunity(tag) || seen[tag]) continue;
-        seen[tag] = true;
-        spaces.set(tag, (spaces.get(tag) || 0) + 1);
+  function noteActiveVotes(curatorPosts, account, item) {
+    var votes = item && item.active_votes;
+    var permlink = String((item && item.permlink) || "");
+    if (!Array.isArray(votes) || !permlink) return;
+    for (var i = 0; i < votes.length; i++) {
+      var vote = votes[i] || {};
+      var voter = accountName(vote.voter);
+      var rshares = Number(vote.rshares);
+      if (!voter || voter === account) continue;
+      if (Number.isFinite(rshares) && rshares <= 0) continue;
+      var voted = curatorPosts.get(voter);
+      if (!voted) {
+        voted = {};
+        curatorPosts.set(voter, voted);
       }
+      voted[permlink] = true;
     }
+  }
 
+  function tallyCurators(account, posts, comments) {
     var curatorPosts = new Map();
-    var ok = await scanHistory(
-      account,
-      [VOTE_OP],
-      function (rec) {
-        var payload = opPayload(rec).value;
-        if (String(payload.author || "").toLowerCase() !== account) return;
-        var voter = String(payload.voter || "").toLowerCase();
-        var permlink = String(payload.permlink || "");
-        var weight = Number(payload.weight);
-        if (!voter || voter === account || !permlink) return;
-        if (Number.isFinite(weight) && weight <= 0) return;
-        var voted = curatorPosts.get(voter);
-        if (!voted) {
-          voted = {};
-          curatorPosts.set(voter, voted);
-        }
-        voted[permlink] = true;
-      },
-      gen,
-      "Reading curators"
-    );
-    if (!ok) return null;
+    var i;
+    for (i = 0; i < posts.length; i++) noteActiveVotes(curatorPosts, account, posts[i]);
+    for (i = 0; i < comments.length; i++) noteActiveVotes(curatorPosts, account, comments[i]);
     var curators = new Map();
     curatorPosts.forEach(function (voted, voter) {
       curators.set(voter, Object.keys(voted).length);
     });
+    return curators;
+  }
+
+  function tallyPosts(posts) {
+    var words = 0;
+    var months = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    var postDays = {};
+    var spaces = new Map();
+    var subspaces = new Map();
+    var i;
+    for (i = 0; i < posts.length; i++) {
+      var post = posts[i];
+      words += wordCount(post.body);
+      var month = monthIndex(post.created);
+      if (month >= 0) months[month] += 1;
+      postDays[String(post.created || "").slice(0, 10)] = true;
+      var community = postCommunity(post);
+      if (community) bump(subspaces, community);
+      addPostTags(spaces, post);
+    }
+    posts.sort(function (a, b) {
+      return payoutOf(b) - payoutOf(a);
+    });
+    return {
+      words: words,
+      months: months,
+      activeDays: Object.keys(postDays).length,
+      spaces: spaces,
+      subspaces: subspaces,
+      topPosts: posts.slice(0, 3).map(function (item) {
+        return {
+          author: item.author,
+          permlink: item.permlink,
+          title: item.title || item.permlink,
+          payout: payoutOf(item),
+        };
+      }),
+    };
+  }
+
+  function tallyComments(comments, months) {
+    var words = 0;
+    for (var i = 0; i < comments.length; i++) {
+      var comment = comments[i];
+      words += wordCount(comment.body);
+      var month = monthIndex(comment.created);
+      if (month >= 0) months[month] += 1;
+    }
+    return words;
+  }
+
+  async function collectRecap(account, gen) {
+    var end = recapEndStamp();
+    var posts = await loadBridgeItems(account, "posts", gen, "Reading posts");
+    if (!still(gen)) return null;
+    var comments = await loadBridgeItems(account, "comments", gen, "Reading comments");
+    if (!still(gen)) return null;
+
+    var postStats = tallyPosts(posts);
+    postStats.words += tallyComments(comments, postStats.months);
+    var curators = tallyCurators(account, posts, comments);
 
     var props = await HiveApi.getDynamicGlobalProperties();
     if (!still(gen)) return null;
     var authorHp = 0;
     var curationHp = 0;
-    ok = await scanHistory(
+    var ok = await scanHistory(
       account,
       [AUTHOR_REWARD_OP, CURATION_REWARD_OP],
       function (rec) {
         var parsed = opPayload(rec);
         var payload = parsed.value || {};
         if (parsed.type === "author_reward") {
-          if (String(payload.author || "").toLowerCase() !== account) return;
+          if (accountName(payload.author) !== account) return;
           authorHp += HiveApi.vestsToHive(payload.vesting_payout, props) || 0;
         } else if (parsed.type === "curation_reward") {
-          if (String(payload.curator || "").toLowerCase() !== account) return;
+          if (accountName(payload.curator) !== account) return;
           curationHp += HiveApi.vestsToHive(payload.reward, props) || 0;
         }
       },
@@ -370,8 +423,8 @@
     var followersEarned = await countFollowersEarned(account, gen);
     if (!still(gen) || followersEarned == null) return null;
 
-    var topSpaces = topN(spaces, 3);
-    var topSubs = topN(subspaces, 3);
+    var topSpaces = topN(postStats.spaces, 3);
+    var topSubs = topN(postStats.subspaces, 3);
     var titles = await loadCommunityTitles(
       topSubs.map(function (row) {
         return row.key;
@@ -384,12 +437,12 @@
       account: account,
       year: YEAR,
       end: end,
-      words: words,
-      posts: bridgePosts.length,
-      comments: bridgeComments.length,
-      activeDays: Object.keys(postDays).length,
-      months: months,
-      topPosts: topPosts,
+      words: postStats.words,
+      posts: posts.length,
+      comments: comments.length,
+      activeDays: postStats.activeDays,
+      months: postStats.months,
+      topPosts: postStats.topPosts,
       topSpaces: topSpaces,
       topSubs: topSubs.map(function (row) {
         return { key: row.key, count: row.count, title: titles[row.key] || row.key };
@@ -406,6 +459,13 @@
     return '<span class="recap-bar" style="width:' + pct + '%"></span>';
   }
 
+  function rankHref(kind, key, h) {
+    if (kind === "space" && h.spaceHref) return h.spaceHref(key);
+    if (kind === "sub" && h.communityHref) return h.communityHref(key);
+    if (kind === "user" && h.profileHref) return h.profileHref(key);
+    return "";
+  }
+
   function rankListHtml(rows, kind) {
     if (!rows.length) return '<p class="recap-empty">None this year.</p>';
     var max = rows[0].count || 1;
@@ -415,17 +475,14 @@
       rows
         .map(function (row, i) {
           var label = row.title || row.key;
-          var href = "";
-          if (kind === "space" && h.spaceHref) href = h.spaceHref(row.key);
-          if (kind === "sub" && h.communityHref) href = h.communityHref(row.key);
-          if (kind === "user" && h.profileHref) href = h.profileHref(row.key);
+          var href = rankHref(kind, row.key, h);
           var name = href
             ? '<a href="' + esc(href) + '">' + esc(kind === "user" ? "@" + row.key : label) + "</a>"
             : esc(label);
           return (
-            "<li><span class=\"recap-rank-n\">" +
+            '<li><span class="recap-rank-n">' +
             (i + 1) +
-            "</span><span class=\"recap-rank-name\">" +
+            '</span><span class="recap-rank-name">' +
             name +
             '</span><span class="recap-rank-count">' +
             formatInt(row.count) +
@@ -445,22 +502,51 @@
 
   function monthChartHtml(months) {
     var max = 1;
-    for (var i = 0; i < months.length; i++) if (months[i] > max) max = months[i];
+    var i;
+    for (i = 0; i < months.length; i++) if (months[i] > max) max = months[i];
     return (
       '<div class="recap-months" aria-hidden="true">' +
       months
-        .map(function (n, i) {
+        .map(function (n, idx) {
           var h = Math.max(4, Math.round((n / max) * 100));
           return (
             '<span class="recap-month"><span class="recap-month-bar" style="height:' +
             h +
             '%"></span><span class="recap-month-label">' +
-            MONTHS[i] +
+            MONTHS[idx] +
             "</span></span>"
           );
         })
         .join("") +
       "</div>"
+    );
+  }
+
+  function recapCard(title, inner, year) {
+    return '<article class="recap-card"><h3>' + title + "</h3>" + inner + yearMarkHtml(year) + "</article>";
+  }
+
+  function topPostsHtml(posts, h) {
+    if (!posts.length) return '<p class="recap-empty">No posts this year.</p>';
+    return (
+      '<ol class="recap-posts">' +
+      posts
+        .map(function (post, i) {
+          var href = h.postHref ? h.postHref(post.author, post.permlink) : "/@" + post.author + "/" + post.permlink;
+          return (
+            '<li><span class="recap-rank-n">' +
+            (i + 1) +
+            '</span><a href="' +
+            esc(href) +
+            '">' +
+            esc(post.title) +
+            '</a><span class="recap-payout">' +
+            formatHp(post.payout) +
+            " HBD</span></li>"
+          );
+        })
+        .join("") +
+      "</ol>"
     );
   }
 
@@ -479,7 +565,8 @@
       lines.push("### My top posts");
       data.topPosts.forEach(function (post, i) {
         lines.push(
-          (i + 1) +
+          i +
+            1 +
             ". [" +
             post.title +
             "](https://cyberspace77.com/@" +
@@ -495,7 +582,13 @@
     }
     if (data.topSpaces.length) {
       lines.push("### Top spaces");
-      lines.push(data.topSpaces.map(function (row) { return "#" + row.key; }).join(" "));
+      lines.push(
+        data.topSpaces
+          .map(function (row) {
+            return "#" + row.key;
+          })
+          .join(" ")
+      );
       lines.push("");
     }
     if (data.topSubs.length) {
@@ -510,117 +603,83 @@
   }
 
   function recapHtml(data) {
-    var own = host().user && host().user() === data.account;
-    var postsHtml = data.topPosts.length
-      ? '<ol class="recap-posts">' +
-        data.topPosts
-          .map(function (post, i) {
-            var href = host().postHref
-              ? host().postHref(post.author, post.permlink)
-              : "/@" + post.author + "/" + post.permlink;
-            return (
-              "<li><span class=\"recap-rank-n\">" +
-              (i + 1) +
-              '</span><a href="' +
-              esc(href) +
-              '">' +
-              esc(post.title) +
-              '</a><span class="recap-payout">' +
-              formatHp(post.payout) +
-              " HBD</span></li>"
-            );
-          })
-          .join("") +
-        "</ol>"
-      : '<p class="recap-empty">No posts this year.</p>';
-
+    var h = host();
+    var own = h.user && h.user() === data.account;
+    var year = data.year;
+    var activePct = Math.min(100, Math.round((data.activeDays / 365) * 100));
     return (
       '<section class="recap-page" id="recapPage">' +
       '<header class="recap-head">' +
       '<p class="recap-kicker">Your Year on Hive</p>' +
-      '<h2 class="page-title">Your 2026 Recap</h2>' +
+      '<h2 class="page-title">Your ' +
+      year +
+      " Recap</h2>" +
       '<p class="recap-range">@' +
       esc(data.account) +
       " · 1 January " +
-      data.year +
+      year +
       " to " +
       esc(data.end.slice(0, 10)) +
       " UTC</p>" +
       "</header>" +
       '<div class="recap-grid">' +
-      '<article class="recap-card">' +
-      "<h3>Words, posts, comments</h3>" +
-      '<p class="recap-hero-num">' +
-      formatInt(data.words) +
-      "</p>" +
-      '<p class="recap-hero-label">words written</p>' +
-      '<div class="recap-split">' +
-      "<div><strong>" +
-      formatInt(data.posts) +
-      "</strong><span>posts</span></div>" +
-      "<div><strong>" +
-      formatInt(data.comments) +
-      "</strong><span>comments</span></div>" +
-      "</div>" +
-      monthChartHtml(data.months) +
-      yearMarkHtml(data.year) +
-      "</article>" +
-      '<article class="recap-card">' +
-      "<h3>Active days</h3>" +
-      '<p class="recap-hero-num">' +
-      formatInt(data.activeDays) +
-      "</p>" +
-      '<p class="recap-hero-label">days with a post</p>' +
-      '<div class="recap-ring" style="--p:' +
-      Math.min(100, Math.round((data.activeDays / 365) * 100)) +
-      '"><span>' +
-      Math.min(100, Math.round((data.activeDays / 365) * 100)) +
-      "%</span></div>" +
-      yearMarkHtml(data.year) +
-      "</article>" +
-      '<article class="recap-card">' +
-      "<h3>Top 3 posts</h3>" +
-      postsHtml +
-      yearMarkHtml(data.year) +
-      "</article>" +
-      '<article class="recap-card">' +
-      "<h3>Top 3 spaces</h3>" +
-      rankListHtml(data.topSpaces, "space") +
-      yearMarkHtml(data.year) +
-      "</article>" +
-      '<article class="recap-card">' +
-      "<h3>Top 3 subspaces</h3>" +
-      rankListHtml(data.topSubs, "sub") +
-      yearMarkHtml(data.year) +
-      "</article>" +
-      '<article class="recap-card">' +
-      "<h3>Top 3 curators</h3>" +
-      rankListHtml(data.topCurators, "user") +
-      yearMarkHtml(data.year) +
-      "</article>" +
-      '<article class="recap-card">' +
-      "<h3>Followers earned</h3>" +
-      '<p class="recap-hero-num">' +
-      formatInt(data.followersEarned) +
-      "</p>" +
-      '<p class="recap-hero-label">new followers</p>' +
-      yearMarkHtml(data.year) +
-      "</article>" +
-      '<article class="recap-card">' +
-      "<h3>You earned</h3>" +
-      '<div class="recap-earn">' +
-      "<div><strong>" +
-      formatHp(data.authorHp) +
-      "</strong><span>HP author rewards</span></div>" +
-      "<div><strong>" +
-      formatHp(data.curationHp) +
-      "</strong><span>HP curation</span></div>" +
-      "</div>" +
-      yearMarkHtml(data.year) +
-      "</article>" +
+      recapCard(
+        "Words, posts, comments",
+        '<p class="recap-hero-num">' +
+          formatInt(data.words) +
+          "</p>" +
+          '<p class="recap-hero-label">words written</p>' +
+          '<div class="recap-split">' +
+          "<div><strong>" +
+          formatInt(data.posts) +
+          "</strong><span>posts</span></div>" +
+          "<div><strong>" +
+          formatInt(data.comments) +
+          "</strong><span>comments</span></div>" +
+          "</div>" +
+          monthChartHtml(data.months),
+        year
+      ) +
+      recapCard(
+        "Active days",
+        '<p class="recap-hero-num">' +
+          formatInt(data.activeDays) +
+          "</p>" +
+          '<p class="recap-hero-label">days with a post</p>' +
+          '<div class="recap-ring" style="--p:' +
+          activePct +
+          '"><span>' +
+          activePct +
+          "%</span></div>",
+        year
+      ) +
+      recapCard("Top 3 posts", topPostsHtml(data.topPosts, h), year) +
+      recapCard("Top 3 spaces", rankListHtml(data.topSpaces, "space"), year) +
+      recapCard("Top 3 subspaces", rankListHtml(data.topSubs, "sub"), year) +
+      recapCard("Top 3 curators", rankListHtml(data.topCurators, "user"), year) +
+      recapCard(
+        "Followers earned",
+        '<p class="recap-hero-num">' +
+          formatInt(data.followersEarned) +
+          "</p>" +
+          '<p class="recap-hero-label">new followers</p>',
+        year
+      ) +
+      recapCard(
+        "You earned",
+        '<div class="recap-earn">' +
+          "<div><strong>" +
+          formatHp(data.authorHp) +
+          "</strong><span>HP author rewards</span></div>" +
+          "<div><strong>" +
+          formatHp(data.curationHp) +
+          "</strong><span>HP curation</span></div>" +
+          "</div>",
+        year
+      ) +
       '<article class="recap-card recap-card-summary" id="recapSummaryCard">' +
       "<h3>My " +
-      data.year +
+      year +
       " on Hive</h3>" +
       '<p class="recap-summary-copy">@' +
       esc(data.account) +
@@ -634,21 +693,12 @@
       formatInt(data.activeDays) +
       " posting days.</p>" +
       '<canvas id="recapCanvas" class="recap-canvas" width="1080" height="1080" aria-label="My ' +
-      data.year +
+      year +
       ' on Hive summary"></canvas>' +
       '<div class="recap-actions">' +
       '<button type="button" class="btn-primary" id="recapDownload">Download image</button>' +
-      (own
-        ? '<button type="button" class="btn-ghost" id="recapPublish">Publish my recap</button>'
-        : "") +
+      (own ? '<button type="button" class="btn-ghost" id="recapPublish">Publish my recap</button>' : "") +
       "</div>" +
-      '<p class="recap-note">How we counted: posts and comments are original Hive writes in ' +
-      data.year +
-      ". Active days are UTC dates with at least one post. Top posts use payout. Curators are accounts that upvoted this author. Followers earned are current followers who followed this author in " +
-      data.year +
-      ". Rewards are Hive Power from author and curation payouts. The window ends today, or on 31 December " +
-      data.year +
-      " if this page is opened later.</p>" +
       '<p class="recap-status" id="recapActionStatus" hidden></p>' +
       "</article>" +
       "</div></section>"
@@ -659,7 +709,8 @@
     var words = String(text || "").split(/\s+/);
     var line = "";
     var lines = [];
-    for (var i = 0; i < words.length; i++) {
+    var i;
+    for (i = 0; i < words.length; i++) {
       var test = line ? line + " " + words[i] : words[i];
       if (ctx.measureText(test).width > maxWidth && line) {
         lines.push(line);
@@ -671,12 +722,9 @@
       lines = lines.slice(0, maxLines);
       lines[maxLines - 1] = lines[maxLines - 1].replace(/\s+\S*$/, "") + "…";
     }
-    for (var j = 0; j < lines.length; j++) ctx.fillText(lines[j], x, y + j * lineHeight);
+    for (i = 0; i < lines.length; i++) ctx.fillText(lines[i], x, y + i * lineHeight);
     return lines.length;
   }
-
-  var hiveImg = null;
-  var hiveWait = null;
 
   function loadHiveMark() {
     if (hiveImg) return Promise.resolve(hiveImg);
@@ -688,14 +736,16 @@
         resolve(img);
       };
       img.onerror = function () {
+        hiveWait = null;
         resolve(null);
       };
-      img.src = "/assets/hive.svg";
+      img.src = HIVE_MARK;
     });
     return hiveWait;
   }
 
   function grayHive(img, width, color) {
+    if (hiveMark) return hiveMark;
     var height = width * (190 / 222);
     var off = document.createElement("canvas");
     off.width = Math.ceil(width);
@@ -705,6 +755,7 @@
     o.globalCompositeOperation = "source-in";
     o.fillStyle = color;
     o.fillRect(0, 0, width, height);
+    hiveMark = off;
     return off;
   }
 
@@ -772,7 +823,7 @@
     if (hiveImg) {
       ctx.save();
       ctx.globalAlpha = 0.28;
-      ctx.drawImage(grayHive(hiveImg, 760, "#4e4e4e"), 160, 250);
+      ctx.drawImage(grayHive(hiveImg, 760, HIVE_MARK_COLOR), 160, 250);
       ctx.restore();
     }
     drawCornerBrackets(ctx, size, yellow);
@@ -793,7 +844,8 @@
       [formatInt(data.comments), "comments"],
       [formatInt(data.activeDays), "active days"],
     ];
-    for (var i = 0; i < stats.length; i++) {
+    var i;
+    for (i = 0; i < stats.length; i++) {
       var x = 96 + (i % 2) * 450;
       var y = 292 + Math.floor(i / 2) * 128;
       ctx.fillStyle = yellow;
@@ -814,13 +866,13 @@
       ctx.font = "400 28px Newsreader, serif";
       ctx.fillText("No posts this year", 96, postY);
     } else {
-      for (var p = 0; p < posts.length; p++) {
+      for (i = 0; i < posts.length; i++) {
         ctx.fillStyle = yellow;
         ctx.font = "700 28px Orbitron, sans-serif";
-        ctx.fillText(String(p + 1), 96, postY);
+        ctx.fillText(String(i + 1), 96, postY);
         ctx.fillStyle = gray;
         ctx.font = "400 28px Newsreader, serif";
-        var lines = wrapText(ctx, posts[p].title, 140, postY, 830, 34, 2);
+        var lines = wrapText(ctx, posts[i].title, 140, postY, 830, 34, 2);
         postY += Math.max(1, lines) * 34 + 20;
       }
     }
@@ -845,11 +897,8 @@
     });
   }
 
-  var paintGen = 0;
-  var themeWatch = null;
-
   async function paintCanvas(data) {
-    var canvas = document.getElementById("recapCanvas");
+    var canvas = $("recapCanvas");
     if (!canvas) return null;
     var gen = ++paintGen;
     if (document.fonts && document.fonts.ready) {
@@ -860,7 +909,7 @@
     try {
       await loadHiveMark();
     } catch (e) {}
-    if (gen !== paintGen || !document.getElementById("recapCanvas")) return state.imageBlob;
+    if (gen !== paintGen || !$("recapCanvas")) return state.imageBlob;
     drawSummary(canvas, data);
     var blob = await canvasBlob(canvas);
     if (gen !== paintGen) return state.imageBlob;
@@ -871,8 +920,8 @@
   function watchTheme() {
     if (themeWatch || typeof MutationObserver !== "function") return;
     themeWatch = new MutationObserver(function () {
-      if (!state.data || !document.getElementById("recapCanvas")) return;
-      paintCanvas(state.data);
+      if (!state.data || !$("recapCanvas")) return;
+      paintCanvas(state.data).catch(function () {});
     });
     themeWatch.observe(document.documentElement, {
       attributes: true,
@@ -881,7 +930,7 @@
   }
 
   function actionStatus(msg, isError) {
-    var el = document.getElementById("recapActionStatus");
+    var el = $("recapActionStatus");
     if (!el) return;
     if (!msg) {
       el.hidden = true;
@@ -894,10 +943,16 @@
     el.classList.toggle("is-error", Boolean(isError));
   }
 
+  async function recapImage() {
+    var blob = await paintCanvas(state.data);
+    if (!blob) throw new Error("Could not make the recap image.");
+    return blob;
+  }
+
   async function downloadImage() {
     if (!state.data) return;
     try {
-      var blob = await paintCanvas(state.data);
+      var blob = await recapImage();
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url;
@@ -927,7 +982,7 @@
     state.busy = true;
     actionStatus("Uploading the summary image…");
     try {
-      var blob = await paintCanvas(state.data);
+      var blob = await recapImage();
       if (!h.publishRecap) throw new Error("Publish is not available.");
       await h.publishRecap({
         title: "My " + state.data.year + " on Hive",
@@ -945,10 +1000,17 @@
   }
 
   function bindActions() {
-    var down = document.getElementById("recapDownload");
-    var pub = document.getElementById("recapPublish");
+    var down = $("recapDownload");
+    var pub = $("recapPublish");
     if (down) down.addEventListener("click", downloadImage);
     if (pub) pub.addEventListener("click", publishRecap);
+  }
+
+  async function showRecap(root, data) {
+    root.innerHTML = recapHtml(data);
+    bindActions();
+    watchTheme();
+    await paintCanvas(data);
   }
 
   async function render(opts) {
@@ -956,19 +1018,14 @@
     state.gen += 1;
     var gen = state.gen;
     state.host = options.host || {};
-    state.author = String(options.author || "")
-      .replace(/^@/, "")
-      .toLowerCase();
+    state.author = accountName(options.author);
     var cached = state.data && state.data.account === state.author ? state.data : null;
     state.data = cached;
     state.imageBlob = null;
-    var root = options.root || document.getElementById("profileSection");
+    var root = options.root || $("profileSection");
     if (!root) return;
     if (cached) {
-      root.innerHTML = recapHtml(cached);
-      bindActions();
-      watchTheme();
-      await paintCanvas(cached);
+      await showRecap(root, cached);
       return;
     }
     root.innerHTML =
@@ -979,10 +1036,7 @@
       var data = await collectRecap(state.author, gen);
       if (!still(gen) || !data) return;
       state.data = data;
-      root.innerHTML = recapHtml(data);
-      bindActions();
-      watchTheme();
-      await paintCanvas(data);
+      await showRecap(root, data);
     } catch (err) {
       if (!still(gen)) return;
       root.innerHTML =
