@@ -17,6 +17,20 @@
   var CURATION_REWARD_OP = 52;
   var FOLLOWER_TIMEOUT_MS = 20000;
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var MONTH_NAMES = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ];
   var HIVE_MARK = "/assets/hive.svg";
   var HIVE_MARK_COLOR = "#4e4e4e";
 
@@ -34,6 +48,15 @@
   var hiveMark = null;
   var paintGen = 0;
   var themeWatch = null;
+  var FETCH_STEPS = [
+    { id: "posts", label: "Posts", fetch: "Reading posts", weight: 0.36 },
+    { id: "comments", label: "Comments", fetch: "Reading comments", weight: 0.32 },
+    { id: "value", label: "Vote value", fetch: "Reading vote value", weight: 0.06 },
+    { id: "rewards", label: "Rewards", fetch: "Reading rewards", weight: 0.16 },
+    { id: "followers", label: "Followers", fetch: "Reading followers", weight: 0.06 },
+    { id: "subs", label: "Subspaces", fetch: "Reading subspaces", weight: 0.04 },
+  ];
+  var fetchProg = { step: "posts", page: 0, detail: "", done: {} };
 
   function $(id) {
     return document.getElementById(id);
@@ -140,9 +163,137 @@
     return { type: "", value: {} };
   }
 
-  function setStatus(text) {
-    var el = $("recapStatus");
-    if (el) el.textContent = text ? "Recap · " + text : "";
+  function fetchStep(id) {
+    for (var i = 0; i < FETCH_STEPS.length; i++) {
+      if (FETCH_STEPS[i].id === id) return FETCH_STEPS[i];
+    }
+    return FETCH_STEPS[0];
+  }
+
+  function pagePortion(page) {
+    var n = Math.max(0, Number(page) || 0);
+    if (!n) return 0.08;
+    return 1 - 1 / (n + 1);
+  }
+
+  function fetchProgress() {
+    var total = 0;
+    for (var i = 0; i < FETCH_STEPS.length; i++) {
+      var step = FETCH_STEPS[i];
+      if (fetchProg.done[step.id]) {
+        total += step.weight;
+        continue;
+      }
+      if (step.id === fetchProg.step) total += step.weight * pagePortion(fetchProg.page);
+      break;
+    }
+    return Math.max(0, Math.min(0.99, total));
+  }
+
+  function paintFetch() {
+    var step = fetchStep(fetchProg.step);
+    var now = $("recapFetchNow");
+    var detail = $("recapFetchDetail");
+    var pctEl = $("recapFetchPct");
+    var bar = $("recapFetchBar");
+    var row = $("recapFetchRow");
+    var list = $("recapFetchSteps");
+    var pct = Math.round(fetchProgress() * 100);
+    if (now) now.textContent = step.fetch;
+    if (detail) detail.textContent = fetchProg.detail || "";
+    if (pctEl) pctEl.textContent = pct + "%";
+    if (bar) bar.style.transform = "scaleX(" + pct / 100 + ")";
+    if (row) row.setAttribute("aria-valuenow", String(pct));
+    if (!list) return;
+    var items = list.querySelectorAll("[data-step]");
+    for (var i = 0; i < items.length; i++) {
+      var id = items[i].getAttribute("data-step");
+      items[i].classList.toggle("is-done", Boolean(fetchProg.done[id]));
+      items[i].classList.toggle("is-current", id === fetchProg.step && !fetchProg.done[id]);
+    }
+  }
+
+  function setFetch(id, detail, page) {
+    fetchProg.step = id;
+    fetchProg.detail = detail || "";
+    fetchProg.page = page || 0;
+    paintFetch();
+  }
+
+  function finishFetch(id) {
+    fetchProg.done[id] = true;
+    if (fetchProg.step === id) fetchProg.detail = "";
+    paintFetch();
+  }
+
+  function resetFetch() {
+    fetchProg = { step: "posts", page: 0, detail: "", done: {} };
+  }
+
+  function profileLink(account) {
+    var h = host();
+    if (h.profileHref) return h.profileHref(account);
+    return "/@" + account;
+  }
+
+  function recapDateText(stamp) {
+    var day = String(stamp || "").slice(0, 10);
+    var parts = day.split("-");
+    var month = MONTH_NAMES[Number(parts[1]) - 1] || "";
+    var date = String(Number(parts[2]) || "");
+    if (!parts[0] || !month || !date) return day;
+    return date + " " + month + " " + parts[0];
+  }
+
+  function recapRangeText(year, end) {
+    return "1 January " + year + " to " + recapDateText(end) + " UTC";
+  }
+
+  function recapWhoHtml(account, end) {
+    var href = esc(profileLink(account));
+    var range = end
+      ? ' <span class="recap-range">· ' + esc(recapRangeText(YEAR, end)) + "</span>"
+      : "";
+    return (
+      '<p class="recap-who"><a class="recap-who-name" href="' +
+      href +
+      '">@' +
+      esc(account) +
+      "</a>" +
+      range +
+      "</p>"
+    );
+  }
+
+  function generatingHtml() {
+    var steps = FETCH_STEPS.map(function (step, i) {
+      return (
+        '<li data-step="' +
+        step.id +
+        '"' +
+        (i === 0 ? ' class="is-current"' : "") +
+        ">" +
+        esc(step.label) +
+        "</li>"
+      );
+    }).join("");
+    return (
+      '<section class="recap-page recap-page-gen" id="recapPage">' +
+      '<div class="recap-gen" id="recapLoading">' +
+      '<article class="recap-card recap-gen-card">' +
+      "<h3>Generating Recap</h3>" +
+      '<p class="recap-gen-now" id="recapFetchNow" role="status">Reading posts</p>' +
+      '<p class="recap-gen-detail" id="recapFetchDetail"></p>' +
+      '<ol class="recap-gen-steps" id="recapFetchSteps">' +
+      steps +
+      "</ol>" +
+      "</article>" +
+      '<div class="recap-gen-row" id="recapFetchRow" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Generating recap">' +
+      '<span class="recap-gen-word">Generating</span>' +
+      '<span class="recap-gen-pct" id="recapFetchPct">0%</span>' +
+      '<span class="recap-gen-bar" id="recapFetchBar"></span>' +
+      "</div></div></section>"
+    );
   }
 
   function monthIndex(ts) {
@@ -165,7 +316,7 @@
     map.set(key, (map.get(key) || 0) + 1);
   }
 
-  async function scanHistory(account, opIds, onRec, gen, label) {
+  async function scanHistory(account, opIds, onRec, gen, step) {
     var start = -1;
     var pages = 0;
     while (pages < HISTORY_PAGES) {
@@ -173,7 +324,7 @@
       var rows = await HiveApi.getAccountHistory(account, start, HISTORY_PAGE, opIds);
       if (!still(gen)) return false;
       pages += 1;
-      setStatus(label + " · page " + pages);
+      setFetch(step, "page " + pages, pages);
       if (!rows.length) break;
       var before = false;
       for (var i = rows.length - 1; i >= 0; i--) {
@@ -193,14 +344,14 @@
     return true;
   }
 
-  async function loadBridgeItems(account, sort, gen, label) {
+  async function loadBridgeItems(account, sort, gen, step) {
     var items = [];
     var startAuthor = "";
     var startPermlink = "";
     var pageSize = Math.min(POST_PAGE, HiveApi.PAGE_SIZE || POST_PAGE);
     for (var page = 0; page < POST_PAGES; page++) {
       if (!still(gen)) return items;
-      setStatus(label + " · page " + (page + 1));
+      setFetch(step, "page " + (page + 1), page + 1);
       var batch = await HiveApi.getAccountPosts({
         account: account,
         sort: sort,
@@ -235,7 +386,7 @@
 
   async function countFollowersEarned(account, gen) {
     if (!still(gen)) return null;
-    setStatus("Reading followers");
+    setFetch("followers");
     var ctrl = typeof AbortController === "function" ? new AbortController() : null;
     var timer = setTimeout(function () {
       if (ctrl) ctrl.abort();
@@ -267,6 +418,7 @@
     for (var i = 0; i < ids.length; i++) {
       if (!still(gen)) return titles;
       var id = ids[i];
+      setFetch("subs", id, i + 1);
       try {
         var info = await HiveApi.getCommunity(id, "");
         titles[id] = (info && (info.title || info.name)) || id;
@@ -307,7 +459,7 @@
     }
   }
 
-  function noteActiveVotes(curatorPosts, account, item) {
+  function noteActiveVotes(curatorVotes, account, item) {
     var votes = item && item.active_votes;
     var permlink = String((item && item.permlink) || "");
     if (!Array.isArray(votes) || !permlink) return;
@@ -317,25 +469,55 @@
       var rshares = Number(vote.rshares);
       if (!voter || voter === account) continue;
       if (Number.isFinite(rshares) && rshares <= 0) continue;
-      var voted = curatorPosts.get(voter);
+      var voted = curatorVotes.get(voter);
       if (!voted) {
         voted = {};
-        curatorPosts.set(voter, voted);
+        curatorVotes.set(voter, voted);
       }
-      voted[permlink] = true;
+      var value = Number.isFinite(rshares) && rshares > 0 ? rshares : 0;
+      if (!voted[permlink] || value > voted[permlink]) voted[permlink] = value;
     }
   }
 
   function tallyCurators(account, posts, comments) {
-    var curatorPosts = new Map();
+    var curatorVotes = new Map();
     var i;
-    for (i = 0; i < posts.length; i++) noteActiveVotes(curatorPosts, account, posts[i]);
-    for (i = 0; i < comments.length; i++) noteActiveVotes(curatorPosts, account, comments[i]);
-    var curators = new Map();
-    curatorPosts.forEach(function (voted, voter) {
-      curators.set(voter, Object.keys(voted).length);
+    for (i = 0; i < posts.length; i++) noteActiveVotes(curatorVotes, account, posts[i]);
+    for (i = 0; i < comments.length; i++) noteActiveVotes(curatorVotes, account, comments[i]);
+    var byCount = new Map();
+    var byValue = [];
+    curatorVotes.forEach(function (voted, voter) {
+      var keys = Object.keys(voted);
+      var count = keys.length;
+      var rshares = 0;
+      for (var k = 0; k < keys.length; k++) rshares += Number(voted[keys[k]]) || 0;
+      byCount.set(voter, count);
+      byValue.push({ key: voter, count: count, rshares: rshares });
     });
-    return curators;
+    byValue.sort(function (a, b) {
+      return b.rshares - a.rshares || b.count - a.count || String(a.key).localeCompare(String(b.key));
+    });
+    return { byCount: byCount, byValue: byValue.slice(0, 3) };
+  }
+
+  function formatRshares(n) {
+    var v = Number(n) || 0;
+    if (v >= 1e12) return (v / 1e12).toFixed(2) + "T rshares";
+    if (v >= 1e9) return (v / 1e9).toFixed(2) + "B rshares";
+    if (v >= 1e6) return (v / 1e6).toFixed(2) + "M rshares";
+    return formatInt(v) + " rshares";
+  }
+
+  function curatorValueRows(rows, fund, price) {
+    return rows.map(function (row) {
+      var hbd = fund && price && global.HiveApi ? HiveApi.rsharesToHbd(row.rshares, fund, price) : 0;
+      return {
+        key: row.key,
+        count: hbd > 0 ? hbd : row.rshares,
+        votes: row.count,
+        label: hbd > 0 ? formatHp(hbd) + " HBD" : formatRshares(row.rshares),
+      };
+    });
   }
 
   function tallyPosts(posts) {
@@ -388,19 +570,37 @@
 
   async function collectRecap(account, gen) {
     var end = recapEndStamp();
-    var posts = await loadBridgeItems(account, "posts", gen, "Reading posts");
+    setFetch("posts", "page 1", 1);
+    var posts = await loadBridgeItems(account, "posts", gen, "posts");
     if (!still(gen)) return null;
-    var comments = await loadBridgeItems(account, "comments", gen, "Reading comments");
+    finishFetch("posts");
+    setFetch("comments", "page 1", 1);
+    var comments = await loadBridgeItems(account, "comments", gen, "comments");
     if (!still(gen)) return null;
+    finishFetch("comments");
 
     var postStats = tallyPosts(posts);
     postStats.words += tallyComments(comments, postStats.months);
     var curators = tallyCurators(account, posts, comments);
 
+    setFetch("value");
     var props = await HiveApi.getDynamicGlobalProperties();
     if (!still(gen)) return null;
+    var fund = null;
+    var price = null;
+    try {
+      fund = await HiveApi.getRewardFund();
+      if (!still(gen)) return null;
+      price = await HiveApi.getMedianHistoryPrice();
+    } catch (e) {
+      fund = null;
+      price = null;
+    }
+    if (!still(gen)) return null;
+    finishFetch("value");
     var authorHp = 0;
     var curationHp = 0;
+    setFetch("rewards", "page 1", 1);
     var ok = await scanHistory(
       account,
       [AUTHOR_REWARD_OP, CURATION_REWARD_OP],
@@ -416,15 +616,18 @@
         }
       },
       gen,
-      "Reading rewards"
+      "rewards"
     );
     if (!ok) return null;
+    finishFetch("rewards");
 
     var followersEarned = await countFollowersEarned(account, gen);
     if (!still(gen) || followersEarned == null) return null;
+    finishFetch("followers");
 
     var topSpaces = topN(postStats.spaces, 3);
     var topSubs = topN(postStats.subspaces, 3);
+    setFetch("subs");
     var titles = await loadCommunityTitles(
       topSubs.map(function (row) {
         return row.key;
@@ -432,6 +635,7 @@
       gen
     );
     if (!still(gen)) return null;
+    finishFetch("subs");
 
     return {
       account: account,
@@ -447,7 +651,8 @@
       topSubs: topSubs.map(function (row) {
         return { key: row.key, count: row.count, title: titles[row.key] || row.key };
       }),
-      topCurators: topN(curators, 3),
+      topCurators: topN(curators.byCount, 3),
+      topCuratorsByValue: curatorValueRows(curators.byValue, fund, price),
       followersEarned: followersEarned,
       authorHp: authorHp,
       curationHp: curationHp,
@@ -485,7 +690,7 @@
             '</span><span class="recap-rank-name">' +
             name +
             '</span><span class="recap-rank-count">' +
-            formatInt(row.count) +
+            esc(row.label || formatInt(row.count)) +
             "</span>" +
             barHtml(row.count, max) +
             "</li>"
@@ -493,6 +698,20 @@
         })
         .join("") +
       "</ol>"
+    );
+  }
+
+  function curatorListsHtml(data) {
+    if (!data.topCurators.length && !data.topCuratorsByValue.length) {
+      return '<p class="recap-empty">None this year.</p>';
+    }
+    return (
+      '<div class="recap-curators">' +
+      '<p class="recap-curator-label">By count</p>' +
+      rankListHtml(data.topCurators, "user") +
+      '<p class="recap-curator-label">By upvote value</p>' +
+      rankListHtml(data.topCuratorsByValue, "user") +
+      "</div>"
     );
   }
 
@@ -614,13 +833,7 @@
       '<h2 class="page-title">Your ' +
       year +
       " Recap</h2>" +
-      '<p class="recap-range">@' +
-      esc(data.account) +
-      " · 1 January " +
-      year +
-      " to " +
-      esc(data.end.slice(0, 10)) +
-      " UTC</p>" +
+      recapWhoHtml(data.account, data.end) +
       "</header>" +
       '<div class="recap-grid">' +
       recapCard(
@@ -656,7 +869,7 @@
       recapCard("Top 3 posts", topPostsHtml(data.topPosts, h), year) +
       recapCard("Top 3 spaces", rankListHtml(data.topSpaces, "space"), year) +
       recapCard("Top 3 subspaces", rankListHtml(data.topSubs, "sub"), year) +
-      recapCard("Top 3 curators", rankListHtml(data.topCurators, "user"), year) +
+      recapCard("Top 3 curators", curatorListsHtml(data), year) +
       recapCard(
         "Followers earned",
         '<p class="recap-hero-num">' +
@@ -668,12 +881,12 @@
       recapCard(
         "You earned",
         '<div class="recap-earn">' +
-          "<div><strong>" +
+          '<div><p class="recap-hero-num">' +
           formatHp(data.authorHp) +
-          "</strong><span>HP author rewards</span></div>" +
-          "<div><strong>" +
+          '</p><p class="recap-hero-label">HP author rewards</p></div>' +
+          '<div><p class="recap-hero-num">' +
           formatHp(data.curationHp) +
-          "</strong><span>HP curation</span></div>" +
+          '</p><p class="recap-hero-label">HP curation</p></div>' +
           "</div>",
         year
       ) +
@@ -703,27 +916,6 @@
       "</article>" +
       "</div></section>"
     );
-  }
-
-  function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
-    var words = String(text || "").split(/\s+/);
-    var line = "";
-    var lines = [];
-    var i;
-    for (i = 0; i < words.length; i++) {
-      var test = line ? line + " " + words[i] : words[i];
-      if (ctx.measureText(test).width > maxWidth && line) {
-        lines.push(line);
-        line = words[i];
-      } else line = test;
-    }
-    if (line) lines.push(line);
-    if (maxLines && lines.length > maxLines) {
-      lines = lines.slice(0, maxLines);
-      lines[maxLines - 1] = lines[maxLines - 1].replace(/\s+\S*$/, "") + "…";
-    }
-    for (i = 0; i < lines.length; i++) ctx.fillText(lines[i], x, y + i * lineHeight);
-    return lines.length;
   }
 
   function loadHiveMark() {
@@ -781,13 +973,13 @@
     ctx.strokeStyle = "#3de0ff";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(700, 248);
-    ctx.lineTo(840, 248);
+    ctx.moveTo(700, 338);
+    ctx.lineTo(840, 338);
     ctx.stroke();
     ctx.strokeStyle = "#ff3d8a";
     ctx.beginPath();
-    ctx.moveTo(780, 930);
-    ctx.lineTo(940, 930);
+    ctx.moveTo(780, 900);
+    ctx.lineTo(940, 900);
     ctx.stroke();
     ctx.restore();
   }
@@ -805,7 +997,6 @@
       bg: themeColor("--bg", "#070707"),
       yellow: themeColor("--yellow", "#ffe14a"),
       gray: themeColor("--gray", "#d7d7d7"),
-      dim: themeColor("--gray-dim", "#9a9a9a"),
     };
   }
 
@@ -815,7 +1006,6 @@
     var palette = summaryPalette();
     var yellow = palette.yellow;
     var gray = palette.gray;
-    var dim = palette.dim;
     canvas.width = size;
     canvas.height = size;
     ctx.fillStyle = palette.bg;
@@ -829,14 +1019,11 @@
     drawCornerBrackets(ctx, size, yellow);
 
     ctx.fillStyle = yellow;
-    ctx.font = "700 42px Orbitron, sans-serif";
-    ctx.fillText("MY " + data.year + " ON HIVE", 96, 132);
+    ctx.font = "700 56px Orbitron, sans-serif";
+    ctx.fillText("MY " + data.year + " ON HIVE", 96, 168);
     ctx.fillStyle = gray;
-    ctx.font = "400 32px 'Share Tech Mono', monospace";
-    ctx.fillText("@" + data.account, 96, 180);
-    ctx.fillStyle = dim;
-    ctx.font = "400 22px 'Share Tech Mono', monospace";
-    ctx.fillText("1 Jan " + data.year + " – " + data.end.slice(0, 10) + " UTC", 96, 216);
+    ctx.font = "400 46px 'Share Tech Mono', monospace";
+    ctx.fillText("@" + data.account, 96, 240);
 
     var stats = [
       [formatInt(data.words), "words"],
@@ -847,40 +1034,19 @@
     var i;
     for (i = 0; i < stats.length; i++) {
       var x = 96 + (i % 2) * 450;
-      var y = 292 + Math.floor(i / 2) * 128;
+      var y = 460 + Math.floor(i / 2) * 210;
       ctx.fillStyle = yellow;
-      ctx.font = "400 60px 'Instrument Serif', serif";
+      ctx.font = "400 92px 'Instrument Serif', serif";
       ctx.fillText(stats[i][0], x, y);
       ctx.fillStyle = gray;
-      ctx.font = "400 24px 'Share Tech Mono', monospace";
-      ctx.fillText(stats[i][1], x, y + 34);
+      ctx.font = "400 40px 'Share Tech Mono', monospace";
+      ctx.fillText(stats[i][1], x, y + 56);
     }
 
     ctx.fillStyle = yellow;
-    ctx.font = "700 26px Orbitron, sans-serif";
-    ctx.fillText("TOP POSTS", 96, 568);
-    var posts = data.topPosts.slice(0, 3);
-    var postY = 618;
-    if (!posts.length) {
-      ctx.fillStyle = gray;
-      ctx.font = "400 28px Newsreader, serif";
-      ctx.fillText("No posts this year", 96, postY);
-    } else {
-      for (i = 0; i < posts.length; i++) {
-        ctx.fillStyle = yellow;
-        ctx.font = "700 28px Orbitron, sans-serif";
-        ctx.fillText(String(i + 1), 96, postY);
-        ctx.fillStyle = gray;
-        ctx.font = "400 28px Newsreader, serif";
-        var lines = wrapText(ctx, posts[i].title, 140, postY, 830, 34, 2);
-        postY += Math.max(1, lines) * 34 + 20;
-      }
-    }
-
-    ctx.fillStyle = yellow;
-    ctx.font = "400 26px 'Share Tech Mono', monospace";
+    ctx.font = "400 42px 'Share Tech Mono', monospace";
     ctx.textAlign = "center";
-    ctx.fillText("cyberspace77.com", size / 2, 972);
+    ctx.fillText("cyberspace77.com", size / 2, 980);
     ctx.textAlign = "left";
   }
 
@@ -1013,6 +1179,29 @@
     await paintCanvas(data);
   }
 
+  function recapTitle(account) {
+    return "2026 recap · @" + account + " — CyberSpace77";
+  }
+
+  function isMissingAccountError(err) {
+    var msg = (err && err.message) || String(err || "");
+    return /account does not exist|invalid account name/i.test(msg);
+  }
+
+  function paintUnavailable(root, err) {
+    root.innerHTML =
+      '<div class="empty-state"><h2>Recap unavailable</h2><p>' +
+      esc((err && err.message) || "Could not load this recap.") +
+      "</p></div>";
+  }
+
+  async function accountExists(account, gen) {
+    var rows = await HiveApi.getAccounts([account]);
+    if (!still(gen)) return null;
+    var row = rows && rows[0];
+    return Boolean(row && accountName(row.name) === account);
+  }
+
   async function render(opts) {
     var options = opts || {};
     state.gen += 1;
@@ -1022,16 +1211,42 @@
     var cached = state.data && state.data.account === state.author ? state.data : null;
     state.data = cached;
     state.imageBlob = null;
-    var root = options.root || $("profileSection");
+    var h = host();
+    if (h.setPageMeta) h.setPageMeta(recapTitle(state.author));
+    var root = options.root || $("view");
     if (!root) return;
+    root.innerHTML = "";
+    if (!state.author) {
+      if (h.showMissing) h.showMissing();
+      else paintUnavailable(root, { message: "Could not load this recap." });
+      return;
+    }
+    try {
+      var exists = await accountExists(state.author, gen);
+      if (!still(gen) || exists == null) return;
+      if (!exists) {
+        if (h.showMissing) h.showMissing();
+        else paintUnavailable(root, { message: "Failed to load account." });
+        return;
+      }
+    } catch (err) {
+      if (!still(gen)) return;
+      if (isMissingAccountError(err)) {
+        if (h.showMissing) h.showMissing();
+        else paintUnavailable(root, err);
+        return;
+      }
+      if (h.failAccount) h.failAccount(err.message || String(err));
+      else paintUnavailable(root, { message: "Could not load this account." });
+      return;
+    }
     if (cached) {
       await showRecap(root, cached);
       return;
     }
-    root.innerHTML =
-      '<section class="recap-page"><div class="loading-row" id="recapLoading"><span class="btn-loader" aria-hidden="true"></span> <span id="recapStatus">Generating ' +
-      YEAR +
-      " recap</span></div></section>";
+    resetFetch();
+    root.innerHTML = generatingHtml();
+    paintFetch();
     try {
       var data = await collectRecap(state.author, gen);
       if (!still(gen) || !data) return;
@@ -1039,10 +1254,7 @@
       await showRecap(root, data);
     } catch (err) {
       if (!still(gen)) return;
-      root.innerHTML =
-        '<div class="empty-state"><h2>Recap unavailable</h2><p>' +
-        esc(err.message || "Could not load this recap.") +
-        "</p></div>";
+      paintUnavailable(root, err);
     }
   }
 

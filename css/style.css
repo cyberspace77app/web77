@@ -302,6 +302,11 @@ body.is-post-open .welcome-flyer {
   padding-top: 0;
 }
 
+.is-recap .app,
+.is-recap #view {
+  max-width: none;
+}
+
 .is-profile .feed {
   max-width: 600px;
   margin-left: auto;
@@ -5472,6 +5477,8 @@ html[data-theme="light"][data-color="yellow"] .profile-handle {
 .is-profile .feed-actions,
 .is-profile .loading-row,
 .is-profile .empty-state,
+.is-recap .loading-row,
+.is-recap .empty-state,
 .is-community .feed-nav,
 .is-community .community-panel,
 .is-community .feed-actions,
@@ -14976,18 +14983,18 @@ a.proposal-id:focus-visible {
 }
 
 /* ─── 2026 recap ─── */
-.is-profile .recap-page,
 .recap-page {
   max-width: 960px;
   margin: 0 auto 2rem;
+  padding-top: 0.35rem;
 }
 
 .recap-head {
-  margin-bottom: 1.25rem;
+  margin-bottom: 0.85rem;
 }
 
 .recap-kicker {
-  margin: 0 0 0.35rem;
+  margin: 0 0 0.15rem;
   font-family: var(--font-display);
   font-size: 0.68rem;
   font-weight: 600;
@@ -14996,10 +15003,32 @@ a.proposal-id:focus-visible {
   color: var(--gray);
 }
 
-.recap-range {
-  margin: -0.6rem 0 0;
+.recap-head .page-title {
+  margin: 0 0 0.2rem;
+}
+
+.recap-who {
+  margin: 0;
   color: var(--gray);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+}
+
+.recap-who a {
+  color: var(--gray);
+}
+
+.recap-who a:hover {
+  color: var(--yellow);
+}
+
+.recap-who-name {
+  font-size: inherit;
+}
+
+.recap-range {
+  margin: 0;
+  color: var(--gray);
+  font-size: inherit;
 }
 
 .recap-grid {
@@ -15104,16 +15133,20 @@ a.proposal-id:focus-visible {
   font-size: 0.82rem;
 }
 
-.recap-split,
-.recap-earn {
+.recap-split {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
   margin-top: 0.85rem;
 }
 
-.recap-split strong,
-.recap-earn strong {
+.recap-earn {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.15rem;
+}
+
+.recap-split strong {
   display: block;
   font-family: var(--font-serif);
   font-size: 1.35rem;
@@ -15122,8 +15155,7 @@ a.proposal-id:focus-visible {
   text-shadow: var(--glow-yellow);
 }
 
-.recap-split span,
-.recap-earn span {
+.recap-split span {
   color: var(--gray);
   font-size: 0.75rem;
 }
@@ -15253,6 +15285,40 @@ a.proposal-id:focus-visible {
   box-shadow: 0 0 8px var(--shadow-yellow-glow);
 }
 
+.recap-curators {
+  min-height: 0;
+}
+
+.recap-curator-label {
+  margin: 0 0 0.3rem;
+  color: var(--gray-dim);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.recap-curators .recap-rank {
+  margin: 0 0 0.55rem;
+}
+
+.recap-curators .recap-rank + .recap-curator-label {
+  margin-top: 0;
+  padding-top: 0.75rem;
+}
+
+.recap-curators .recap-rank:last-child {
+  margin-bottom: 0;
+}
+
+.recap-curators .recap-rank li {
+  margin: 0 0 0.38rem;
+}
+
+.recap-curators .recap-rank li:last-child {
+  margin-bottom: 0;
+}
+
 .recap-summary-copy {
   margin: 0 0 0.7rem;
   color: var(--gray);
@@ -15281,6 +15347,132 @@ a.proposal-id:focus-visible {
   color: var(--red-bright);
 }
 
+.recap-gen {
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+.recap-gen-card {
+  aspect-ratio: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+.recap-gen-now {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-serif);
+  font-size: 1.85rem;
+  line-height: 1.15;
+  color: var(--yellow);
+  text-shadow: var(--glow-yellow);
+}
+
+.recap-gen-detail {
+  min-height: 1.2em;
+  margin: 0.35rem 0 0;
+  color: var(--gray);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+
+.recap-gen-steps {
+  list-style: none;
+  margin: 1.15rem 0 0;
+  padding: 0.85rem 0 0;
+  border-top: 1px solid var(--red-faint);
+}
+
+.recap-gen-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.42rem;
+  color: var(--gray-dim);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+}
+
+.recap-gen-steps li:last-child {
+  margin-bottom: 0;
+}
+
+.recap-gen-steps li::before {
+  content: "";
+  flex: 0 0 0.45rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 1px solid var(--gray-dim);
+  border-radius: 50%;
+}
+
+.recap-gen-steps li.is-done {
+  color: var(--gray);
+}
+
+.recap-gen-steps li.is-done::before {
+  border-color: var(--yellow);
+  background: var(--yellow);
+}
+
+.recap-gen-steps li.is-current {
+  color: var(--yellow);
+}
+
+.recap-gen-steps li.is-current::before {
+  border-color: var(--yellow);
+  box-shadow: var(--shadow-yellow-glow);
+}
+
+.recap-gen-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 46px;
+  margin-top: 0.75rem;
+  background: var(--bg-hint);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.recap-gen-word {
+  margin-left: 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1;
+  color: var(--gray);
+}
+
+.recap-gen-pct {
+  margin-left: auto;
+  margin-right: 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: var(--gray-dim);
+}
+
+.recap-gen-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--yellow);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recap-gen-bar {
+    transition: none;
+  }
+}
+
 @media (max-width: 720px) {
   .recap-grid {
     grid-template-columns: 1fr;
@@ -15288,9 +15480,5 @@ a.proposal-id:focus-visible {
 
   .recap-card.recap-card-summary {
     grid-column: auto;
-  }
-
-  .recap-earn {
-    grid-template-columns: 1fr;
   }
 }

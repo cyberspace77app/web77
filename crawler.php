@@ -1411,6 +1411,9 @@ function cs77_noindex(array $route, array $page): bool
     if ($name === "communities" && (string)($route["page"] ?? "") === "create") {
         return true;
     }
+    if ($name === "profile" && (string)($route["page"] ?? "") === "recap") {
+        return true;
+    }
     $title = (string)($page["title"] ?? "");
     if (strpos($title, "Not found") === 0) {
         return true;

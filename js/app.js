@@ -5497,7 +5497,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (page === "replies") return "replies";
     if (page === "wallet") return "wallet";
     if (page === "about") return "about";
-    if (page === "recap") return "recap";
     return "";
   }
 
@@ -5508,8 +5507,15 @@ let CS77_FILTER_LOW_REP = 20;
     if (!a) return "/";
     const p = normalizeProfilePage(page) || "posts";
     if (p === "posts") return "/@" + a;
-    if (p === "recap") return "/@" + a + "/recap/2026";
     return "/@" + a + "/" + p;
+  }
+
+  function pathForRecap(author) {
+    const a = String(author || "")
+      .replace(/^@/, "")
+      .toLowerCase();
+    if (!a) return "/";
+    return "/@" + a + "/recap/2026";
   }
 
   function profileHref(author, page) {
@@ -5591,7 +5597,7 @@ let CS77_FILTER_LOW_REP = 20;
       path === pathForProfile(user, "comments") ||
       path === pathForProfile(user, "replies") ||
       path === pathForProfile(user, "wallet") ||
-      path === pathForProfile(user, "recap")
+      path === pathForRecap(user)
     );
   }
 
@@ -6153,6 +6159,7 @@ let CS77_FILTER_LOW_REP = 20;
       if (at === 0 && parts.length === 2) {
         const rawPage = String(parts[1] || "").trim().toLowerCase();
         if (rawPage === "followers" || rawPage === "following") return { name: "notfound" };
+        if (rawPage === "recap") return { name: "recap", author };
         const page = normalizeProfilePage(parts[1]);
         if (page) return { name: "profile", author, page };
       }
@@ -6162,7 +6169,7 @@ let CS77_FILTER_LOW_REP = 20;
         String(parts[1] || "").trim().toLowerCase() === "recap" &&
         String(parts[2] || "").trim() === "2026"
       ) {
-        return { name: "profile", author, page: "recap" };
+        return { name: "recap", author };
       }
       const permlink = parts[at + 1];
       if (permlink) return { name: "post", author, permlink };
@@ -6179,6 +6186,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (r.name === "post") return "post:" + r.author + "/" + r.permlink;
     if (r.name === "profile") return "profile:" + r.author + ":" + (r.page || "posts") + feedFromKey();
+    if (r.name === "recap") return "recap:" + r.author + feedFromKey();
     if (r.name === "community") return "community:" + r.community + ":" + r.page + feedFromKey();
     if (r.name === "settings") return "settings:" + (r.page || "general");
     if (r.name === "search") return "search:" + (r.page || "users");
@@ -6223,6 +6231,8 @@ let CS77_FILTER_LOW_REP = 20;
       const rest = base.slice(8);
       const colon = rest.lastIndexOf(":");
       path = colon >= 0 ? pathForProfile(rest.slice(0, colon), rest.slice(colon + 1)) : pathForProfile(rest);
+    } else if (base.indexOf("recap:") === 0) {
+      path = pathForRecap(base.slice(6));
     } else if (base.indexOf("community:") === 0) {
       const rest = base.slice(11);
       const colon = rest.lastIndexOf(":");
@@ -7032,6 +7042,10 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (r.name === "profile") {
       renderProfile(r.author, r.page);
+      return;
+    }
+    if (r.name === "recap") {
+      renderRecap(r.author);
       return;
     }
     if (r.name === "community") renderCommunity(r.community, r.page);
@@ -8713,7 +8727,7 @@ let CS77_FILTER_LOW_REP = 20;
       const commentsUrl = HiveMd.escapeHtml(profileHref(user, "comments"));
       const repliesUrl = HiveMd.escapeHtml(profileHref(user, "replies"));
       const walletUrl = HiveMd.escapeHtml(profileHref(user, "wallet"));
-      const recapUrl = HiveMd.escapeHtml(profileHref(user, "recap"));
+      const recapUrl = HiveMd.escapeHtml(appHref(pathForRecap(user)));
       sessionSlot.innerHTML = `
         <div class="session-menu" id="sessionMenu">
           <div class="session-chip">
@@ -21033,7 +21047,7 @@ let CS77_FILTER_LOW_REP = 20;
   function pageMetaType() {
     const route = parseRoute();
     if (route && route.name === "post") return "article";
-    if (route && route.name === "profile") return "profile";
+    if (route && (route.name === "profile" || route.name === "recap")) return "profile";
     return "website";
   }
 
@@ -21041,6 +21055,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (options && options.noindex) return true;
     if (!route || route.name === "notfound") return true;
     if (route.name === "settings" || route.name === "search" || route.name === "publish") return true;
+    if (route.name === "recap") return true;
     if (route.name === "communities" && route.page === "create") return true;
     const title = String(document.title || "");
     return title.indexOf("Not found") === 0;
@@ -21057,6 +21072,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (route.name === "welcome") return "/";
     if (route.name === "profile") return pathForProfile(route.author, route.page);
+    if (route.name === "recap") return pathForRecap(route.author);
     if (route.name === "community") return pathForCommunity(route.community, route.page);
     if (route.name === "post") return "/@" + route.author + "/" + route.permlink;
     if (route.name === "tags") return "/spaces";
@@ -21083,7 +21099,11 @@ let CS77_FILTER_LOW_REP = 20;
       const from = readFeedFromQuery();
       if (
         from &&
-        (route.name === "feed" || route.name === "profile" || route.name === "community" || route.name === "welcome")
+        (route.name === "feed" ||
+          route.name === "profile" ||
+          route.name === "recap" ||
+          route.name === "community" ||
+          route.name === "welcome")
       ) {
         url.searchParams.set("from", from.author + "/" + from.permlink);
       }
@@ -27128,7 +27148,6 @@ let CS77_FILTER_LOW_REP = 20;
     if (page === "replies") return "Replies · " + a + " — CyberSpace77";
     if (page === "wallet") return "Wallet · " + a + " — CyberSpace77";
     if (page === "about") return "About · " + a + " — CyberSpace77";
-    if (page === "recap") return "2026 recap · " + a + " — CyberSpace77";
     return a + " — CyberSpace77";
   }
 
@@ -35086,10 +35105,7 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function profileSectionLoadingHtml() {
-    const r = parseRoute();
-    const recap = r && r.name === "profile" && normalizeProfilePage(r.page) === "recap";
-    const label = recap ? "Generating 2026 recap" : "Loading…";
-    return `<div class="loading-row" id="profileSectionStatus"><span class="btn-loader" aria-hidden="true"></span> ${label}</div>`;
+    return `<div class="loading-row" id="profileSectionStatus"><span class="btn-loader" aria-hidden="true"></span> Loading…</div>`;
   }
 
   // The banner stays when this author is already on screen. A new profile
@@ -35738,85 +35754,6 @@ let CS77_FILTER_LOW_REP = 20;
     releaseProfileSectionHold();
   }
 
-  let recapScriptPromise = null;
-
-  function loadRecapScript() {
-    if (window.RecapPage && typeof window.RecapPage.render === "function") {
-      return Promise.resolve(window.RecapPage);
-    }
-    if (recapScriptPromise) return recapScriptPromise;
-    recapScriptPromise = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "/js/recap.js?v=0.25.77";
-      script.async = true;
-      script.onload = () => {
-        if (window.RecapPage && typeof window.RecapPage.render === "function") resolve(window.RecapPage);
-        else reject(new Error("Recap page did not load."));
-      };
-      script.onerror = () => reject(new Error("Recap page did not load."));
-      document.body.appendChild(script);
-    }).catch((err) => {
-      recapScriptPromise = null;
-      throw err;
-    });
-    return recapScriptPromise;
-  }
-
-  async function publishYearRecap(payload) {
-    const user = observer();
-    if (!user) {
-      openLogin();
-      throw new Error("Log in to publish your recap.");
-    }
-    const blob = payload && payload.imageBlob;
-    if (!blob) throw new Error("The recap image is not ready.");
-    const file = new File([blob], (payload && payload.fileName) || "my-2026-on-hive.png", {
-      type: "image/png",
-    });
-    const url = await uploadHiveImage(file, user);
-    resetPublishForm();
-    applyPublishForm({
-      title: (payload && payload.title) || "My 2026 on Hive",
-      body: "![" + ((payload && payload.title) || "My 2026 on Hive") + "](" + url + ")\n\n" + ((payload && payload.body) || ""),
-      tags: Array.isArray(payload && payload.tags) ? payload.tags : ["hive", "cyberspace77", "yearonhive", "recap", "2026"],
-    });
-    persistPublishDraftNow();
-    navigate(appHref("/publish"));
-  }
-
-  async function fillProfileRecap(name, tab) {
-    const section = profileSectionEl();
-    if (!section) return;
-    try {
-      const page = await loadRecapScript();
-      if (!profileRouteStill(name, tab)) return;
-      await page.render({
-        author: name,
-        root: section,
-        host: {
-          still() {
-            return profileRouteStill(name, tab);
-          },
-          user: observer,
-          openLogin: openLogin,
-          spaceHref: favoriteTagHref,
-          communityHref: communityHref,
-          profileHref: profileHref,
-          postHref(author, permlink) {
-            return appHref("/@" + author + "/" + permlink);
-          },
-          publishRecap: publishYearRecap,
-        },
-      });
-    } catch (err) {
-      if (!profileRouteStill(name, tab)) return;
-      profileSectionHtml(
-        `<div class="empty-state"><h2>Recap unavailable</h2><p>${HiveMd.escapeHtml(err.message || "Could not load this recap.")}</p></div>`
-      );
-    }
-    if (profileRouteStill(name, tab)) releaseProfileSectionHold();
-  }
-
   async function renderProfileSection(name, tab, pageLoad) {
     if (!profileRouteStill(name, tab)) return;
     if (tab === "wallet") {
@@ -35825,10 +35762,6 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (tab === "about") {
       await fillProfileAbout(name, tab);
-      return;
-    }
-    if (tab === "recap") {
-      await fillProfileRecap(name, tab);
       return;
     }
     const status = $("#profileSectionStatus");
@@ -35865,6 +35798,7 @@ let CS77_FILTER_LOW_REP = 20;
     resetProfileState();
     clearError();
     document.body.classList.remove("is-profile");
+    document.body.classList.remove("is-recap");
     setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
     view.innerHTML = notFoundHtml(msg || "Failed to load account.");
   }
@@ -46503,6 +46437,8 @@ let CS77_FILTER_LOW_REP = 20;
       );
     } else if (r.name === "profile") {
       setProfileMeta(r.author, r.page);
+    } else if (r.name === "recap") {
+      setPageMeta("2026 recap · @" + String(r.author || "").replace(/^@/, "").toLowerCase() + " — CyberSpace77");
     } else if (r.name === "community") {
       setCommunityMeta(r.community, r.page);
     } else if (r.name === "tags") {
@@ -46620,6 +46556,7 @@ let CS77_FILTER_LOW_REP = 20;
       return { k: "p", id: "post:" + route.author + "/" + route.permlink };
     }
     if (route.name === "profile" && route.author) return { k: "u", id: "profile:" + route.author };
+    if (route.name === "recap" && route.author) return { k: "u", id: "profile:" + route.author };
     if (route.name === "settings") return { k: "i", id: "settings" };
     if (route.name === "search") return { k: "i", id: "search" };
     if (isDaoRoute(route)) return { k: "i", id: "dao" };
@@ -47035,7 +46972,7 @@ let CS77_FILTER_LOW_REP = 20;
   // Profile tabs and posts opened on top of a parked feed share one return.
   // Leaving that stack drops it, so a later profile does not jump past the feed.
   function noteProfileReturnStep(fromPop, pushed, routeName) {
-    const onStack = routeName === "profile" || routeName === "post";
+    const onStack = routeName === "profile" || routeName === "recap" || routeName === "post";
     if (fromPop) {
       profileReturnOpen = profileReturnSteps > 0 && onStack;
       return;
@@ -47880,7 +47817,11 @@ let CS77_FILTER_LOW_REP = 20;
     parkedNavForLayerSteps = 1 + between;
     // A profile list parked under the next profile is not the feed that
     // opened this profile stack.
-    if (nextRoute && nextRoute.name === "profile" && !isProfileListKey(currentViewKey)) {
+    if (
+      nextRoute &&
+      (nextRoute.name === "profile" || nextRoute.name === "recap") &&
+      !isProfileListKey(currentViewKey)
+    ) {
       profileReturnNav = nav;
       profileReturnSteps = 1 + between;
       profileReturnOpen = true;
@@ -48918,6 +48859,110 @@ let CS77_FILTER_LOW_REP = 20;
     );
   }
 
+  let recapScriptPromise = null;
+
+  function loadRecapScript() {
+    if (window.RecapPage && typeof window.RecapPage.render === "function") {
+      return Promise.resolve(window.RecapPage);
+    }
+    if (recapScriptPromise) return recapScriptPromise;
+    recapScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/js/recap.js?v=0.25.95";
+      script.async = true;
+      script.onload = () => {
+        if (window.RecapPage && typeof window.RecapPage.render === "function") resolve(window.RecapPage);
+        else reject(new Error("Recap page did not load."));
+      };
+      script.onerror = () => reject(new Error("Recap page did not load."));
+      document.body.appendChild(script);
+    }).catch((err) => {
+      recapScriptPromise = null;
+      throw err;
+    });
+    return recapScriptPromise;
+  }
+
+  async function publishYearRecap(payload) {
+    const user = observer();
+    if (!user) {
+      openLogin();
+      throw new Error("Log in to publish your recap.");
+    }
+    const blob = payload && payload.imageBlob;
+    if (!blob) throw new Error("The recap image is not ready.");
+    const file = new File([blob], (payload && payload.fileName) || "my-2026-on-hive.png", {
+      type: "image/png",
+    });
+    const url = await uploadHiveImage(file, user);
+    resetPublishForm();
+    applyPublishForm({
+      title: (payload && payload.title) || "My 2026 on Hive",
+      body: "![" + ((payload && payload.title) || "My 2026 on Hive") + "](" + url + ")\n\n" + ((payload && payload.body) || ""),
+      tags: Array.isArray(payload && payload.tags) ? payload.tags : ["hive", "cyberspace77", "yearonhive", "recap", "2026"],
+    });
+    persistPublishDraftNow();
+    navigate(appHref("/publish"));
+  }
+
+  function recapRouteStill(name) {
+    const r = parseRoute();
+    if (!r || r.name !== "recap") return false;
+    const author = String(r.author || "")
+      .replace(/^@/, "")
+      .toLowerCase();
+    return author === name;
+  }
+
+  async function renderRecap(author) {
+    const name = String(author || "")
+      .replace(/^@/, "")
+      .toLowerCase();
+    if (isBlacklistedUser(name)) {
+      showMissingProfile("This user was blacklisted.");
+      return;
+    }
+    let page;
+    try {
+      page = await loadRecapScript();
+    } catch (err) {
+      if (!recapRouteStill(name)) return;
+      view.innerHTML = `<div class="empty-state"><h2>Recap unavailable</h2><p>${HiveMd.escapeHtml(err.message || "Could not load this recap.")}</p></div>`;
+      return;
+    }
+    if (!recapRouteStill(name)) return;
+    try {
+      await page.render({
+        author: name,
+        host: {
+          still() {
+            return recapRouteStill(name);
+          },
+          user: observer,
+          openLogin: openLogin,
+          spaceHref: favoriteTagHref,
+          communityHref: communityHref,
+          profileHref: profileHref,
+          postHref(author, permlink) {
+            return appHref("/@" + author + "/" + permlink);
+          },
+          publishRecap: publishYearRecap,
+          setPageMeta: setPageMeta,
+          showMissing: showMissingProfile,
+          failAccount(msg) {
+            showError(msg);
+            document.body.classList.remove("is-account-sub");
+            setPageMeta("Not found — CyberSpace77", "", "", { noindex: true });
+            view.innerHTML = notFoundHtml("Could not load this account.");
+          },
+        },
+      });
+    } catch (err) {
+      if (!recapRouteStill(name)) return;
+      view.innerHTML = `<div class="empty-state"><h2>Recap unavailable</h2><p>${HiveMd.escapeHtml(err.message || "Could not load this recap.")}</p></div>`;
+    }
+  }
+
   let joinScriptPromise = null;
 
   function loadJoinScript() {
@@ -49238,6 +49283,7 @@ let CS77_FILTER_LOW_REP = 20;
         "is-profile",
         r.name === "profile" || r.name === "community"
       );
+      document.body.classList.toggle("is-recap", r.name === "recap");
       document.body.classList.toggle("is-community", r.name === "community");
       document.body.classList.toggle("is-dao", isDaoRoute(r));
     }
@@ -49366,6 +49412,24 @@ let CS77_FILTER_LOW_REP = 20;
       if (!routeStill(key)) return;
       currentViewKey = key;
       liveFeedNav = isProfileListKey(key) ? nav : 0;
+      showRouteFocus();
+      return;
+    }
+    if (r.name === "recap") {
+      const canonical = pathForRecap(r.author);
+      const here = currentPath().replace(/\/+$/, "") || "/";
+      if (here !== canonical) {
+        navigate(withFeedFrom(canonical), true);
+        return;
+      }
+      currentViewKey = key;
+      liveFeedNav = 0;
+      accountMenuSubNav = false;
+      accountMenuProfile = false;
+      await renderRecap(r.author);
+      if (!routeStill(key)) return;
+      currentViewKey = key;
+      liveFeedNav = 0;
       showRouteFocus();
       return;
     }
