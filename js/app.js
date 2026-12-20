@@ -46250,7 +46250,7 @@ let CS77_FILTER_LOW_REP = 20;
   function hivePoweredByHtml() {
     return `<h3>powered by</h3>
         <div class="social-links about-social">
-          <a class="btn-social btn-social-gray" href="https://hive.io/" aria-label="hive.io"><span class="hive-mark" aria-hidden="true"></span></a>
+          <a class="btn-social btn-social-gray" href="https://hive.io/"><span class="hive-mark" aria-hidden="true"></span>hive blockchain</a>
         </div>`;
   }
 

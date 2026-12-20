@@ -10023,6 +10023,10 @@ html[data-theme="light"] .footer {
   mask: url("../assets/hive.svg") center / contain no-repeat;
 }
 
+.btn-social:has(.hive-mark) {
+  gap: 0.45rem;
+}
+
 /* A text-shadow transition between two currentColor colors snaps.
    This number fades, and the shadow keeps the text color. */
 @property --social-shadow-a {
