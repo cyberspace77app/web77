@@ -173,7 +173,7 @@ function cs77_profile_page(string $raw): string
     if ($page === "" || $page === "posts" || $page === "blog") {
         return "posts";
     }
-    if ($page === "comments" || $page === "replies" || $page === "wallet" || $page === "about") {
+    if ($page === "comments" || $page === "replies" || $page === "wallet" || $page === "about" || $page === "recap") {
         return $page;
     }
     return "";
@@ -430,13 +430,13 @@ function cs77_route(string $pathname): array
         if (!preg_match("/^[a-z0-9.\\-]{3,16}$/", $author)) {
             return $route;
         }
-        if ($at === 0 && count($parts) <= 2) {
-            if (count($parts) === 1) {
-                $route["name"] = "profile";
-                $route["author"] = $author;
-                $route["page"] = "posts";
-                return $route;
-            }
+        if ($at === 0 && count($parts) === 1) {
+            $route["name"] = "profile";
+            $route["author"] = $author;
+            $route["page"] = "posts";
+            return $route;
+        }
+        if ($at === 0 && count($parts) === 2) {
             $rawPage = strtolower(trim($parts[1]));
             if ($rawPage === "followers" || $rawPage === "following") {
                 return $route;
@@ -448,6 +448,17 @@ function cs77_route(string $pathname): array
                 $route["page"] = $page;
                 return $route;
             }
+        }
+        if (
+            $at === 0 &&
+            count($parts) === 3 &&
+            strtolower(trim($parts[1])) === "recap" &&
+            trim($parts[2]) === "2026"
+        ) {
+            $route["name"] = "profile";
+            $route["author"] = $author;
+            $route["page"] = "recap";
+            return $route;
         }
         $permlink = $parts[$at + 1] ?? "";
         if ($permlink !== "") {
@@ -985,6 +996,9 @@ function cs77_profile_title(string $author, string $page): string
     if ($page === "about") {
         return "About · " . $name . " — CyberSpace77";
     }
+    if ($page === "recap") {
+        return "2026 recap · " . $name . " — CyberSpace77";
+    }
     return $name . " — CyberSpace77";
 }
 
@@ -1317,6 +1331,9 @@ function cs77_canonical_path(array $route): string
         }
         if ($page === "" || $page === "posts") {
             return "/@" . $author;
+        }
+        if ($page === "recap") {
+            return "/@" . $author . "/recap/2026";
         }
         return "/@" . $author . "/" . $page;
     }

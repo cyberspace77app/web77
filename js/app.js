@@ -5497,6 +5497,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (page === "replies") return "replies";
     if (page === "wallet") return "wallet";
     if (page === "about") return "about";
+    if (page === "recap") return "recap";
     return "";
   }
 
@@ -5507,6 +5508,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (!a) return "/";
     const p = normalizeProfilePage(page) || "posts";
     if (p === "posts") return "/@" + a;
+    if (p === "recap") return "/@" + a + "/recap/2026";
     return "/@" + a + "/" + p;
   }
 
@@ -5588,7 +5590,8 @@ let CS77_FILTER_LOW_REP = 20;
     return (
       path === pathForProfile(user, "comments") ||
       path === pathForProfile(user, "replies") ||
-      path === pathForProfile(user, "wallet")
+      path === pathForProfile(user, "wallet") ||
+      path === pathForProfile(user, "recap")
     );
   }
 
@@ -6146,12 +6149,20 @@ let CS77_FILTER_LOW_REP = 20;
       if (!/^[a-z0-9.\-]{3,16}$/.test(author)) {
         return { name: "notfound" };
       }
-      if (at === 0 && parts.length <= 2) {
-        if (parts.length === 1) return { name: "profile", author, page: "posts" };
+      if (at === 0 && parts.length === 1) return { name: "profile", author, page: "posts" };
+      if (at === 0 && parts.length === 2) {
         const rawPage = String(parts[1] || "").trim().toLowerCase();
         if (rawPage === "followers" || rawPage === "following") return { name: "notfound" };
         const page = normalizeProfilePage(parts[1]);
         if (page) return { name: "profile", author, page };
+      }
+      if (
+        at === 0 &&
+        parts.length === 3 &&
+        String(parts[1] || "").trim().toLowerCase() === "recap" &&
+        String(parts[2] || "").trim() === "2026"
+      ) {
+        return { name: "profile", author, page: "recap" };
       }
       const permlink = parts[at + 1];
       if (permlink) return { name: "post", author, permlink };
@@ -8702,6 +8713,7 @@ let CS77_FILTER_LOW_REP = 20;
       const commentsUrl = HiveMd.escapeHtml(profileHref(user, "comments"));
       const repliesUrl = HiveMd.escapeHtml(profileHref(user, "replies"));
       const walletUrl = HiveMd.escapeHtml(profileHref(user, "wallet"));
+      const recapUrl = HiveMd.escapeHtml(profileHref(user, "recap"));
       sessionSlot.innerHTML = `
         <div class="session-menu" id="sessionMenu">
           <div class="session-chip">
@@ -8719,6 +8731,7 @@ let CS77_FILTER_LOW_REP = 20;
                   <a class="session-account-link" href="${commentsUrl}">Comments</a>
                   <a class="session-account-link" href="${repliesUrl}">Replies</a>
                   <a class="session-account-link" href="${walletUrl}">Wallet</a>
+                  <a class="session-account-link" href="${recapUrl}">2026 Recap</a>
                   <a class="session-account-link" href="${HiveMd.escapeHtml(appHref("/settings"))}">Settings</a>
                   ${switchUserMenuHtml(user)}
                   <button type="button" class="session-account-link" id="accountLogoutBtn">Logout</button>
@@ -27115,6 +27128,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (page === "replies") return "Replies · " + a + " — CyberSpace77";
     if (page === "wallet") return "Wallet · " + a + " — CyberSpace77";
     if (page === "about") return "About · " + a + " — CyberSpace77";
+    if (page === "recap") return "2026 recap · " + a + " — CyberSpace77";
     return a + " — CyberSpace77";
   }
 
@@ -35072,7 +35086,10 @@ let CS77_FILTER_LOW_REP = 20;
   }
 
   function profileSectionLoadingHtml() {
-    return `<div class="loading-row" id="profileSectionStatus"><span class="btn-loader" aria-hidden="true"></span> Loading…</div>`;
+    const r = parseRoute();
+    const recap = r && r.name === "profile" && normalizeProfilePage(r.page) === "recap";
+    const label = recap ? "Generating 2026 recap" : "Loading…";
+    return `<div class="loading-row" id="profileSectionStatus"><span class="btn-loader" aria-hidden="true"></span> ${label}</div>`;
   }
 
   // The banner stays when this author is already on screen. A new profile
@@ -35721,6 +35738,85 @@ let CS77_FILTER_LOW_REP = 20;
     releaseProfileSectionHold();
   }
 
+  let recapScriptPromise = null;
+
+  function loadRecapScript() {
+    if (window.RecapPage && typeof window.RecapPage.render === "function") {
+      return Promise.resolve(window.RecapPage);
+    }
+    if (recapScriptPromise) return recapScriptPromise;
+    recapScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/js/recap.js?v=0.25.70";
+      script.async = true;
+      script.onload = () => {
+        if (window.RecapPage && typeof window.RecapPage.render === "function") resolve(window.RecapPage);
+        else reject(new Error("Recap page did not load."));
+      };
+      script.onerror = () => reject(new Error("Recap page did not load."));
+      document.body.appendChild(script);
+    }).catch((err) => {
+      recapScriptPromise = null;
+      throw err;
+    });
+    return recapScriptPromise;
+  }
+
+  async function publishYearRecap(payload) {
+    const user = observer();
+    if (!user) {
+      openLogin();
+      throw new Error("Log in to publish your recap.");
+    }
+    const blob = payload && payload.imageBlob;
+    if (!blob) throw new Error("The recap image is not ready.");
+    const file = new File([blob], (payload && payload.fileName) || "my-2026-on-hive.png", {
+      type: "image/png",
+    });
+    const url = await uploadHiveImage(file, user);
+    resetPublishForm();
+    applyPublishForm({
+      title: (payload && payload.title) || "My 2026 on Hive",
+      body: "![" + ((payload && payload.title) || "My 2026 on Hive") + "](" + url + ")\n\n" + ((payload && payload.body) || ""),
+      tags: Array.isArray(payload && payload.tags) ? payload.tags : ["hive", "cyberspace77", "yearonhive", "recap", "2026"],
+    });
+    persistPublishDraftNow();
+    navigate(appHref("/publish"));
+  }
+
+  async function fillProfileRecap(name, tab) {
+    const section = profileSectionEl();
+    if (!section) return;
+    try {
+      const page = await loadRecapScript();
+      if (!profileRouteStill(name, tab)) return;
+      await page.render({
+        author: name,
+        root: section,
+        host: {
+          still() {
+            return profileRouteStill(name, tab);
+          },
+          user: observer,
+          openLogin: openLogin,
+          spaceHref: favoriteTagHref,
+          communityHref: communityHref,
+          profileHref: profileHref,
+          postHref(author, permlink) {
+            return appHref("/@" + author + "/" + permlink);
+          },
+          publishRecap: publishYearRecap,
+        },
+      });
+    } catch (err) {
+      if (!profileRouteStill(name, tab)) return;
+      profileSectionHtml(
+        `<div class="empty-state"><h2>Recap unavailable</h2><p>${HiveMd.escapeHtml(err.message || "Could not load this recap.")}</p></div>`
+      );
+    }
+    if (profileRouteStill(name, tab)) releaseProfileSectionHold();
+  }
+
   async function renderProfileSection(name, tab, pageLoad) {
     if (!profileRouteStill(name, tab)) return;
     if (tab === "wallet") {
@@ -35729,6 +35825,10 @@ let CS77_FILTER_LOW_REP = 20;
     }
     if (tab === "about") {
       await fillProfileAbout(name, tab);
+      return;
+    }
+    if (tab === "recap") {
+      await fillProfileRecap(name, tab);
       return;
     }
     const status = $("#profileSectionStatus");
@@ -49045,7 +49145,7 @@ let CS77_FILTER_LOW_REP = 20;
     }
     quietSmartHeader();
     const r = parseRoute();
-    // Account-menu comments, replies, and wallet collapse the banner on mobile.
+    // Account-menu comments, replies, wallet, and recap collapse the banner on mobile.
     // Profile-nav tabs keep that collapse. A direct link to one's account, and
     // account-menu Profile, show the banner again.
     const fromAccountMenu =
