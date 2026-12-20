@@ -458,14 +458,14 @@ function cs77_api_logs_prepare(): void
         } elseif (is_file($bak)) {
             @unlink($bak);
         }
-    }
-    $temps = glob($dir . "/*.tmp");
-    if (!is_array($temps)) {
-        return;
-    }
-    foreach ($temps as $tmp) {
-        if (is_file($tmp)) {
-            @unlink($tmp);
+        $temps = glob($path . ".*.tmp");
+        if (!is_array($temps)) {
+            continue;
+        }
+        foreach ($temps as $tmp) {
+            if (is_file($tmp)) {
+                @unlink($tmp);
+            }
         }
     }
 }
@@ -823,8 +823,14 @@ function cs77_api_secret_file(string $name, bool $hex): string
         }
     }
     @chmod($tmp, 0600);
-    if (!@rename($tmp, $path)) {
+    // link() publishes the finished key only when the path is still empty.
+    // rename() would replace a key another request just wrote.
+    if (!function_exists("link") || !@link($tmp, $path)) {
         @unlink($tmp);
+        clearstatcache(true, $path);
+        if (!is_file($path)) {
+            throw new RuntimeException("key");
+        }
         $existing = trim((string)file_get_contents($path));
         if ($hex) {
             $existing = strtolower($existing);
@@ -835,6 +841,7 @@ function cs77_api_secret_file(string $name, bool $hex): string
         $cache[$name] = $existing;
         return $existing;
     }
+    @unlink($tmp);
     @chmod($path, 0600);
     $cache[$name] = $created;
     return $created;
