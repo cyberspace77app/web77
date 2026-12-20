@@ -369,7 +369,7 @@
       '<p class="settings-note" id="joinBlock" hidden></p>' +
       "</section>" +
       '<section class="join-step" id="joinSaveStep">' +
-      "<h3>3. Save your password</h3>" +
+      "<h3>3. Download your password</h3>" +
       '<div class="settings-field" id="joinKeyField">' +
       '<label class="settings-label" for="joinKey">Password</label>' +
       '<div class="subspace-key-line">' +
