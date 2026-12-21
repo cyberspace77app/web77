@@ -209,6 +209,40 @@ function cs77_api_log_dir(): string
     return __DIR__ . "/logs";
 }
 
+function cs77_api_prepare_log_dir(): bool
+{
+    $dir = cs77_api_log_dir();
+    if (is_dir($dir)) {
+        return true;
+    }
+    if (!mkdir($dir, 0750, true) && !is_dir($dir)) {
+        return false;
+    }
+    @chmod($dir, 0750);
+    return is_dir($dir);
+}
+
+function cs77_api_limit_log_file(string $path): void
+{
+    clearstatcache(true, $path);
+    if (!is_file($path)) {
+        return;
+    }
+    $perms = fileperms($path);
+    if ($perms === false) {
+        @chmod($path, 0640);
+        return;
+    }
+    $mode = $perms & 0777;
+    $next = $mode & 0660;
+    if (($next & 0600) !== 0600) {
+        $next = 0640;
+    }
+    if ($next !== $mode) {
+        @chmod($path, $next);
+    }
+}
+
 function cs77_api_log_path(): string
 {
     return cs77_api_log_dir() . "/account-creation.log";
@@ -293,13 +327,15 @@ function cs77_api_rate_allow(string $kind): bool
 {
     [$ipLimit, $allLimit, $slot] = cs77_api_rate_limits($kind);
     $dir = cs77_api_log_dir();
-    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
+    if (!cs77_api_prepare_log_dir()) {
         throw new RuntimeException("rate");
     }
-    $handle = fopen($dir . "/join-rate.lock", "c");
+    $lock = $dir . "/join-rate.lock";
+    $handle = fopen($lock, "c");
     if ($handle === false) {
         throw new RuntimeException("rate");
     }
+    cs77_api_limit_log_file($lock);
     $locked = false;
     try {
         $deadline = microtime(true) + 1;
@@ -395,7 +431,7 @@ function cs77_api_gate_cache_write(string $creator, int $daily, bool $ready): vo
         return;
     }
     try {
-        if (!is_dir(cs77_api_log_dir()) && !mkdir(cs77_api_log_dir(), 0750, true) && !is_dir(cs77_api_log_dir())) {
+        if (!cs77_api_prepare_log_dir()) {
             return;
         }
         cs77_api_write_atomic(cs77_api_gate_cache_path(), $payload . "\n");
@@ -415,13 +451,15 @@ function cs77_api_gate_cache_clear(): void
 function cs77_api_with_lock(callable $fn)
 {
     $dir = cs77_api_log_dir();
-    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
+    if (!cs77_api_prepare_log_dir()) {
         throw new RuntimeException("log");
     }
-    $handle = fopen($dir . "/account-creation.lock", "c");
+    $lock = $dir . "/account-creation.lock";
+    $handle = fopen($lock, "c");
     if ($handle === false) {
         throw new RuntimeException("log");
     }
+    cs77_api_limit_log_file($lock);
     $locked = false;
     try {
         $deadline = microtime(true) + 8;
@@ -448,6 +486,23 @@ function cs77_api_with_lock(callable $fn)
 function cs77_api_logs_prepare(): void
 {
     $dir = cs77_api_log_dir();
+    foreach ([
+        "/account-creation.log",
+        "/account-creation.pending",
+        "/account-creation.lock",
+        "/powVerify-used.log",
+        "/join-rate.log",
+        "/join-rate.lock",
+        "/join-gate.cache",
+    ] as $name) {
+        cs77_api_limit_log_file($dir . $name);
+    }
+    $archives = glob($dir . "/archive/account-creation-*.log");
+    if (is_array($archives)) {
+        foreach ($archives as $archive) {
+            cs77_api_limit_log_file($archive);
+        }
+    }
     foreach (["/account-creation.pending", "/powVerify-used.log"] as $name) {
         $path = $dir . $name;
         $bak = $path . ".bak";
@@ -503,10 +558,12 @@ function cs77_api_write_atomic(string $path, string $contents): void
             @unlink($tmp);
         }
     }
+    cs77_api_limit_log_file($tmp);
     if (!cs77_api_replace_file($tmp, $path)) {
         @unlink($tmp);
         throw new RuntimeException("log");
     }
+    cs77_api_limit_log_file($path);
 }
 
 function cs77_api_replace_file(string $tmp, string $path): bool
@@ -586,9 +643,12 @@ function cs77_api_rotate(int $maxBytes): void
         return;
     }
     $archive = cs77_api_log_dir() . "/archive";
-    if (!is_dir($archive) && !mkdir($archive, 0750, true) && !is_dir($archive)) {
-        error_log("[cs77 join] could not open the log archive");
-        return;
+    if (!is_dir($archive)) {
+        if (!mkdir($archive, 0750, true) && !is_dir($archive)) {
+            error_log("[cs77 join] could not open the log archive");
+            return;
+        }
+        @chmod($archive, 0750);
     }
     $dest = $archive . "/account-creation-" . $newest . ".log";
     $suffix = 2;
@@ -602,7 +662,9 @@ function cs77_api_rotate(int $maxBytes): void
     }
     if (!rename($path, $dest)) {
         error_log("[cs77 join] could not archive the account log");
+        return;
     }
+    cs77_api_limit_log_file($dest);
 }
 
 function cs77_api_counts(array $rows): array
@@ -659,6 +721,7 @@ function cs77_api_append_log(string $username): void
         }
     } finally {
         fclose($handle);
+        cs77_api_limit_log_file(cs77_api_log_path());
     }
 }
 
