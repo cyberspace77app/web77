@@ -595,6 +595,15 @@
     return Array.isArray(result) ? result : [];
   }
 
+  // Same alphabetical page as lookup_accounts, with the raw reputation score.
+  async function listAccountReputations(lowerBound, limit) {
+    const name = accountName(lowerBound);
+    if (!name) return [];
+    const lim = Math.min(Math.max(limit || 20, 1), 100);
+    const result = await hiveRpc("condenser_api.get_account_reputations", [name, lim]);
+    return Array.isArray(result) ? result : [];
+  }
+
   async function getTrendingTags(startTag, limit) {
     const start = String(startTag || "");
     const lim = Math.min(Math.max(limit || 50, 1), 250);
@@ -2337,6 +2346,7 @@
     accountNotifications,
     getAccounts,
     lookupAccounts,
+    listAccountReputations,
     getTrendingTags,
     getDynamicGlobalProperties,
     getActiveVotes,

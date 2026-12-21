@@ -17114,17 +17114,37 @@ let CS77_FILTER_LOW_REP = 20;
     else addFavoriteUser(name);
   }
 
-  function searchUserRowHtml(name, mode) {
+  function searchUserName(item) {
+    if (typeof item === "string") return item;
+    return String((item && item.name) || "");
+  }
+
+  function searchUserNames(items) {
+    return (items || []).map(searchUserName).filter(Boolean);
+  }
+
+  function searchUserRowHtml(item, mode) {
+    const name = searchUserName(item);
     const safe = HiveMd.escapeHtml(name);
     const fav = isFavoriteUser(name);
     const action =
       mode === "favorite"
         ? `<button type="button" class="fav-tag-remove" data-toggle-user="${safe}" aria-label="Remove @${safe}">×</button>`
         : `<button type="button" class="community-fav-btn${fav ? " is-saved" : ""}" data-toggle-user="${safe}" aria-pressed="${fav ? "true" : "false"}" aria-label="${fav ? "Remove @" + safe + " from favorites" : "Add @" + safe + " to favorites"}">${fav ? "Favorite" : "Add"}</button>`;
+    const rawRep = item && typeof item === "object" ? item.reputation : null;
+    const repHtml =
+      rawRep == null || rawRep === ""
+        ? ""
+        : `<span class="meta-sep" aria-hidden="true">·</span>${reputationHtml(
+            Math.floor(HiveMd.displayReputation(rawRep))
+          )}`;
     return `<div class="community-row search-user-row" data-account="${safe}">
         <a class="community-row-main" href="${HiveMd.escapeHtml(profileHref(name))}">
           ${avatarImgHtml(name, "small")}
-          <span class="community-row-text">@${safe}</span>
+          <span class="search-user-id">
+            <span class="community-row-text">@${safe}</span>
+            ${repHtml}
+          </span>
         </a>
         ${action}
       </div>`;
@@ -17251,8 +17271,8 @@ let CS77_FILTER_LOW_REP = 20;
     }
     list.className = "community-list";
     if (page === "users") {
-      const names = state.results;
-      list.innerHTML = names.map((name) => searchUserRowHtml(name)).join("");
+      const names = searchUserNames(state.results);
+      list.innerHTML = state.results.map((item) => searchUserRowHtml(item)).join("");
       stampAvatars(list);
       if (!names.some((name) => !Avatars.has(name))) return;
       await prepareAvatars(names);
@@ -17295,9 +17315,10 @@ let CS77_FILTER_LOW_REP = 20;
       if (!hasRows) list.innerHTML = html;
       else list.insertAdjacentHTML("beforeend", html);
       stampAvatars(list);
-      await prepareAvatars(items);
+      const names = searchUserNames(items);
+      await prepareAvatars(names);
       if (gen !== searchGen || !list.isConnected || searchPageName() !== page) return;
-      paintSearchUserAvatars(items);
+      paintSearchUserAvatars(names);
       return;
     }
     const names = items.map((item) => item && item.name);
@@ -17499,7 +17520,7 @@ let CS77_FILTER_LOW_REP = 20;
   // Enter opens a profile only when the typed name is already in the results.
   function openMatchedUser(raw) {
     const name = userSearchQuery(raw);
-    if (!name || searchPages.users.results.indexOf(name) === -1) return false;
+    if (!name || !searchPages.users.results.some((row) => searchUserName(row) === name)) return false;
     if (searchUserTimer) {
       clearTimeout(searchUserTimer);
       searchUserTimer = 0;
@@ -17511,12 +17532,13 @@ let CS77_FILTER_LOW_REP = 20;
   async function fetchUserSearchPage(query, cursor) {
     const q = userSearchQuery(query);
     if (!/^[a-z0-9.\-]{1,16}$/.test(q)) return { items: [], done: true, cursor: "" };
-    const names = await HiveApi.lookupAccounts(cursor || q, SEARCH_USER_LIMIT);
+    const rows = await HiveApi.listAccountReputations(cursor || q, SEARCH_USER_LIMIT);
     const items = [];
     let lastSeen = cursor || "";
     let passedPrefix = false;
-    for (let i = 0; i < names.length; i++) {
-      const name = String(names[i] || "").toLowerCase();
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || {};
+      const name = String(row.account || "").toLowerCase();
       if (!name) continue;
       lastSeen = name;
       if (cursor && name === cursor) continue;
@@ -17525,11 +17547,11 @@ let CS77_FILTER_LOW_REP = 20;
         break;
       }
       if (!normalizeUserName(name)) continue;
-      items.push(name);
+      items.push({ name, reputation: row.reputation });
     }
     return {
       items,
-      done: passedPrefix || names.length < SEARCH_USER_LIMIT,
+      done: passedPrefix || rows.length < SEARCH_USER_LIMIT,
       cursor: lastSeen,
     };
   }
@@ -17787,11 +17809,11 @@ let CS77_FILTER_LOW_REP = 20;
   function takeNewSearchItems(page, existing, items) {
     const seen = new Set();
     existing.forEach((item) => {
-      seen.add(page === "subspaces" ? item.name : item);
+      seen.add(page === "subspaces" || page === "users" ? searchUserName(item) : item);
     });
     const out = [];
     items.forEach((item) => {
-      const key = page === "subspaces" ? item && item.name : item;
+      const key = page === "subspaces" || page === "users" ? searchUserName(item) : item;
       if (!key || seen.has(key)) return;
       seen.add(key);
       out.push(item);

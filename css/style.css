@@ -4352,6 +4352,14 @@ button.join-download:disabled {
   text-shadow: var(--glow-yellow);
 }
 
+.search-user-id {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .search-user-row .community-row-text {
   display: block;
   overflow: hidden;
@@ -4365,8 +4373,21 @@ button.join-download:disabled {
   text-shadow: none;
 }
 
+.search-user-row .meta-sep,
+.search-user-row .meta-rep {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.search-user-row .meta-rep {
+  color: var(--gray);
+}
+
 .search-user-row .community-row-main:hover .community-row-text,
-.search-user-row .community-row-main:focus-visible .community-row-text {
+.search-user-row .community-row-main:focus-visible .community-row-text,
+.search-user-row .community-row-main:hover .meta-rep,
+.search-user-row .community-row-main:focus-visible .meta-rep {
   color: var(--yellow);
   text-shadow: var(--glow-yellow);
 }
