@@ -3851,10 +3851,6 @@ a.tag:hover {
   border-top: 1px solid var(--border);
 }
 
-.about h3 a {
-  color: inherit;
-}
-
 .join-title {
   margin-bottom: 0;
 }
@@ -15091,6 +15087,10 @@ a.proposal-id:focus-visible {
   padding-bottom: 2.15rem;
 }
 
+.recap-card:has(.recap-posts) {
+  aspect-ratio: auto;
+}
+
 .recap-year {
   position: absolute;
   right: 0.9rem;
@@ -15246,8 +15246,11 @@ a.proposal-id:focus-visible {
 
 .recap-rank-n {
   color: var(--yellow);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
   font-size: 0.75rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
   text-shadow: var(--glow-yellow);
 }
 
@@ -15289,29 +15292,8 @@ a.proposal-id:focus-visible {
   min-height: 0;
 }
 
-.recap-curator-label {
-  margin: 0 0 0.3rem;
-  color: var(--gray-dim);
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.recap-curators .recap-rank {
-  margin: 0 0 0.55rem;
-}
-
-.recap-curators .recap-rank + .recap-curator-label {
-  margin-top: 0;
-  padding-top: 0.75rem;
-}
-
-.recap-curators .recap-rank:last-child {
-  margin-bottom: 0;
-}
-
 .recap-curators .recap-rank li {
+  grid-template-columns: 1.2rem minmax(0, 1fr);
   margin: 0 0 0.38rem;
 }
 
@@ -15476,6 +15458,11 @@ a.proposal-id:focus-visible {
 @media (max-width: 720px) {
   .recap-grid {
     grid-template-columns: 1fr;
+  }
+
+  .recap-card:has(.recap-curators) {
+    aspect-ratio: auto;
+    overflow: visible;
   }
 
   .recap-card.recap-card-summary {

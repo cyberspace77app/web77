@@ -484,46 +484,26 @@
     var i;
     for (i = 0; i < posts.length; i++) noteActiveVotes(curatorVotes, account, posts[i]);
     for (i = 0; i < comments.length; i++) noteActiveVotes(curatorVotes, account, comments[i]);
-    var byCount = new Map();
     var byValue = [];
     curatorVotes.forEach(function (voted, voter) {
       var keys = Object.keys(voted);
       var count = keys.length;
       var rshares = 0;
       for (var k = 0; k < keys.length; k++) rshares += Number(voted[keys[k]]) || 0;
-      byCount.set(voter, count);
       byValue.push({ key: voter, count: count, rshares: rshares });
     });
     byValue.sort(function (a, b) {
       return b.rshares - a.rshares || b.count - a.count || String(a.key).localeCompare(String(b.key));
     });
-    return { byCount: byCount, byValue: byValue.slice(0, 3) };
-  }
-
-  function formatRshares(n) {
-    var v = Number(n) || 0;
-    if (v >= 1e12) return (v / 1e12).toFixed(2) + "T rshares";
-    if (v >= 1e9) return (v / 1e9).toFixed(2) + "B rshares";
-    if (v >= 1e6) return (v / 1e6).toFixed(2) + "M rshares";
-    return formatInt(v) + " rshares";
-  }
-
-  function curatorValueRows(rows, fund, price) {
-    return rows.map(function (row) {
-      var hbd = fund && price && global.HiveApi ? HiveApi.rsharesToHbd(row.rshares, fund, price) : 0;
-      return {
-        key: row.key,
-        count: hbd > 0 ? hbd : row.rshares,
-        votes: row.count,
-        label: hbd > 0 ? formatHp(hbd) + " HBD" : formatRshares(row.rshares),
-      };
+    return byValue.slice(0, 10).map(function (row) {
+      return { key: row.key, count: row.rshares };
     });
   }
 
   function tallyPosts(posts) {
     var words = 0;
     var months = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    var postDays = {};
+    var days = {};
     var spaces = new Map();
     var subspaces = new Map();
     var i;
@@ -532,7 +512,7 @@
       words += wordCount(post.body);
       var month = monthIndex(post.created);
       if (month >= 0) months[month] += 1;
-      postDays[String(post.created || "").slice(0, 10)] = true;
+      days[String(post.created || "").slice(0, 10)] = true;
       var community = postCommunity(post);
       if (community) bump(subspaces, community);
       addPostTags(spaces, post);
@@ -543,7 +523,8 @@
     return {
       words: words,
       months: months,
-      activeDays: Object.keys(postDays).length,
+      days: days,
+      activeDays: Object.keys(days).length,
       spaces: spaces,
       subspaces: subspaces,
       topPosts: posts.slice(0, 3).map(function (item) {
@@ -557,13 +538,14 @@
     };
   }
 
-  function tallyComments(comments, months) {
+  function tallyComments(comments, months, days) {
     var words = 0;
     for (var i = 0; i < comments.length; i++) {
       var comment = comments[i];
       words += wordCount(comment.body);
       var month = monthIndex(comment.created);
       if (month >= 0) months[month] += 1;
+      if (days) days[String(comment.created || "").slice(0, 10)] = true;
     }
     return words;
   }
@@ -580,22 +562,12 @@
     finishFetch("comments");
 
     var postStats = tallyPosts(posts);
-    postStats.words += tallyComments(comments, postStats.months);
-    var curators = tallyCurators(account, posts, comments);
+    postStats.words += tallyComments(comments, postStats.months, postStats.days);
+    postStats.activeDays = Object.keys(postStats.days).length;
+    var topCuratorsByValue = tallyCurators(account, posts, comments);
 
     setFetch("value");
     var props = await HiveApi.getDynamicGlobalProperties();
-    if (!still(gen)) return null;
-    var fund = null;
-    var price = null;
-    try {
-      fund = await HiveApi.getRewardFund();
-      if (!still(gen)) return null;
-      price = await HiveApi.getMedianHistoryPrice();
-    } catch (e) {
-      fund = null;
-      price = null;
-    }
     if (!still(gen)) return null;
     finishFetch("value");
     var authorHp = 0;
@@ -651,8 +623,7 @@
       topSubs: topSubs.map(function (row) {
         return { key: row.key, count: row.count, title: titles[row.key] || row.key };
       }),
-      topCurators: topN(curators.byCount, 3),
-      topCuratorsByValue: curatorValueRows(curators.byValue, fund, price),
+      topCuratorsByValue: topCuratorsByValue,
       followersEarned: followersEarned,
       authorHp: authorHp,
       curationHp: curationHp,
@@ -671,10 +642,11 @@
     return "";
   }
 
-  function rankListHtml(rows, kind) {
+  function rankListHtml(rows, kind, showCount) {
     if (!rows.length) return '<p class="recap-empty">None this year.</p>';
     var max = rows[0].count || 1;
     var h = host();
+    var withCount = showCount !== false;
     return (
       '<ol class="recap-rank">' +
       rows
@@ -689,9 +661,10 @@
             (i + 1) +
             '</span><span class="recap-rank-name">' +
             name +
-            '</span><span class="recap-rank-count">' +
-            esc(row.label || formatInt(row.count)) +
             "</span>" +
+            (withCount
+              ? '<span class="recap-rank-count">' + esc(row.label || formatInt(row.count)) + "</span>"
+              : "") +
             barHtml(row.count, max) +
             "</li>"
           );
@@ -701,18 +674,8 @@
     );
   }
 
-  function curatorListsHtml(data) {
-    if (!data.topCurators.length && !data.topCuratorsByValue.length) {
-      return '<p class="recap-empty">None this year.</p>';
-    }
-    return (
-      '<div class="recap-curators">' +
-      '<p class="recap-curator-label">By count</p>' +
-      rankListHtml(data.topCurators, "user") +
-      '<p class="recap-curator-label">By upvote value</p>' +
-      rankListHtml(data.topCuratorsByValue, "user") +
-      "</div>"
-    );
+  function curatorListHtml(data) {
+    return '<div class="recap-curators">' + rankListHtml(data.topCuratorsByValue, "user", false) + "</div>";
   }
 
   function yearMarkHtml(year) {
@@ -776,7 +739,7 @@
       "### By the numbers",
       "- " + formatInt(data.posts) + " posts and " + formatInt(data.comments) + " comments",
       "- " + formatInt(data.words) + " words written",
-      "- Active on " + formatInt(data.activeDays) + " posting days",
+      "- Active on " + formatInt(data.activeDays) + " days with a post or comment",
       "- " + formatInt(data.followersEarned) + " followers earned",
       "",
     ];
@@ -858,7 +821,7 @@
         '<p class="recap-hero-num">' +
           formatInt(data.activeDays) +
           "</p>" +
-          '<p class="recap-hero-label">days with a post</p>' +
+          '<p class="recap-hero-label">days with a post or comment</p>' +
           '<div class="recap-ring" style="--p:' +
           activePct +
           '"><span>' +
@@ -869,7 +832,7 @@
       recapCard("Top 3 posts", topPostsHtml(data.topPosts, h), year) +
       recapCard("Top 3 spaces", rankListHtml(data.topSpaces, "space"), year) +
       recapCard("Top 3 subspaces", rankListHtml(data.topSubs, "sub"), year) +
-      recapCard("Top 3 curators", curatorListsHtml(data), year) +
+      recapCard("Top 10 curators", curatorListHtml(data), year) +
       recapCard(
         "Followers earned",
         '<p class="recap-hero-num">' +
@@ -904,7 +867,7 @@
       formatInt(data.comments) +
       " comments, on " +
       formatInt(data.activeDays) +
-      " posting days.</p>" +
+      " days with a post or comment.</p>" +
       '<canvas id="recapCanvas" class="recap-canvas" width="1080" height="1080" aria-label="My ' +
       year +
       ' on Hive summary"></canvas>' +

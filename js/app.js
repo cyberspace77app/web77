@@ -46313,7 +46313,10 @@ let CS77_FILTER_LOW_REP = 20;
            <a class="btn-social btn-social-gray" href="https://github.com/cyberspace77app/web77">github</a>
         </div>
         ${hivePoweredByHtml()}
-        <h3><a href="${HiveMd.escapeHtml(appHref("/imprint"))}">imprint</a></h3>
+        <h3>imprint</h3>
+        <div class="social-links about-social">
+          <a class="btn-social btn-social-gray" href="${HiveMd.escapeHtml(appHref("/imprint"))}">imprint</a>
+        </div>
       </section>
     `;
   }
@@ -48868,7 +48871,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (recapScriptPromise) return recapScriptPromise;
     recapScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/recap.js?v=0.25.95";
+      script.src = "/js/recap.js?v=0.25.99";
       script.async = true;
       script.onload = () => {
         if (window.RecapPage && typeof window.RecapPage.render === "function") resolve(window.RecapPage);
