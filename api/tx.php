@@ -146,7 +146,7 @@ function tx_pubkey_on_curve(string $key): bool
 
 function tx_pubkey_bytes(string $encoded): string
 {
-    if (!preg_match("/^STM[1-9A-HJ-NP-Za-km-z]{40,60}$/", $encoded)) {
+    if (!preg_match("/^STM[1-9A-HJ-NP-Za-km-z]{40,60}$/D", $encoded)) {
         throw new HiveUserException("Could not create the account.");
     }
     try {
@@ -174,10 +174,10 @@ function tx_authority(string $encoded): string
 
 function tx_fee_string($fee): string
 {
-    if (is_string($fee) && preg_match("/^(\\d+)\\.(\\d{3}) HIVE$/", trim($fee), $match)) {
+    if (is_string($fee) && preg_match("/^(\\d+)\\.(\\d{3}) HIVE$/D", trim($fee), $match)) {
         return $match[1] . "." . $match[2] . " HIVE";
     }
-    if (!is_array($fee) || !isset($fee["amount"]) || !preg_match("/^\\d+$/", (string)$fee["amount"])) {
+    if (!is_array($fee) || !isset($fee["amount"]) || !preg_match("/^\\d+$/D", (string)$fee["amount"])) {
         return "";
     }
     $precision = isset($fee["precision"]) ? (int)$fee["precision"] : 3;
@@ -192,7 +192,7 @@ function tx_fee_string($fee): string
 
 function tx_milli(string $asset): ?int
 {
-    if (!preg_match("/^(\\d+)\\.(\\d{3}) HIVE$/", $asset, $match)) {
+    if (!preg_match("/^(\\d+)\\.(\\d{3}) HIVE$/D", $asset, $match)) {
         return null;
     }
     if (strlen($match[1]) > 15) {
@@ -444,7 +444,7 @@ function tx_ref_prefix(string $blockId): int
 function tx_expiration(array $props): array
 {
     $stamp = (string)($props["time"] ?? "");
-    if (!preg_match("/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$/", $stamp)) {
+    if (!preg_match("/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$/D", $stamp)) {
         throw new HiveTransportException("rpc");
     }
     $head = strtotime($stamp . " UTC");
@@ -473,7 +473,7 @@ function tx_create_account(string $creator, string $name, string $owner, string 
     }
     $blockId = strtolower((string)($props["head_block_id"] ?? ""));
     $blockNum = (int)($props["head_block_number"] ?? 0);
-    if (!preg_match("/^[0-9a-f]{40}$/", $blockId) || $blockNum < 1) {
+    if (!preg_match("/^[0-9a-f]{40}$/D", $blockId) || $blockNum < 1) {
         throw new HiveTransportException("rpc");
     }
     $refNum = $blockNum & 0xffff;

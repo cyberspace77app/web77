@@ -156,6 +156,9 @@ function cs77_api_post(): void
     } catch (HiveUserException $err) {
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 400);
     }
+    if (count(array_unique([$owner, $active, $posting, $memo])) !== 4) {
+        cs77_api_json(["ok" => false, "error" => "Could not create the account."], 400);
+    }
     $payload = cs77_api_text($body, "powVerify");
     if ($payload === "") {
         cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
@@ -172,19 +175,19 @@ function cs77_api_post(): void
     if ($opened["error"] !== "") {
         cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
     }
+    $bound = isset($opened["username"]) && is_string($opened["username"]) ? $opened["username"] : "";
+    if ($bound === "" || strlen($bound) !== strlen($name) || !hash_equals($bound, $name)) {
+        cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
+    }
     $signature = (string)$opened["signature"];
     $expires = (int)$opened["expires"];
     try {
         cs77_api_powVerify_consume($signature, $expires);
     } catch (HiveUserException $err) {
-        cs77_api_json(["ok" => false, "error" => $err->getMessage()], 400);
+        cs77_api_json(["ok" => false, "error" => cs77_api_public_error($err->getMessage(), "Verification did not pass. Verify again.")], 400);
     } catch (Throwable $err) {
         error_log("[cs77 join] verification could not be stored");
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 502);
-    }
-    $bound = isset($opened["username"]) && is_string($opened["username"]) ? $opened["username"] : "";
-    if ($bound === "" || strlen($bound) !== strlen($name) || !hash_equals($bound, $name)) {
-        cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
     }
     $wif = "";
     try {
@@ -235,10 +238,12 @@ function cs77_api_post(): void
         if ($uncertain) {
             cs77_api_json(["ok" => false, "error" => "Verification did not pass. Verify again."], 400);
         }
-        $message = $failure instanceof HiveUserException ? $failure->getMessage() : "Could not create the account.";
+        $message = $failure instanceof HiveUserException
+            ? cs77_api_public_error($failure->getMessage())
+            : "Could not create the account.";
         cs77_api_json(["ok" => false, "error" => $message], $failure instanceof HiveUserException ? 400 : 502);
     } catch (HiveUserException $err) {
-        cs77_api_json(["ok" => false, "error" => $err->getMessage()], 400);
+        cs77_api_json(["ok" => false, "error" => cs77_api_public_error($err->getMessage())], 400);
     } catch (Throwable $err) {
         error_log("[cs77 join] account creation failed");
         cs77_api_json(["ok" => false, "error" => "Could not create the account."], 502);

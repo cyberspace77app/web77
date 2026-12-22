@@ -63,9 +63,26 @@ function cs77_api_json(array $body, int $status = 200): void
     exit;
 }
 
+function cs77_api_public_error(string $message, string $fallback = "Could not create the account."): string
+{
+    static $allowed = [
+        "The username is already taken." => true,
+        "Account creation is full for today." => true,
+        "The username is not correct." => true,
+        "Account creation is paused." => true,
+        "Could not create the account." => true,
+        "Verification did not pass. Verify again." => true,
+        "Verification expired. Verify again." => true,
+        "Too many requests. Try again later." => true,
+        "This browser could not run the check." => true,
+        "Verification did not start. Try again." => true,
+    ];
+    return isset($allowed[$message]) ? $message : $fallback;
+}
+
 function cs77_api_int($value, int $fallback, int $min, int $max): int
 {
-    if (!is_int($value) && !(is_string($value) && preg_match("/^\\d+$/", $value))) {
+    if (!is_int($value) && !(is_string($value) && preg_match("/^\\d+$/D", $value))) {
         return $fallback;
     }
     $number = (int)$value;
@@ -81,7 +98,7 @@ function cs77_api_name_ok(string $name): bool
         return false;
     }
     foreach (explode(".", $name) as $part) {
-        if (!preg_match("/^[a-z][a-z0-9-]{1,14}[a-z0-9]$/", $part)) {
+        if (!preg_match("/^[a-z][a-z0-9-]{1,14}[a-z0-9]$/D", $part)) {
             return false;
         }
     }
@@ -285,7 +302,7 @@ function cs77_api_rate_read(int $window): array
         return $state;
     }
     $head = explode(" ", (string)$lines[0]);
-    if (count($head) !== 2 || $head[0] !== "window" || !preg_match("/^\\d+$/", $head[1]) || (int)$head[1] !== $window) {
+    if (count($head) !== 2 || $head[0] !== "window" || !preg_match("/^\\d+$/D", $head[1]) || (int)$head[1] !== $window) {
         return $state;
     }
     foreach ($lines as $index => $line) {
@@ -293,7 +310,7 @@ function cs77_api_rate_read(int $window): array
             continue;
         }
         $parts = explode(" ", (string)$line);
-        if (count($parts) === 4 && $parts[0] === "all" && preg_match("/^\\d+$/", $parts[1]) && preg_match("/^\\d+$/", $parts[2]) && preg_match("/^\\d+$/", $parts[3])) {
+        if (count($parts) === 4 && $parts[0] === "all" && preg_match("/^\\d+$/D", $parts[1]) && preg_match("/^\\d+$/D", $parts[2]) && preg_match("/^\\d+$/D", $parts[3])) {
             $state["all"] = [(int)$parts[1], (int)$parts[2], (int)$parts[3]];
             continue;
         }
@@ -301,9 +318,9 @@ function cs77_api_rate_read(int $window): array
             count($parts) === 5 &&
             $parts[0] === "ip" &&
             cs77_api_powVerify_hex($parts[1], 32) &&
-            preg_match("/^\\d+$/", $parts[2]) &&
-            preg_match("/^\\d+$/", $parts[3]) &&
-            preg_match("/^\\d+$/", $parts[4])
+            preg_match("/^\\d+$/D", $parts[2]) &&
+            preg_match("/^\\d+$/D", $parts[3]) &&
+            preg_match("/^\\d+$/D", $parts[4])
         ) {
             $state["ips"][$parts[1]] = [(int)$parts[2], (int)$parts[3], (int)$parts[4]];
         }
@@ -356,11 +373,12 @@ function cs77_api_rate_allow(string $kind): bool
         if ($state["all"][$slot] >= $allLimit || $ipCounts[$slot] >= $ipLimit) {
             return false;
         }
+        if (!isset($state["ips"][$hash]) && count($state["ips"]) >= CS77_RATE_MAX_IPS) {
+            return false;
+        }
         $state["all"][$slot]++;
         $ipCounts[$slot]++;
-        if (isset($state["ips"][$hash]) || count($state["ips"]) < CS77_RATE_MAX_IPS) {
-            $state["ips"][$hash] = $ipCounts;
-        }
+        $state["ips"][$hash] = $ipCounts;
         cs77_api_rate_write($state);
         return true;
     } finally {
@@ -408,7 +426,7 @@ function cs77_api_gate_cache_read(string $creator): ?array
         ($data["creator"] ?? "") !== $creator ||
         $at < time() - CS77_GATE_CACHE_SECONDS ||
         $at > time() + 5 ||
-        (!is_int($daily) && !(is_string($daily) && preg_match("/^\\d+$/", $daily))) ||
+        (!is_int($daily) && !(is_string($daily) && preg_match("/^\\d+$/D", $daily))) ||
         !is_bool($ready)
     ) {
         return null;
@@ -602,7 +620,7 @@ function cs77_api_parse_line(string $line): ?array
     if ($count !== 4 && $count !== 7 && $count !== 8) {
         return null;
     }
-    if (!preg_match("/^\\d{4}-\\d{2}-\\d{2}$/", $parts[0]) || !preg_match("/^\\d{2}:\\d{2}:\\d{2}$/", $parts[1]) || $parts[2] !== "UTC") {
+    if (!preg_match("/^\\d{4}-\\d{2}-\\d{2}$/D", $parts[0]) || !preg_match("/^\\d{2}:\\d{2}:\\d{2}$/D", $parts[1]) || $parts[2] !== "UTC") {
         return null;
     }
     $username = $count === 8 ? $parts[4] : $parts[3];
@@ -737,8 +755,8 @@ function cs77_api_pending_rows(): array
         $parts = explode(" ", (string)$line);
         if (
             count($parts) !== 4 ||
-            !preg_match("/^\\d+$/", $parts[0]) ||
-            !preg_match("/^\\d+$/", $parts[1]) ||
+            !preg_match("/^\\d+$/D", $parts[0]) ||
+            !preg_match("/^\\d+$/D", $parts[1]) ||
             !cs77_api_powVerify_hex($parts[2], 32) ||
             !cs77_api_name_ok($parts[3])
         ) {
@@ -834,9 +852,9 @@ function cs77_api_powVerify_config(array $data): array
 function cs77_api_secret_ok(string $stored, bool $hex): bool
 {
     if ($hex) {
-        return (bool)preg_match("/^[0-9a-f]{64}$/", $stored);
+        return (bool)preg_match("/^[0-9a-f]{64}$/D", $stored);
     }
-    return (bool)preg_match("/^[A-Za-z0-9_-]{32,128}$/", $stored);
+    return (bool)preg_match("/^[A-Za-z0-9_-]{32,128}$/D", $stored);
 }
 
 function cs77_api_secret_file(string $name, bool $hex): string
@@ -845,7 +863,7 @@ function cs77_api_secret_file(string $name, bool $hex): string
     if (isset($cache[$name])) {
         return $cache[$name];
     }
-    if (!preg_match("/^[a-z0-9]+\\.key$/", $name)) {
+    if (!preg_match("/^[a-z0-9]+\\.key$/D", $name)) {
         throw new RuntimeException("key");
     }
     $path = __DIR__ . "/config/" . $name;
@@ -936,7 +954,7 @@ function cs77_api_powVerify_json(array $parameters): string
 
 function cs77_api_powVerify_hex(string $value, int $bytes): bool
 {
-    return (bool)preg_match("/^[0-9a-f]{" . ($bytes * 2) . "}$/", $value);
+    return (bool)preg_match("/^[0-9a-f]{" . ($bytes * 2) . "}$/D", $value);
 }
 
 function cs77_api_powVerify_canon(array $browser): string
@@ -992,7 +1010,7 @@ function cs77_api_powVerify_create(int $cost, int $counter, int $limit, int $exp
         $cost < 10000 || $cost > 2000000 ||
         $counter < 0 || $counter > $limit || $limit < 1 || $limit > 200000 ||
         $expiresAt < 1 || !cs77_api_powVerify_hex($stamp, 32) ||
-        !cs77_api_name_ok($username)
+        !cs77_api_join_name_ok($username)
     ) {
         throw new RuntimeException("powVerify");
     }
@@ -1031,7 +1049,7 @@ function cs77_api_powVerify_issue(int $cost, int $counterMin, int $counterMax, s
     if (!cs77_api_powVerify_hex($stamp, 32) || !hash_equals(cs77_api_powVerify_passing_stamp(), $stamp)) {
         throw new RuntimeException("powVerify");
     }
-    if (!cs77_api_name_ok($username)) {
+    if (!cs77_api_join_name_ok($username)) {
         throw new RuntimeException("powVerify");
     }
     return cs77_api_powVerify_create($cost, random_int($counterMin, $counterMax), $counterMax, time() + CS77_PoWVerify_TTL, $stamp, $username);
@@ -1084,7 +1102,7 @@ function cs77_api_powVerify_open(string $payload, int $cost): array
         !is_string($prefix) || !cs77_api_powVerify_hex($prefix, 16) ||
         !is_string($salt) || !cs77_api_powVerify_hex($salt, 16) ||
         !is_string($stamp) || !cs77_api_powVerify_hex($stamp, 32) ||
-        !is_string($username) || !cs77_api_name_ok($username) ||
+        !is_string($username) || !cs77_api_join_name_ok($username) ||
         !is_int($counter) || $counter < 0 || $counter > $limit ||
         !is_string($derivedKey) || !cs77_api_powVerify_hex($derivedKey, 32)
     ) {
@@ -1158,7 +1176,7 @@ function cs77_api_powVerify_rows(): array
     $rows = [];
     foreach (cs77_api_read_lines(cs77_api_powVerify_path()) as $line) {
         $parts = explode(" ", (string)$line);
-        if (count($parts) !== 2 || !preg_match("/^\\d+$/", $parts[0]) || !cs77_api_powVerify_hex($parts[1], 32)) {
+        if (count($parts) !== 2 || !preg_match("/^\\d+$/D", $parts[0]) || !cs77_api_powVerify_hex($parts[1], 32)) {
             continue;
         }
         $expires = (int)$parts[0];
@@ -1241,7 +1259,7 @@ function cs77_api_decrypt_active(string $stored): string
 
 function cs77_api_http(string $url, string $method, ?string $body, array $headers, int $timeout = 12, int $connect = 5): array
 {
-    if (!preg_match("~^https://[a-z0-9.-]+(?:[/?#]|$)~i", $url)) {
+    if (!preg_match("~^https://[a-z0-9.-]+(?:[/?#]|$)~iD", $url)) {
         throw new RuntimeException("url");
     }
     if (!function_exists("curl_init")) {

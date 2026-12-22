@@ -38,10 +38,10 @@ function cs77_origin(): string
 {
     $host = (string)($_SERVER["HTTP_HOST"] ?? "cyberspace77.com");
     $host = str_replace(["\r", "\n", " "], "", $host);
-    if ($host === "" || !preg_match("/^[A-Za-z0-9.:_-]+$/", $host)) {
+    if ($host === "" || !preg_match("/^[A-Za-z0-9.:_-]+$/D", $host)) {
         $host = "cyberspace77.com";
     }
-    $local = (bool)preg_match("/^(localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?$/i", $host);
+    $local = (bool)preg_match("/^(localhost|127\\.0\\.0\\.1|\\[::1\\])(?::\\d+)?$/iD", $host);
     $https = !$local;
     if (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off") {
         $https = true;
@@ -84,12 +84,25 @@ function cs77_request_fragment(): string
     return $decoded === "" ? $frag : $decoded;
 }
 
+function cs77_permlink_ok(string $permlink): bool
+{
+    $length = strlen($permlink);
+    if ($length < 1 || $length > 256) {
+        return false;
+    }
+    return !preg_match('/[\\x00-\\x1F\\x7F\\s\\/\\\\#?]/', $permlink);
+}
+
 function cs77_fragment_comment(string $fragment): array
 {
     if (!preg_match("/^@([a-z0-9.\\-]{3,16})\\/([^\\s#?]+)/i", $fragment, $match)) {
         return ["author" => "", "permlink" => ""];
     }
-    return ["author" => strtolower($match[1]), "permlink" => $match[2]];
+    $permlink = $match[2];
+    if (!cs77_permlink_ok($permlink)) {
+        return ["author" => "", "permlink" => ""];
+    }
+    return ["author" => strtolower($match[1]), "permlink" => $permlink];
 }
 
 function cs77_one_line(string $text): string
@@ -116,9 +129,31 @@ function cs77_absolute_url(string $url, string $origin): string
     return $origin . "/" . $url;
 }
 
+function cs77_safe_image(string $url, string $origin): string
+{
+    $url = trim($url);
+    if ($url === "" || strlen($url) > 2048 || preg_match('/[\\x00-\\x1F\\x7F\\s]/', $url)) {
+        return "";
+    }
+    $absolute = cs77_absolute_url($url, $origin);
+    if ($absolute === "" || strlen($absolute) > 2048 || preg_match('/[\\x00-\\x1F\\x7F\\s]/', $absolute)) {
+        return "";
+    }
+    $parts = parse_url($absolute);
+    if (!is_array($parts)) {
+        return "";
+    }
+    $scheme = strtolower((string)($parts["scheme"] ?? ""));
+    $host = (string)($parts["host"] ?? "");
+    if (($scheme !== "http" && $scheme !== "https") || $host === "" || isset($parts["user"]) || isset($parts["pass"])) {
+        return "";
+    }
+    return $absolute;
+}
+
 function cs77_is_community_name(string $raw): bool
 {
-    return (bool)preg_match("/^hive-\\d+$/i", trim($raw));
+    return (bool)preg_match("/^hive-\\d+$/iD", trim($raw));
 }
 
 function cs77_community_name(string $raw): string
@@ -137,7 +172,7 @@ function cs77_community_from_token(string $raw): string
         return $named;
     }
     $token = trim($raw);
-    if (!preg_match("/^\\d+$/", $token)) {
+    if (!preg_match("/^\\d+$/D", $token)) {
         return "";
     }
     return cs77_community_name("hive-" . $token);
@@ -181,7 +216,7 @@ function cs77_profile_page(string $raw): string
 
 function cs77_proposal_id(string $raw): ?int
 {
-    if (!preg_match("/^(?:0|[1-9][0-9]*)$/", $raw)) {
+    if (!preg_match("/^(?:0|[1-9][0-9]*)$/D", $raw)) {
         return null;
     }
     if (strlen($raw) > 10 || (strlen($raw) === 10 && strcmp($raw, "2147483647") > 0)) {
@@ -195,7 +230,7 @@ function cs77_hive_account(string $raw): string
     $name = strtolower(trim($raw));
     $name = preg_replace("/^@+/", "", $name);
     $name = is_string($name) ? $name : "";
-    if (!preg_match("/^[a-z0-9.\\-]{3,16}$/", $name)) {
+    if (!preg_match("/^[a-z0-9.\\-]{3,16}$/D", $name)) {
         return "";
     }
     return $name;
@@ -209,7 +244,7 @@ function cs77_route_tag(string $raw): string
     if ($tag === "" || strlen($tag) > 24) {
         return "";
     }
-    if (!preg_match("/^[a-z0-9][a-z0-9-]*$/", $tag)) {
+    if (!preg_match("/^[a-z0-9][a-z0-9-]*$/D", $tag)) {
         return "";
     }
     return $tag;
@@ -327,7 +362,7 @@ function cs77_route(string $pathname): array
     if ($first === "witness") {
         if (count($parts) === 2 && isset($parts[1][0]) && $parts[1][0] === "@") {
             $author = strtolower(substr($parts[1], 1));
-            if (preg_match("/^[a-z0-9.\\-]{3,16}$/", $author)) {
+            if (preg_match("/^[a-z0-9.\\-]{3,16}$/D", $author)) {
                 $route["name"] = "witness";
                 $route["author"] = $author;
                 return $route;
@@ -408,7 +443,7 @@ function cs77_route(string $pathname): array
         }
         return $route;
     }
-    if (preg_match("/^\\d+$/", $first) && count($parts) <= 2) {
+    if (preg_match("/^\\d+$/D", $first) && count($parts) <= 2) {
         $community = cs77_community_from_token($first);
         $page = count($parts) === 1 ? "latest" : cs77_community_page($parts[1]);
         if ($community !== "" && $page !== "") {
@@ -427,7 +462,7 @@ function cs77_route(string $pathname): array
     }
     if ($at >= 0) {
         $author = strtolower(substr($parts[$at], 1));
-        if (!preg_match("/^[a-z0-9.\\-]{3,16}$/", $author)) {
+        if (!preg_match("/^[a-z0-9.\\-]{3,16}$/D", $author)) {
             return $route;
         }
         if ($at === 0 && count($parts) === 1) {
@@ -462,6 +497,9 @@ function cs77_route(string $pathname): array
         }
         $permlink = $parts[$at + 1] ?? "";
         if ($permlink !== "") {
+            if (!cs77_permlink_ok($permlink)) {
+                return $route;
+            }
             $route["name"] = "post";
             $route["author"] = $author;
             $route["permlink"] = $permlink;
@@ -1233,20 +1271,27 @@ function cs77_replace_meta(string $html, string $attr, string $key, string $cont
 {
     $tag = "<meta " . $attr . "=\"" . $key . "\" content=\"" . cs77_escape($content) . "\">";
     $pattern = "/<meta\\s+" . preg_quote($attr, "/") . "=\"" . preg_quote($key, "/") . "\"\\s+content=\"[^\"]*\"\\s*\\/?>/i";
-    $next = preg_replace($pattern, $tag, $html, 1, $count);
+    $next = preg_replace_callback($pattern, static function () use ($tag): string {
+        return $tag;
+    }, $html, 1, $count);
     if (!is_string($next) || $count !== 1) {
         return str_replace("</head>", "  " . $tag . "\n</head>", $html);
     }
     return $next;
 }
 
-function cs77_page_url(string $origin): string
+function cs77_page_url(array $route): string
 {
-    $path = parse_url(cs77_request_uri(), PHP_URL_PATH);
-    if (!is_string($path) || $path === "") {
-        $path = "/";
+    $canonical = cs77_canonical_url($route);
+    if ($canonical !== "") {
+        return $canonical;
     }
-    return $origin . $path;
+    $path = cs77_canonical_path($route);
+    if ($path === "") {
+        $raw = parse_url(cs77_request_uri(), PHP_URL_PATH);
+        $path = is_string($raw) && $raw !== "" ? $raw : "/";
+    }
+    return "https://cyberspace77.com" . $path;
 }
 
 function cs77_og_type(array $route): string
@@ -1277,7 +1322,7 @@ function cs77_feed_from_query(): string
     }
     $author = substr($raw, 0, $slash);
     $permlink = trim(substr($raw, $slash + 1));
-    if (!preg_match("/^[a-z0-9.\\-]{3,16}$/", $author) || $permlink === "") {
+    if (!preg_match("/^[a-z0-9.\\-]{3,16}$/D", $author) || !cs77_permlink_ok($permlink)) {
         return "";
     }
     return $author . "/" . $permlink;
@@ -1285,7 +1330,7 @@ function cs77_feed_from_query(): string
 
 function cs77_community_number(string $name): string
 {
-    if (!preg_match("/^hive-(\\d+)$/", strtolower($name), $match)) {
+    if (!preg_match("/^hive-(\\d+)$/D", strtolower($name), $match)) {
         return "";
     }
     return $match[1];
@@ -1351,7 +1396,7 @@ function cs77_canonical_path(array $route): string
     if ($name === "post") {
         $author = (string)($route["author"] ?? "");
         $permlink = (string)($route["permlink"] ?? "");
-        if ($author === "" || $permlink === "") {
+        if ($author === "" || !cs77_permlink_ok($permlink)) {
             return "";
         }
         return "/@" . $author . "/" . $permlink;
@@ -1446,7 +1491,9 @@ function cs77_set_canonical(string $html, string $href): string
     }
     $tag = "<link rel=\"canonical\" href=\"" . cs77_escape($href) . "\">";
     if (preg_match($pattern, $html)) {
-        $next = preg_replace($pattern, $tag, $html, 1);
+        $next = preg_replace_callback($pattern, static function () use ($tag): string {
+            return $tag;
+        }, $html, 1);
         return is_string($next) ? $next : $html;
     }
     return str_replace("</head>", "  " . $tag . "\n</head>", $html);
@@ -1475,15 +1522,21 @@ function cs77_apply(string $html, array $page, string $origin, array $route): st
     $description = !empty($page["exact_description"])
         ? $page["description"]
         : ($page["description"] !== "" ? $page["description"] : $defaultDescription);
-    $image = cs77_absolute_url($page["image"] !== "" ? $page["image"] : $defaultImage, $origin);
+    $image = cs77_safe_image($page["image"] !== "" ? $page["image"] : $defaultImage, $origin);
+    if ($image === "") {
+        $image = cs77_safe_image($defaultImage, $origin);
+    }
     $title = $page["title"] !== "" ? $page["title"] : "CyberSpace77";
-    $html = preg_replace("/<title>.*?<\\/title>/s", "<title>" . cs77_escape($title) . "</title>", $html, 1);
+    $safeTitle = "<title>" . cs77_escape($title) . "</title>";
+    $html = preg_replace_callback("/<title>.*?<\\/title>/s", static function () use ($safeTitle): string {
+        return $safeTitle;
+    }, $html, 1);
     if (!is_string($html)) {
         return "";
     }
     $html = cs77_replace_meta($html, "name", "description", $description);
     $html = cs77_replace_meta($html, "property", "og:type", cs77_og_type($route));
-    $html = cs77_replace_meta($html, "property", "og:url", cs77_page_url($origin));
+    $html = cs77_replace_meta($html, "property", "og:url", cs77_page_url($route));
     $html = cs77_replace_meta($html, "property", "og:title", $title);
     $html = cs77_replace_meta($html, "property", "og:description", $description);
     $html = cs77_replace_meta($html, "property", "og:image", $image);
