@@ -9,7 +9,7 @@ let CS77_FILTER_LOW_REP = 20;
   "use strict";
 
   const APP_ID = "cyberspace77.com";
-  const APP_VERSION = "0.25";
+  const APP_VERSION = "0.26";
   const FEED_TARGET = 20;
   const MAX_PAGES_PER_LOAD = 12;
   // Load the next page once the third-from-last card is this close to the
@@ -23190,7 +23190,7 @@ let CS77_FILTER_LOW_REP = 20;
 
   // qr.js stays unloaded until a QR is asked for. The same helper draws a
   // lightning invoice, a lightning LNURL, or a web address, and can scan one.
-  const QR_SCRIPT = "/js/qr.js?v=0.25.0";
+  const QR_SCRIPT = "/js/qr.js?v=0.26.0";
   let qrScriptPromise = null;
 
   function loadQrScript() {
@@ -48893,7 +48893,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (recapScriptPromise) return recapScriptPromise;
     recapScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/recap.js?v=0.25.99";
+      script.src = "/js/recap.js?v=0.26.0";
       script.async = true;
       script.onload = () => {
         if (window.RecapPage && typeof window.RecapPage.render === "function") resolve(window.RecapPage);
@@ -48997,7 +48997,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (joinScriptPromise) return joinScriptPromise;
     joinScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/join.js?v=0.25.44";
+      script.src = "/js/join.js?v=0.26.0";
       script.async = true;
       script.onload = () => {
         if (window.JoinPage && typeof window.JoinPage.render === "function") resolve(window.JoinPage);
@@ -49055,7 +49055,7 @@ let CS77_FILTER_LOW_REP = 20;
     if (daoScriptPromise) return daoScriptPromise;
     daoScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/dao.js?v=0.25.1";
+      script.src = "/js/dao.js?v=0.26.0";
       script.async = true;
       script.onload = () => {
         if (window.DaoPage && typeof window.DaoPage.render === "function") resolve(window.DaoPage);
