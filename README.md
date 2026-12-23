@@ -44,7 +44,7 @@ Then open 127.0.0.1:8777 in your web browser.
 
 ## Dependencies
 
-@noble/hashes, @noble/curves, @noble/ciphers, DOMPurify, @getalby/sdk, maplibre-gl-js, openfreemap, openstreetmap, photon, google fonts
+@noble/hashes, @noble/curves, @noble/ciphers, DOMPurify, @getalby/sdk, maplibre-gl-js, openfreemap, openstreetmap, photon, google fonts, simplito/elliptic-php, simplito/bn-php, and simplito/bigint-wrapper-php
 
 ## Hive
 
