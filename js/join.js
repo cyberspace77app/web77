@@ -30,6 +30,10 @@
     verifySeconds: 0,
     savedName: "",
     savedPassword: "",
+    limitTimer: 0,
+    limitWaitOpen: false,
+    limitReloading: false,
+    limitReloadAt: 0,
   };
 
   function $(id) {
@@ -141,8 +145,8 @@
     el.classList.toggle("is-bad", kind === "taken" || kind === "invalid" || kind === "error");
   }
 
-  var DAILY_LIMIT_HTML =
-    'The daily limit for free accounts is reached. Try again tomorrow, or use <a href="https://hive.io/join/" target="_blank" rel="noopener noreferrer">another signup method</a>.';
+  var DAILY_LIMIT_SIGNUP =
+    'Try again later, or use <a href="https://hive.io/join/" target="_blank" rel="noopener noreferrer">another signup method</a>.';
 
   function dailyLimitReached() {
     if (state.liveOnly) return false;
@@ -155,6 +159,85 @@
     if (!state.status) state.status = {};
     state.status.paused = false;
     state.status.daily_remaining = 0;
+  }
+
+  function pad2(value) {
+    return (value < 10 ? "0" : "") + value;
+  }
+
+  function utcMidnightLeft() {
+    var now = Date.now();
+    var stamp = new Date(now);
+    var next = Date.UTC(stamp.getUTCFullYear(), stamp.getUTCMonth(), stamp.getUTCDate() + 1);
+    return Math.max(0, Math.ceil((next - now) / 1000));
+  }
+
+  function formatLimitClock(total) {
+    var hours = Math.floor(total / 3600);
+    var minutes = Math.floor((total % 3600) / 60);
+    var seconds = total % 60;
+    return pad2(hours) + ":" + pad2(minutes) + ":" + pad2(seconds);
+  }
+
+  function limitClockText() {
+    if (state.limitWaitOpen) return "00:00:00";
+    return formatLimitClock(utcMidnightLeft());
+  }
+
+  function dailyLimitHtml() {
+    return (
+      '<span class="join-limit-line">New free accounts available in <span class="join-limit-clock">' +
+      limitClockText() +
+      "</span></span>" +
+      '<span class="join-limit-line">The daily limit for free accounts is reached.</span>' +
+      '<span class="join-limit-line">' +
+      DAILY_LIMIT_SIGNUP +
+      "</span>"
+    );
+  }
+
+  function paintLimitClocks() {
+    var text = limitClockText();
+    var clocks = document.querySelectorAll(".join-limit-clock");
+    var i;
+    for (i = 0; i < clocks.length; i++) clocks[i].textContent = text;
+  }
+
+  function stopLimitClock() {
+    if (state.limitTimer) {
+      window.clearInterval(state.limitTimer);
+      state.limitTimer = 0;
+    }
+  }
+
+  function watchLimitClock() {
+    stopLimitClock();
+    paintLimitClocks();
+    state.limitTimer = window.setInterval(function () {
+      if (!still() || state.created || !dailyLimitReached()) {
+        stopLimitClock();
+        return;
+      }
+      var left = utcMidnightLeft();
+      if (left > 0 && !state.limitWaitOpen) {
+        paintLimitClocks();
+        return;
+      }
+      state.limitWaitOpen = true;
+      paintLimitClocks();
+      if (state.limitReloading || Date.now() < state.limitReloadAt) return;
+      state.limitReloading = true;
+      state.limitReloadAt = Date.now() + 5000;
+      loadStatus(state.gen).then(
+        function () {
+          state.limitReloading = false;
+          if (!dailyLimitReached()) state.limitWaitOpen = false;
+        },
+        function () {
+          state.limitReloading = false;
+        }
+      );
+    }, 1000);
   }
 
   function creationOpen() {
@@ -186,15 +269,22 @@
     if (!note) return;
     var show = dailyLimitReached() && !state.created;
     note.hidden = !show;
-    if (show) note.innerHTML = DAILY_LIMIT_HTML;
-    else note.textContent = "";
+    if (show) {
+      note.innerHTML = dailyLimitHtml();
+      watchLimitClock();
+    } else {
+      note.textContent = "";
+      state.limitWaitOpen = false;
+      if (!dailyLimitReached() || state.created) stopLimitClock();
+    }
   }
 
   function showDailyLimitError() {
     var el = $("joinStatus");
     if (!el) return;
-    el.innerHTML = DAILY_LIMIT_HTML;
+    el.innerHTML = dailyLimitHtml();
     el.classList.add("is-error");
+    watchLimitClock();
   }
 
   function paintVerify() {
@@ -334,7 +424,7 @@
       '<rect class="join-barcode-mark" x="95" y="0" width="2" height="16"/>' +
       "</svg>" +
       "</div>" +
-      '<p class="settings-note join-limit" id="joinLimit" hidden></p>' +
+      '<div class="settings-note join-limit" id="joinLimit" hidden></div>' +
       '<form class="settings-form" id="joinForm" autocomplete="off" novalidate>' +
       '<section class="join-step">' +
       "<h3>1. Choose your username</h3>" +
@@ -1384,6 +1474,10 @@
     state.savedPassword = "";
     state.created = "";
     state.pending = false;
+    state.limitWaitOpen = false;
+    state.limitReloading = false;
+    state.limitReloadAt = 0;
+    stopLimitClock();
     if (host && typeof host.setPageMeta === "function") {
       host.setPageMeta(
         "Join — CyberSpace77",

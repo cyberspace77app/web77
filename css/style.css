@@ -3879,6 +3879,24 @@ a.tag:hover {
   margin: 1.15rem 0 0;
 }
 
+#joinLimit {
+  color: var(--gray);
+}
+
+.join-limit .join-limit-line,
+#joinStatus .join-limit-line {
+  display: block;
+}
+
+.join-limit .join-limit-line + .join-limit-line,
+#joinStatus .join-limit-line + .join-limit-line {
+  margin-top: 1.15rem;
+}
+
+.join-limit-clock {
+  font-variant-numeric: tabular-nums;
+}
+
 .join-limit a:focus-visible,
 #joinStatus a:focus-visible {
   outline: 1px solid var(--yellow);
