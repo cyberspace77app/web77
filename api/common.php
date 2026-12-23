@@ -67,7 +67,7 @@ function cs77_api_public_error(string $message, string $fallback = "Could not cr
 {
     static $allowed = [
         "The username is already taken." => true,
-        "Account creation is full for today." => true,
+        "Daily limit for free account creation reached." => true,
         "The username is not correct." => true,
         "Account creation is paused." => true,
         "Could not create the account." => true,

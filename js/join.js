@@ -878,7 +878,7 @@
       if (gen !== state.gen || token !== state.verifyToken || !still()) return;
       if (!data || data.ok !== true || !data.challenge) {
         var fail = (data && data.error) || "Verification did not start. Try again.";
-        if (fail === "Account creation is full for today.") {
+        if (fail === "Daily limit for free account creation reached.") {
           markDailyFull();
           paintSecret();
           return;
@@ -1083,7 +1083,7 @@
       if (!data) throw new Error("Could not create the account.");
       if (data.ok !== true) {
         var message = data.error || "Could not create the account.";
-        if (message === "Account creation is full for today.") {
+        if (message === "Daily limit for free account creation reached.") {
           forgetProof();
           clearVerifyProgress();
           markDailyFull();

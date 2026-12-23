@@ -99,7 +99,7 @@ function cs77_api_challenge(): void
         cs77_api_json(["ok" => false, "error" => $gate["message"] ?: "Account creation is paused."], 503);
     }
     if ($gate["daily_remaining"] <= 0) {
-        cs77_api_json(["ok" => false, "error" => "Account creation is full for today."], 429);
+        cs77_api_json(["ok" => false, "error" => "Daily limit for free account creation reached."], 429);
     }
     $body = cs77_api_body("Verification did not start. Try again.");
     $name = strtolower(trim(cs77_api_text($body, "username")));
@@ -271,7 +271,7 @@ function cs77_api_reserve(array $config, string $name, string $signature, int $e
         cs77_api_rotate($config["log_max_bytes"]);
         $counts = cs77_api_counts(cs77_api_read_log());
         if ($counts["daily"] >= $config["daily_limit"]) {
-            throw new HiveUserException("Account creation is full for today.");
+            throw new HiveUserException("Daily limit for free account creation reached.");
         }
         if (cs77_api_pending_name($name)) {
             throw new HiveUserException("The username is already taken.");
